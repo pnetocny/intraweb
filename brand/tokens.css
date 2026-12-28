@@ -1,0 +1,32 @@
+/*
+  Dočasné neutrální korporátní tokeny.
+  Zdroj: brand/ je prázdná — nejde o převzaté barvy.
+  Kanonický zápis pro aplikaci vznikne ve Fázi 0 v src/app/globals.css.
+  Kontrast ověřen proti WCAG AA (běžný text 4.5:1).
+*/
+
+:root {
+  --brand-primary: #1b365d;
+  --brand-primary-foreground: #ffffff;
+  --brand-secondary: #2f5280;
+  --brand-secondary-foreground: #ffffff;
+  --brand-accent: #0f5c6b;
+  --brand-accent-foreground: #ffffff;
+
+  --surface: #ffffff;
+  --surface-muted: #f4f6f8;
+  --surface-raised: #ffffff;
+  --text-primary: #1a1f26;
+  --text-muted: #5c6770;
+  --border: #d5dbe1;
+  --focus-ring: #1b365d;
+
+  --status-success: #166534;
+  --status-success-bg: #ecfdf3;
+  --status-warning: #854d0e;
+  --status-warning-bg: #fffbeb;
+  --status-danger: #991b1b;
+  --status-danger-bg: #fef2f2;
+  --status-info: #1e40af;
+  --status-info-bg: #eff6ff;
+}

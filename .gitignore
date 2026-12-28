@@ -1,0 +1,45 @@
+# Závislosti a build
+node_modules/
+.next/
+out/
+dist/
+coverage/
+*.tsbuildinfo
+
+# Tajemství a lokální prostředí
+.env
+.env.local
+.env.*.local
+.env.development
+.env.production
+!.env.example
+
+# Lokální uploady a runtime data
+uploads/
+storage/
+data/uploads/
+tmp/
+*.log
+
+# Prisma / DB lokální artefakty
+prisma/*.db
+prisma/*.db-journal
+
+# OS a editory
+.DS_Store
+Thumbs.db
+Desktop.ini
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+
+# Testy a cache
+.turbo/
+.cache/
+playwright-report/
+test-results/
+
+# Podman / kontejnery (lokální override)
+compose.override.yaml
+compose.override.yml

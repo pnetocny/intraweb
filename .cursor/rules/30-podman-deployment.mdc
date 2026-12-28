@@ -1,0 +1,14 @@
+---
+description: RHEL rootless Podman, SELinux :Z, LF a non-root kontejnery
+globs: Dockerfile, compose.yaml, deploy/**/*, scripts/**/*
+alwaysApply: false
+---
+
+# Podman a RHEL
+
+- Řiď se skill `.cursor/skills/podman-rhel-qa/SKILL.md` a Fází 0/6 v `docs/06-build-plan.md`.
+- Cíl: Red Hat Linux, rootless Podman. Image běží jako non-root uživatel.
+- Bind mounty a volume na RHEL se SELinux: příznak `:Z` (sdílené) nebo `:z` jen když je to odůvodněné.
+- `Dockerfile`, `compose.yaml`, `*.sh`, `*.yml` mají LF. CRLF rozbije shebang a entrypoint.
+- Tajemství jen z env/secrets, ne z image a ne z Gitu. Produkce: `AUTH_MODE=ADFS`, nikdy `DEV`.
+- PostgreSQL 16 + pgvector, Redis, persistentní upload volume.

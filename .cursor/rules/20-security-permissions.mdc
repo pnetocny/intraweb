@@ -1,0 +1,15 @@
+---
+description: Fail-closed oprávnění, ABAC, RAG a ReadReceipt podle docs/04
+globs: src/app/api/**/*.ts, src/features/**/*, src/lib/permissions.ts
+alwaysApply: false
+---
+
+# Bezpečnost a oprávnění
+
+- Řiď se `docs/04-rbac-abac-matrix.md` a skill `.cursor/skills/rbac-abac-security/SKILL.md`.
+- Fail-closed: chybějící session, neaktivní uživatel, vypnutý modul, neznámá role nebo chyba skupin = odepřít.
+- Každý API handler načte uživatele přes `getCurrentUser(req)` a ověří `ModuleConfig`, roli/`EditorPermission` a `canAccessContent`. Skrytí tlačítka v UI není kontrola.
+- Přílohy leží mimo `public/`. Download jen přes `/api/v1/documents/[id]/download` po `canAccessContent`. CSV export escapuje `=`, `+`, `-`, `@`.
+- Cílení: mezi kategoriemi AND, uvnitř OR, prázdná kategorie = všichni. Stejný filtr platí v RAG před předáním kontextu modelu.
+- ReadReceipt jen za sebe po explicitním potvrzení. Merch souhlas se srážkou ze mzdy jen objednávající, povinný při doplatku > 0.
+- API chyby jen ve formátu z `docs/01-architecture.md`. Cizí neveřejný obsah vrací 404.

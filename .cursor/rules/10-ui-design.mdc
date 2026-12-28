@@ -1,0 +1,13 @@
+---
+description: UI pravidla intrawebu podle design systému a skillu ui-design-system
+globs: src/app/**/*.tsx, src/components/**/*.tsx, src/features/**/*.tsx
+alwaysApply: false
+---
+
+# UI a design systém
+
+- Řiď se `docs/02-design-system.md` a skill `.cursor/skills/ui-design-system/SKILL.md`.
+- Barvy jen přes sémantické tokeny (`--brand-*`, `--surface`, `--text-*`, `--border`, `--status-*`). Hardcoded hex, rgb, hsl a paleta typu `bg-blue-600` jsou zakázané.
+- Layout: horní lišta 56 px, menu 240/64 px, mobil <768 px hamburger + spodní lišta, obsah max 1440 px, článek max 780 px.
+- shadcn/ui primitiva, ikony Lucide, české texty, viditelný focus, empty/loading/error stavy.
+- Vypnutý modul se v UI nevykresluje. Povinné čtení je nepřeskočitelný modal.

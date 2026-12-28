@@ -1,0 +1,16 @@
+---
+description: Základní pravidla intrawebu — stack, čeština, LF, case-sensitivity, docs, zákaz TODO, build check
+globs: "**/*"
+alwaysApply: true
+---
+
+# Intraweb — jádro projektu
+
+- Stack: Next.js App Router, TypeScript strict, Tailwind, shadcn/ui, Lucide, PostgreSQL 16 + pgvector, Prisma, Redis, NextAuth v5, BlockNote, Gemini Developer API. Vertex AI je zakázaný.
+- UI, chybové hlášky a dokumentace jsou česky, s diakritikou.
+- Vývoj Windows, produkce RHEL rootless Podman. Soubory kódu, skriptů, Dockerfile, YAML, Prisma a Markdown mají LF. Importy musí sedět case-sensitive (`docs/01-architecture.md`).
+- Zdroj pravdy: `docs/01-architecture.md` až `docs/06-build-plan.md`. Při rozporu platí docs, pak tato pravidla.
+- Zákaz `// TODO`, `FIXME`, placeholder funkcí a nedodělaných větví v odevzdávaném kódu.
+- Po změně aplikace spusť `npx tsc --noEmit`, `npm run lint` a `npm run build`. Fáze se řídí checklistem v `docs/06-build-plan.md`.
+- Dokud uživatel nepožádá o Fázi 0+, negeneruj aplikační kód a neinstaluj Next.js balíčky, pokud jde jen o údržbu základny.
+- Commit jen na výslovnou žádost.

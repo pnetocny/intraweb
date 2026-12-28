@@ -1,0 +1,26 @@
+# Intraweb — pravidla pro AI agenta
+
+Firemní intraweb (české UI). Vývoj Windows, produkce RHEL rootless Podman.
+
+## Zdroje pravdy
+
+1. `docs/01-architecture.md` … `docs/06-build-plan.md`
+2. `.cursor/rules/*.mdc`
+3. `.cursor/skills/*/SKILL.md` (přehled v `.cursor/skills/README.md`)
+4. Brand tokeny: `brand/tokens.css` a `docs/02-design-system.md`
+
+Při rozporu platí docs.
+
+## Povinnosti
+
+- TypeScript strict, Next.js App Router, žádný Vertex AI.
+- LF konce řádků, case-sensitive importy (Windows → Linux).
+- Fail-closed oprávnění, vypnutý modul zmizí z menu, hledání i API.
+- UI barvy jen z tokenů. Žádné `// TODO` a placeholdery.
+- Po změně aplikace: `npx tsc --noEmit`, `npm run lint`, `npm run build`.
+- Další implementace jen po fázích v `docs/06-build-plan.md`.
+- Commit jen když o něj uživatel výslovně požádá.
+
+## Nové okno chatu
+
+Napište: `Pokračuj Fází N podle docs/06-build-plan.md.`
