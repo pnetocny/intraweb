@@ -207,9 +207,22 @@ export async function findUserForAdfsProfile(profile: AdfsProfile) {
       return byObjectId;
     }
   }
-  return prisma.user.findUnique({
+  const byEmail = await prisma.user.findUnique({
     where: { email: profile.email },
   });
+  if (!byEmail) {
+    return null;
+  }
+  if (byEmail.adObjectId && profile.adObjectId && byEmail.adObjectId !== profile.adObjectId) {
+    return null;
+  }
+  if (byEmail.adObjectId && !profile.adObjectId) {
+    return null;
+  }
+  if (byEmail.adObjectId === null) {
+    return byEmail;
+  }
+  return byEmail.adObjectId === profile.adObjectId ? byEmail : null;
 }
 
 export async function completeAdfsLogin(oidcProfile: Record<string, unknown>) {
@@ -220,11 +233,14 @@ export async function completeAdfsLogin(oidcProfile: Record<string, unknown>) {
       await recordIntegrationError("adfs", "ADFS účet není spárovaný s aktivním uživatelem intrawebu.");
       return null;
     }
-    if (profile.adObjectId && user.adObjectId !== profile.adObjectId) {
+    if (profile.adObjectId && user.adObjectId === null) {
       await prisma.user.update({
         where: { id: user.id },
         data: { adObjectId: profile.adObjectId, lastLoginAt: new Date(), name: profile.name },
       });
+    } else if (profile.adObjectId && user.adObjectId !== profile.adObjectId) {
+      await recordIntegrationError("adfs", "ADFS e-mailové párování bylo zamítnuto, účet už má jiné adObjectId.");
+      return null;
     } else {
       await prisma.user.update({
         where: { id: user.id },

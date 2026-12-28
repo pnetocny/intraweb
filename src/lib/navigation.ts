@@ -61,6 +61,7 @@ const MODULE_NAV: NavItem[] = [
       { id: "merch-orders", label: "Moje objednávky", href: "/merch/moje-objednavky", moduleKey: "merch" },
     ],
   },
+  { id: "chatbot", label: "AI Chatbot", href: "/asistent", moduleKey: "chatbot" },
 ];
 
 const MANAGEMENT_CHILDREN: Array<NavItem & { editorModule: ModuleKey }> = [
@@ -169,7 +170,6 @@ export function buildSearchNavItems(
   user: AccessUser,
   enabledModuleKeys: readonly ModuleKey[],
 ): Array<{ id: string; label: string; href: string; group: string }> {
-  const enabledModules = new Set(enabledModuleKeys);
   const items = flattenNavItems(buildSidebarNav(user, enabledModuleKeys)).map((item) => ({
     id: item.id,
     label: item.label,
@@ -178,10 +178,6 @@ export function buildSearchNavItems(
   }));
 
   items.push({ id: "profile", label: "Profil", href: "/profil", group: "Navigace" });
-
-  if (enabledModules.has("chatbot")) {
-    items.push({ id: "chatbot", label: "AI Chatbot", href: "/asistent", group: "Navigace" });
-  }
 
   const seen = new Set<string>();
   return items.filter((item) => {

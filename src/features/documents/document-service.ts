@@ -10,7 +10,9 @@ import {
   sha256Hex,
   validateUploadFile,
 } from "@/lib/uploads";
+import { removeDocumentIndexSafe, syncDocumentIndexSafe } from "@/lib/rag/lifecycle";
 import type { CurrentUser } from "@/lib/current-user";
+import { isUuid } from "@/lib/uuid";
 
 export async function listReaderDocuments(user: CurrentUser) {
   const moduleEnabled = await isModuleEnabled("documents");
@@ -169,5 +171,81 @@ export async function createDocumentFromUpload(input: {
     return { ok: false as const, errors: [{ field: "tags", issue: tags.issue }] };
   }
   await replaceAudience("DOCUMENT", document.id, input.groupIds);
+  await syncDocumentIndexSafe(document.id, input.user.id);
   return { ok: true as const, document };
+}
+
+export async function updateDocument(input: {
+  user: CurrentUser;
+  id: string;
+  title?: string;
+  description?: string;
+  status?: "DRAFT" | "PUBLISHED" | "ARCHIVED";
+  groupIds?: string[];
+}) {
+  if (!isUuid(input.id)) {
+    return { ok: false as const, issue: "not_found" };
+  }
+  const existing = await prisma.document.findFirst({
+    where: { id: input.id, deletedAt: null },
+  });
+  if (!existing) {
+    return { ok: false as const, issue: "not_found" };
+  }
+  const audiences = await loadAudienceMap("DOCUMENT", [existing.id]);
+  if (
+    !canPreviewContent({
+      user: input.user,
+      targetGroups: audiences.get(existing.id) ?? [],
+      moduleEnabled: true,
+      status: existing.status,
+      moduleKey: "documents",
+    })
+  ) {
+    return { ok: false as const, issue: "not_found" };
+  }
+
+  const document = await prisma.document.update({
+    where: { id: existing.id },
+    data: {
+      title: input.title?.trim() || existing.title,
+      description: input.description !== undefined ? input.description.trim() || null : existing.description,
+      status: input.status ?? existing.status,
+    },
+  });
+  if (input.groupIds) {
+    await replaceAudience("DOCUMENT", document.id, input.groupIds);
+  }
+  await syncDocumentIndexSafe(document.id, input.user.id);
+  return { ok: true as const, document };
+}
+
+export async function softDeleteDocument(user: CurrentUser, id: string) {
+  if (!isUuid(id)) {
+    return false;
+  }
+  const existing = await prisma.document.findFirst({
+    where: { id, deletedAt: null },
+  });
+  if (!existing) {
+    return false;
+  }
+  const audiences = await loadAudienceMap("DOCUMENT", [existing.id]);
+  if (
+    !canPreviewContent({
+      user,
+      targetGroups: audiences.get(existing.id) ?? [],
+      moduleEnabled: true,
+      status: existing.status,
+      moduleKey: "documents",
+    })
+  ) {
+    return false;
+  }
+  await prisma.document.update({
+    where: { id },
+    data: { deletedAt: new Date() },
+  });
+  await removeDocumentIndexSafe(id);
+  return true;
 }

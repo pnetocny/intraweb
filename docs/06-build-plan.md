@@ -180,12 +180,14 @@ Dokud `package.json` neexistuje (tato základna), ověřuje se existence a form�
 
 ## Fáze 6 — RAG chatbot, PWA, ADFS produkce, hardening Podman
 
-- [ ] Fáze 6
+- [x] Fáze 6
 
 **Vstupy:** Fáze 5, `docs/04` §4, `docs/05` §5, skills `rag-document-pipeline`, `podman-rhel-qa`.
 
 **Výstupní soubory:**
 `src/lib/rag`, `src/lib/adapters/gemini`, `src/features/chatbot`, celostránkový `/asistent`, extrakce PDF/DOCX/XLSX/TXT z `UPLOAD_DIR`, chunk + embedding, plovoucí tlačítko, PWA manifest + service worker (jen bezpečné cache shellu), produkční `AUTH_MODE=ADFS` dokumentace v `deploy/`, kontrola non-root a `:Z` u `UPLOAD_DIR`.
+
+Statické `Page` a `FormDefinition` nejsou součástí `DocumentChunk` FK a jsou mimo rozsah této fáze.
 
 **Akceptace:**
 - Gemini Developer API, modely z `.env`, žádný Vertex.
@@ -214,3 +216,4 @@ Dokud `package.json` neexistuje (tato základna), ověřuje se existence a form�
 - [x] Fáze 3
 - [x] Fáze 4
 - [x] Fáze 5
+- [x] Fáze 6

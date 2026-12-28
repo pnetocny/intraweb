@@ -156,7 +156,7 @@ Privátní klíč v env s `\n`, v Podman secret nebo souboru, ne v image.
 
 ## 5. Gemini Developer API (ne Vertex AI)
 
-Knihovna: `@google/generative-ai`. Embedding i chat.
+Knihovna: `@google/genai` s `vertexai: false` (Gemini Developer API). Starší `@google/generative-ai` je nahrazené. Embedding i chat. Vertex AI se nepoužívá.
 
 ### Rozhraní
 
@@ -178,8 +178,8 @@ interface GeminiAdapter {
 ```
 GEMINI_MODE=mock
 GEMINI_API_KEY=
-GEMINI_CHAT_MODEL=gemini-2.0-flash
-GEMINI_EMBEDDING_MODEL=text-embedding-004
+GEMINI_CHAT_MODEL=gemini-3.8-flash
+GEMINI_EMBEDDING_MODEL=gemini-embedding-2
 GEMINI_EMBEDDING_DIMENSIONS=768
 GEMINI_TIMEOUT_MS=20000
 GEMINI_MAX_CONTEXT_CHUNKS=8

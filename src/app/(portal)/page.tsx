@@ -130,7 +130,15 @@ export default async function DashboardPage() {
   }
   if (visibleKeys.includes("chatbot-entry")) {
     cards["chatbot-entry"] = (
-      <PlaceholderCard title="AI Chatbot" text="Vstup do asistenta bude dostupný po napojení RAG v další fázi." />
+      <div>
+        <h2 className="text-[length:18px] font-semibold text-[var(--text-primary)]">AI Chatbot</h2>
+        <p className="mt-2 text-[length:14px] leading-5 text-[var(--text-muted)]">
+          Zeptejte se na publikované aktuality a dokumenty ve vaší audience.
+        </p>
+        <Link href="/asistent" className="mt-3 inline-block text-[length:14px] font-semibold text-[var(--brand-primary)] underline-offset-4 hover:underline">
+          Otevřít asistenta
+        </Link>
+      </div>
     );
   }
 

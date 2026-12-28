@@ -26,4 +26,16 @@ for file in "${root}"/scripts/*.sh; do
   check_file "${file}"
 done
 
+for file in "${root}"/deploy/*.yaml "${root}"/deploy/*.yml "${root}"/deploy/*.md; do
+  if [ -f "${file}" ]; then
+    check_file "${file}"
+  fi
+done
+
+if [ -d "${root}/deploy" ]; then
+  find "${root}/deploy" -type f \( -name "*.yaml" -o -name "*.yml" -o -name "*.md" -o -name "*.sql" -o -name "*.sh" \) | while IFS= read -r file; do
+    check_file "${file}"
+  done
+fi
+
 exit "${status}"

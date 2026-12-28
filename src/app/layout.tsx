@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { Source_Sans_3 } from "next/font/google";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { Toaster } from "@/components/ui/sonner";
+import { ServiceWorkerRegister } from "@/components/pwa/ServiceWorkerRegister";
 import "./globals.css";
 
 const sourceSans = Source_Sans_3({
@@ -23,6 +24,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <TooltipProvider>
           {children}
           <Toaster />
+          <ServiceWorkerRegister />
         </TooltipProvider>
       </body>
     </html>

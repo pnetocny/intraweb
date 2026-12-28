@@ -6,6 +6,7 @@ export type MandatoryNewsPayload = {
   title: string;
   url: string;
   audienceSummary: string;
+  targeted?: boolean;
 };
 
 export type MerchOrderPayload = {
@@ -60,10 +61,18 @@ function intranetUrl(pathOrUrl: string): string {
   return `${base}${pathOrUrl.startsWith("/") ? pathOrUrl : `/${pathOrUrl}`}`;
 }
 
-function mandatoryNewsText(payload: MandatoryNewsPayload): string {
-  const title = escapeSlackMrkdwn(payload.title.trim() || "Povinná aktualita");
+function revealTargetedTitles(): boolean {
+  return (process.env.SLACK_MANDATORY_NEWS_REVEAL_TARGETED_TITLE ?? "").trim().toLowerCase() === "true";
+}
+
+export function mandatoryNewsText(payload: MandatoryNewsPayload): string {
   const url = escapeSlackMrkdwn(intranetUrl(payload.url));
   const audience = escapeSlackMrkdwn(payload.audienceSummary.trim() || "cílená skupina");
+  const targeted = payload.targeted === true;
+  if (targeted && !revealTargetedTitles()) {
+    return `V intranetu je nová povinná aktualita pro užší skupinu zaměstnanců.\n${url}\nAudience: ${audience}`;
+  }
+  const title = escapeSlackMrkdwn(payload.title.trim() || "Povinná aktualita");
   return `Povinná aktualita: *${title}*\n${url}\nAudience: ${audience}`;
 }
 

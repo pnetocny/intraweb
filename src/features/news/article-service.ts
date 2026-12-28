@@ -8,6 +8,7 @@ import { slugifyTitle } from "@/lib/slug";
 import { nextArticleVersion } from "@/lib/read-receipts";
 import { writeAuditLog } from "@/lib/audit";
 import { notifyMandatoryNewsSafe } from "@/lib/adapters/slack";
+import { removeArticleIndexSafe, syncArticleIndexSafe } from "@/lib/rag/lifecycle";
 import type { CurrentUser } from "@/lib/current-user";
 import type { Prisma } from "@/generated/prisma/client";
 import { isUuid } from "@/lib/uuid";
@@ -190,6 +191,7 @@ export async function createArticle(input: {
     return { ok: false as const, issue: tagResult.issue };
   }
   await replaceAudience("ARTICLE", article.id, input.groupIds);
+  await syncArticleIndexSafe(article.id, input.user.id);
   return { ok: true as const, article };
 }
 
@@ -269,17 +271,25 @@ export async function updateArticle(input: {
       payload: { version: article.version, isMandatory: article.isMandatory },
     });
     if (article.isMandatory) {
+      const audiences = await loadAudienceMap("ARTICLE", [article.id]);
+      const groups = audiences.get(article.id) ?? [];
+      const audienceSummary =
+        groups.length === 0
+          ? "celá firma"
+          : groups.map((group) => `${group.category}:${group.code}`).join(", ");
       void notifyMandatoryNewsSafe(
         {
           title: article.title,
           url: `/aktuality/${article.slug}`,
-          audienceSummary: "cílení článku v intranetu",
+          audienceSummary,
+          targeted: groups.length > 0,
         },
         input.user.id,
         article.id,
       );
     }
   }
+  await syncArticleIndexSafe(article.id, input.user.id);
   return { ok: true as const, article };
 }
 
@@ -292,5 +302,6 @@ export async function softDeleteArticle(user: CurrentUser, id: string) {
     where: { id },
     data: { deletedAt: new Date() },
   });
+  await removeArticleIndexSafe(id);
   return true;
 }

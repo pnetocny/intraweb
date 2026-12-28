@@ -34,25 +34,91 @@ function inCidr(ip: string, base: string, bits: number): boolean {
   return (ipInt & mask) === (baseInt & mask);
 }
 
+function expandIpv6(address: string): number[] | null {
+  const raw = address.trim().toLowerCase();
+  if (!raw.includes(":")) {
+    return null;
+  }
+  const [headRaw, tailRaw] = raw.split("::");
+  const head = headRaw ? headRaw.split(":").filter(Boolean) : [];
+  const tail = raw.includes("::") ? (tailRaw ? tailRaw.split(":").filter(Boolean) : []) : [];
+  if (!raw.includes("::") && head.length !== 8) {
+    return raw.split(":").length === 8 ? parseHextets(raw.split(":")) : null;
+  }
+  const missing = 8 - head.length - tail.length;
+  if (missing < 0) {
+    return null;
+  }
+  return parseHextets([...head, ...Array.from({ length: missing }, () => "0"), ...tail]);
+}
+
+function parseHextets(parts: string[]): number[] | null {
+  if (parts.length !== 8) {
+    return null;
+  }
+  const values: number[] = [];
+  for (const part of parts) {
+    if (!/^[0-9a-f]{1,4}$/.test(part)) {
+      return null;
+    }
+    values.push(Number.parseInt(part, 16));
+  }
+  return values;
+}
+
+function ipv4FromMapped(hextets: number[]): string | null {
+  if (hextets[0] === 0 && hextets[1] === 0 && hextets[2] === 0 && hextets[3] === 0 && hextets[4] === 0 && hextets[5] === 0xffff) {
+    const high = hextets[6] ?? 0;
+    const low = hextets[7] ?? 0;
+    return `${(high >> 8) & 255}.${high & 255}.${(low >> 8) & 255}.${low & 255}`;
+  }
+  return null;
+}
+
+function isBlockedIpv6(address: string): boolean {
+  const hextets = expandIpv6(address);
+  if (!hextets) {
+    return true;
+  }
+  const mapped = ipv4FromMapped(hextets);
+  if (mapped) {
+    return isBlockedIpAddress(mapped);
+  }
+  const first = hextets[0] ?? 0;
+  if (hextets.every((value, index) => (index === 7 ? value === 1 : value === 0))) {
+    return true;
+  }
+  if (hextets.every((value) => value === 0)) {
+    return true;
+  }
+  if ((first & 0xfe00) === 0xfc00) {
+    return true;
+  }
+  if ((first & 0xffc0) === 0xfe80) {
+    return true;
+  }
+  if ((first & 0xff00) === 0xff00) {
+    return true;
+  }
+  return false;
+}
+
 export function isBlockedIpAddress(address: string): boolean {
   const normalized = address.trim().toLowerCase().replace(/^\[|\]$/g, "");
   if (!normalized) {
     return true;
   }
 
-  if (normalized === "::1" || normalized === "0:0:0:0:0:0:0:1") {
-    return true;
-  }
-  if (normalized.startsWith("fe80:") || normalized.startsWith("fc") || normalized.startsWith("fd")) {
-    return true;
-  }
   if (normalized.startsWith("::ffff:")) {
-    return isBlockedIpAddress(normalized.slice("::ffff:".length));
+    const mapped = normalized.slice("::ffff:".length);
+    if (mapped.includes(".")) {
+      return isBlockedIpAddress(mapped);
+    }
   }
 
   const version = isIP(normalized);
   if (version === 6) {
-    return normalized === "::" || normalized.startsWith("ff");
+    return isBlockedIpv6(normalized);
   }
   if (version !== 4) {
     return true;
@@ -144,7 +210,12 @@ export async function fetchSafeHttps(input: {
       if (!location) {
         throw new UnsafeOutboundUrlError("ICS přesměrování nemá cílovou adresu.");
       }
-      current = new URL(location, safeUrl).toString();
+      const redirected = new URL(location, safeUrl);
+      if (redirected.protocol !== "https:") {
+        throw new UnsafeOutboundUrlError("ICS přesměrování musí zůstat na https://.");
+      }
+      current = redirected.toString();
+      await assertSafeOutboundHttpsUrl(current);
       continue;
     }
 

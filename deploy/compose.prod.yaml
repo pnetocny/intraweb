@@ -1,0 +1,124 @@
+# Produkční compose pro rootless Podman na RHEL.
+# AUTH_MODE=ADFS je povinné. AUTH_MODE=DEV sem nepatří.
+# db a redis nemají publikované porty. app poslouchá jen na 127.0.0.1.
+
+name: intraweb-prod
+
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    hostname: intraweb-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER musi byt nastaveno}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD musi byt nastaveno}
+      POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB musi byt nastaveno}
+    volumes:
+      - ${POSTGRES_DATA_DIR:-../data/postgres}:/var/lib/postgresql/data:Z
+      - ./postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro,Z
+    tmpfs:
+      - /tmp
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - intraweb
+
+  redis:
+    image: redis:7-alpine
+    hostname: intraweb-redis
+    restart: unless-stopped
+    volumes:
+      - ${REDIS_DATA_DIR:-../data/redis}:/data:Z
+    tmpfs:
+      - /tmp
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - intraweb
+
+  migrator:
+    build:
+      context: ..
+      target: migrator
+      args:
+        APP_UID: ${APP_UID:-1001}
+        APP_GID: ${APP_GID:-1001}
+    image: intraweb:migrator
+    restart: "no"
+    user: "${APP_UID:-1001}:${APP_GID:-1001}"
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+    networks:
+      - intraweb
+
+  app:
+    build:
+      context: ..
+      target: runner
+      args:
+        APP_UID: ${APP_UID:-1001}
+        APP_GID: ${APP_GID:-1001}
+    image: intraweb:prod
+    hostname: intraweb
+    restart: unless-stopped
+    user: "${APP_UID:-1001}:${APP_GID:-1001}"
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      migrator:
+        condition: service_completed_successfully
+    ports:
+      - "127.0.0.1:${APP_PUBLISH_PORT:-3000}:3000"
+    env_file:
+      - ../.env
+    environment:
+      NODE_ENV: production
+      HOSTNAME: "0.0.0.0"
+      PORT: "3000"
+      APP_URL: ${APP_URL:?APP_URL musi byt nastaveno}
+      AUTH_MODE: ADFS
+      AUTH_SECRET: ${AUTH_SECRET:?AUTH_SECRET musi byt nastaveno}
+      AUTH_URL: ${AUTH_URL:?AUTH_URL musi byt nastaveno}
+      ADFS_ISSUER: ${ADFS_ISSUER:?ADFS_ISSUER musi byt nastaveno}
+      ADFS_CLIENT_ID: ${ADFS_CLIENT_ID:?ADFS_CLIENT_ID musi byt nastaveno}
+      ADFS_CLIENT_SECRET: ${ADFS_CLIENT_SECRET:?ADFS_CLIENT_SECRET musi byt nastaveno}
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+      REDIS_URL: redis://redis:6379
+      UPLOAD_DIR: /var/lib/intraweb/uploads
+      RUN_MIGRATIONS: "false"
+      RUN_DB_SEED: "false"
+      GEMINI_MODE: ${GEMINI_MODE:-mock}
+    volumes:
+      - ${UPLOAD_HOST_DIR:-../uploads}:/var/lib/intraweb/uploads:Z
+    tmpfs:
+      - /tmp
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3000/api/v1/health').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 25s
+    networks:
+      - intraweb
+
+networks:
+  intraweb:
+    driver: bridge

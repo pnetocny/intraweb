@@ -67,6 +67,8 @@ services:
       DATABASE_URL: postgresql://${POSTGRES_USER:-intraweb}:${POSTGRES_PASSWORD:-intraweb}@db:5432/${POSTGRES_DB:-intraweb}
       REDIS_URL: redis://redis:6379
       UPLOAD_DIR: ${CONTAINER_UPLOAD_DIR:-/var/lib/intraweb/uploads}
+      RUN_MIGRATIONS: "true"
+      RUN_DB_SEED: ${RUN_DB_SEED:-true}
     volumes:
       - ${UPLOAD_HOST_DIR:-./uploads}:${CONTAINER_UPLOAD_DIR:-/var/lib/intraweb/uploads}:Z
     healthcheck:

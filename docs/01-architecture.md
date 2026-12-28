@@ -9,7 +9,7 @@ Implementace začíná až po dokončení základny v `docs/06-build-plan.md` (F
 - Kanály: responzivní web, PWA, čisté REST API pro budoucí mobilní aplikaci přes VPN.
 - Vývoj: Windows. Produkce: Red Hat Linux, rootless Podman.
 - Rootless Podman mapuje UID jinak než rootful Docker: u bind mountů musí být `APP_UID`/`APP_GID` a práva adresáře sladěná s uživatelem v kontejneru (výchozí `1001`, protože `1000` v `node:22-bookworm-slim` patří uživateli `node`). Pojmenované volume Podman spravuje sám; bind mount (`./uploads`, `POSTGRES_DATA_DIR`) vyžaduje zapisovatelnost pro namapované UID a na SELinux příznak `:Z`.
-- Stack: Next.js (App Router, TypeScript `strict`), Tailwind CSS, shadcn/ui, Lucide Icons, PostgreSQL 16 + pgvector, Prisma, Redis, NextAuth v5, BlockNote, Gemini Developer API (`@google/generative-ai`). Vertex AI se nepoužívá.
+- Stack: Next.js (App Router, TypeScript `strict`), Tailwind CSS, shadcn/ui, Lucide Icons, PostgreSQL 16 + pgvector, Prisma, Redis, NextAuth v5, BlockNote, Gemini Developer API (`@google/genai`, `vertexai: false`). Vertex AI se nepoužívá.
 
 ## 2. Modulární struktura složek
 
