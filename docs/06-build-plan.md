@@ -134,7 +134,7 @@ Dokud `package.json` neexistuje (tato základna), ověřuje se existence a form�
 
 ## Fáze 4 — Integrace: Giriton, Kalendář, Slack, ADFS příprava
 
-- [ ] Fáze 4
+- [x] Fáze 4
 
 **Vstupy:** Fáze 3, `docs/05`, skill `integrations-adapter`.
 
@@ -212,3 +212,4 @@ Dokud `package.json` neexistuje (tato základna), ověřuje se existence a form�
 - [x] Fáze 1
 - [x] Fáze 2
 - [x] Fáze 3
+- [x] Fáze 4

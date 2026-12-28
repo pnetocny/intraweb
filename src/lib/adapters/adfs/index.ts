@@ -1,7 +1,12 @@
 import type { NextAuthConfig } from "next-auth";
+import { prisma } from "@/lib/db";
+import { writeAuditLog } from "@/lib/audit";
+import { sanitizeIntegrationError } from "@/lib/adapters/sanitize";
+import { recordIntegrationError, recordIntegrationSuccess } from "@/lib/adapters/sync-state";
+import type { GroupCategory } from "@/lib/permissions";
 
 export type GroupClaim = {
-  category: "position" | "division" | "location";
+  category: GroupCategory;
   code: string;
 };
 
@@ -18,6 +23,27 @@ export interface AdfsAdapter {
   syncGroups(userId: string, claims: GroupClaim[]): Promise<void>;
 }
 
+export class AdfsConfigError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "AdfsConfigError";
+  }
+}
+
+export function assertAdfsEnv(): {
+  issuer: string;
+  clientId: string;
+  clientSecret: string;
+} {
+  const issuer = process.env.ADFS_ISSUER?.trim() ?? "";
+  const clientId = process.env.ADFS_CLIENT_ID?.trim() ?? "";
+  const clientSecret = process.env.ADFS_CLIENT_SECRET?.trim() ?? "";
+  if (!issuer || !clientId || !clientSecret) {
+    throw new AdfsConfigError("AUTH_MODE=ADFS vyžaduje ADFS_ISSUER, ADFS_CLIENT_ID a ADFS_CLIENT_SECRET.");
+  }
+  return { issuer, clientId, clientSecret };
+}
+
 function parseGroupMap(): Record<string, string> {
   const raw = process.env.ADFS_GROUP_MAP_JSON;
   if (!raw) {
@@ -28,7 +54,13 @@ function parseGroupMap(): Record<string, string> {
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
       return {};
     }
-    return parsed as Record<string, string>;
+    const map: Record<string, string> = {};
+    for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
+      if (typeof value === "string") {
+        map[key] = value;
+      }
+    }
+    return map;
   } catch {
     return {};
   }
@@ -37,6 +69,7 @@ function parseGroupMap(): Record<string, string> {
 export function mapAdfsGroups(claimValues: string[]): GroupClaim[] {
   const map = parseGroupMap();
   const groups: GroupClaim[] = [];
+  const seen = new Set<string>();
 
   for (const value of claimValues) {
     const mapped = map[value];
@@ -44,27 +77,33 @@ export function mapAdfsGroups(claimValues: string[]): GroupClaim[] {
       continue;
     }
     const [category, code] = mapped.split(":");
-    if (
-      (category === "position" || category === "division" || category === "location") &&
-      code
-    ) {
-      groups.push({ category, code });
+    if ((category === "position" || category === "division" || category === "location") && code) {
+      const key = `${category}:${code}`;
+      if (!seen.has(key)) {
+        seen.add(key);
+        groups.push({ category, code });
+      }
     }
   }
 
   return groups;
 }
 
+function readClaimValues(oidcProfile: Record<string, unknown>): string[] {
+  const claimName = process.env.ADFS_GROUPS_CLAIM ?? "groups";
+  const rawGroups = oidcProfile[claimName];
+  if (Array.isArray(rawGroups)) {
+    return rawGroups.filter((item): item is string => typeof item === "string");
+  }
+  if (typeof rawGroups === "string") {
+    return [rawGroups];
+  }
+  return [];
+}
+
 export const adfsAdapter: AdfsAdapter = {
   getAuthConfig() {
-    const issuer = process.env.ADFS_ISSUER;
-    const clientId = process.env.ADFS_CLIENT_ID;
-    const clientSecret = process.env.ADFS_CLIENT_SECRET;
-
-    if (!issuer || !clientId || !clientSecret) {
-      return { providers: [] };
-    }
-
+    const { issuer, clientId, clientSecret } = assertAdfsEnv();
     return {
       providers: [
         {
@@ -80,37 +119,122 @@ export const adfsAdapter: AdfsAdapter = {
   },
 
   mapProfile(oidcProfile) {
-    const email = typeof oidcProfile.email === "string" ? oidcProfile.email : "";
+    const email = typeof oidcProfile.email === "string" ? oidcProfile.email.trim().toLowerCase() : "";
+    if (!email) {
+      throw new AdfsConfigError("ADFS profil neobsahuje e-mail. Přihlášení je zamítnuto.");
+    }
     const name =
-      typeof oidcProfile.name === "string"
-        ? oidcProfile.name
+      typeof oidcProfile.name === "string" && oidcProfile.name.trim()
+        ? oidcProfile.name.trim()
         : typeof oidcProfile.preferred_username === "string"
           ? oidcProfile.preferred_username
           : email;
+    const objectClaim = process.env.ADFS_OBJECT_ID_CLAIM?.trim() || "oid";
     const adObjectId =
-      typeof oidcProfile.oid === "string"
-        ? oidcProfile.oid
-        : typeof oidcProfile.sub === "string"
-          ? oidcProfile.sub
-          : null;
-
-    const claimName = process.env.ADFS_GROUPS_CLAIM ?? "groups";
-    const rawGroups = oidcProfile[claimName];
-    const claimValues = Array.isArray(rawGroups)
-      ? rawGroups.filter((item): item is string => typeof item === "string")
-      : typeof rawGroups === "string"
-        ? [rawGroups]
-        : [];
+      typeof oidcProfile[objectClaim] === "string"
+        ? oidcProfile[objectClaim]
+        : typeof oidcProfile.oid === "string"
+          ? oidcProfile.oid
+          : typeof oidcProfile.sub === "string"
+            ? oidcProfile.sub
+            : null;
 
     return {
       email,
       name,
       adObjectId,
-      groups: mapAdfsGroups(claimValues),
+      groups: mapAdfsGroups(readClaimValues(oidcProfile)),
     };
   },
 
-  async syncGroups() {
-    // Mapování skupin z ADFS se dokončí ve Fázi 4. Neznámá skupina se nepřidá.
+  async syncGroups(userId, claims) {
+    const adGroups = await prisma.groupDefinition.findMany({
+      where: { source: "AD", isActive: true },
+    });
+    const allowed = claims.filter((claim) =>
+      adGroups.some((group) => group.category === claim.category && group.code === claim.code),
+    );
+    const ignored = claims.filter(
+      (claim) => !allowed.some((item) => item.category === claim.category && item.code === claim.code),
+    );
+
+    const current = await prisma.userGroup.findMany({
+      where: { userId },
+      include: { group: true },
+    });
+    const localMemberships = current.filter((membership) => membership.group.source !== "AD");
+    const nextAdIds = allowed
+      .map((claim) => adGroups.find((group) => group.category === claim.category && group.code === claim.code)?.id)
+      .filter((id): id is string => Boolean(id));
+
+    await prisma.$transaction(async (tx) => {
+      await tx.userGroup.deleteMany({
+        where: {
+          userId,
+          group: { source: "AD" },
+        },
+      });
+      for (const groupId of nextAdIds) {
+        await tx.userGroup.create({
+          data: { userId, groupId },
+        });
+      }
+    });
+
+    if (ignored.length > 0) {
+      await writeAuditLog({
+        actorId: userId,
+        action: "ADFS_UNKNOWN_GROUP_IGNORED",
+        entityType: "User",
+        entityId: userId,
+        payload: {
+          ignored: ignored.map((claim) => `${claim.category}:${claim.code}`),
+        },
+      });
+    }
+
+    await recordIntegrationSuccess("adfs", userId);
+    void localMemberships;
   },
 };
+
+export async function findUserForAdfsProfile(profile: AdfsProfile) {
+  if (profile.adObjectId) {
+    const byObjectId = await prisma.user.findUnique({
+      where: { adObjectId: profile.adObjectId },
+    });
+    if (byObjectId) {
+      return byObjectId;
+    }
+  }
+  return prisma.user.findUnique({
+    where: { email: profile.email },
+  });
+}
+
+export async function completeAdfsLogin(oidcProfile: Record<string, unknown>) {
+  try {
+    const profile = adfsAdapter.mapProfile(oidcProfile);
+    const user = await findUserForAdfsProfile(profile);
+    if (!user || user.isActive !== true) {
+      await recordIntegrationError("adfs", "ADFS účet není spárovaný s aktivním uživatelem intrawebu.");
+      return null;
+    }
+    if (profile.adObjectId && user.adObjectId !== profile.adObjectId) {
+      await prisma.user.update({
+        where: { id: user.id },
+        data: { adObjectId: profile.adObjectId, lastLoginAt: new Date(), name: profile.name },
+      });
+    } else {
+      await prisma.user.update({
+        where: { id: user.id },
+        data: { lastLoginAt: new Date() },
+      });
+    }
+    await adfsAdapter.syncGroups(user.id, profile.groups);
+    return user;
+  } catch (error) {
+    await recordIntegrationError("adfs", sanitizeIntegrationError(error));
+    return null;
+  }
+}

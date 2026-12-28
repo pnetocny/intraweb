@@ -1,0 +1,167 @@
+import { writeAuditLog } from "@/lib/audit";
+import { sanitizeIntegrationError } from "@/lib/adapters/sanitize";
+import { recordIntegrationError, recordIntegrationSuccess } from "@/lib/adapters/sync-state";
+
+export type MandatoryNewsPayload = {
+  title: string;
+  url: string;
+  audienceSummary: string;
+};
+
+export type MerchOrderPayload = {
+  orderId: string;
+  userDisplayName: string;
+  itemSummary: string;
+};
+
+export type SlackMockEvent = {
+  kind: "mandatory-news" | "merch-order";
+  text: string;
+  createdAt: string;
+};
+
+export interface SlackAdapter {
+  notifyMandatoryNews(payload: MandatoryNewsPayload): Promise<void>;
+  notifyMerchOrder(payload: MerchOrderPayload): Promise<void>;
+}
+
+const mockEvents: SlackMockEvent[] = [];
+
+export function escapeSlackMrkdwn(value: string): string {
+  return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+export function getSlackMode(): "mock" | "live" {
+  const mode = (process.env.SLACK_MODE ?? "mock").trim().toLowerCase();
+  if (mode === "mock" || mode === "live") {
+    return mode;
+  }
+  throw new Error("SLACK_MODE musí být mock nebo live.");
+}
+
+export function getSlackMockEvents(): SlackMockEvent[] {
+  return mockEvents.map((event) => ({ ...event }));
+}
+
+export function clearSlackMockEvents(): void {
+  mockEvents.length = 0;
+}
+
+function slackTimeoutMs(): number {
+  const value = Number(process.env.SLACK_TIMEOUT_MS ?? 5000);
+  return Number.isFinite(value) ? Math.min(Math.max(value, 1000), 5000) : 5000;
+}
+
+function intranetUrl(pathOrUrl: string): string {
+  if (pathOrUrl.startsWith("http://") || pathOrUrl.startsWith("https://")) {
+    return pathOrUrl;
+  }
+  const base = (process.env.APP_URL ?? "http://localhost:3000").replace(/\/$/, "");
+  return `${base}${pathOrUrl.startsWith("/") ? pathOrUrl : `/${pathOrUrl}`}`;
+}
+
+function mandatoryNewsText(payload: MandatoryNewsPayload): string {
+  const title = escapeSlackMrkdwn(payload.title.trim() || "Povinná aktualita");
+  const url = escapeSlackMrkdwn(intranetUrl(payload.url));
+  const audience = escapeSlackMrkdwn(payload.audienceSummary.trim() || "cílená skupina");
+  return `Povinná aktualita: *${title}*\n${url}\nAudience: ${audience}`;
+}
+
+function merchOrderText(payload: MerchOrderPayload): string {
+  const orderId = escapeSlackMrkdwn(payload.orderId);
+  const name = escapeSlackMrkdwn(payload.userDisplayName);
+  const items = escapeSlackMrkdwn(payload.itemSummary);
+  return `Nová objednávka merche ${orderId}\n${name}: ${items}`;
+}
+
+async function postWebhook(webhookUrl: string, text: string): Promise<void> {
+  const response = await fetch(webhookUrl, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ text }),
+    signal: AbortSignal.timeout(slackTimeoutMs()),
+  });
+  if (!response.ok) {
+    throw new Error(`Slack webhook vrátil HTTP ${response.status}.`);
+  }
+}
+
+function requireLiveWebhook(kind: "mandatory" | "merch"): string {
+  const url =
+    kind === "mandatory"
+      ? process.env.SLACK_WEBHOOK_MANDATORY_NEWS?.trim() ?? ""
+      : process.env.SLACK_WEBHOOK_MERCH_ORDER?.trim() ?? "";
+  if (!url) {
+    throw new Error(
+      kind === "mandatory"
+        ? "SLACK_MODE=live vyžaduje SLACK_WEBHOOK_MANDATORY_NEWS."
+        : "SLACK_MODE=live vyžaduje SLACK_WEBHOOK_MERCH_ORDER.",
+    );
+  }
+  return url;
+}
+
+async function deliver(kind: SlackMockEvent["kind"], text: string, webhookKind: "mandatory" | "merch"): Promise<void> {
+  const mode = getSlackMode();
+  if (mode === "mock") {
+    mockEvents.push({ kind, text, createdAt: new Date().toISOString() });
+    await recordIntegrationSuccess("slack", kind);
+    return;
+  }
+  await postWebhook(requireLiveWebhook(webhookKind), text);
+  await recordIntegrationSuccess("slack", kind);
+}
+
+export const slackAdapter: SlackAdapter = {
+  async notifyMandatoryNews(payload) {
+    await deliver("mandatory-news", mandatoryNewsText(payload), "mandatory");
+  },
+  async notifyMerchOrder(payload) {
+    await deliver("merch-order", merchOrderText(payload), "merch");
+  },
+};
+
+async function notifySafely(
+  action: string,
+  entityType: string,
+  entityId: string,
+  actorId: string | null,
+  runner: () => Promise<void>,
+): Promise<void> {
+  try {
+    await runner();
+  } catch (error) {
+    const message = sanitizeIntegrationError(error);
+    await recordIntegrationError("slack", message);
+    try {
+      await writeAuditLog({
+        actorId,
+        action,
+        entityType,
+        entityId,
+        payload: { slack: "failed", message },
+      });
+    } catch {
+      // Audit nesmí zvrátit už dokončenou publikaci ani objednávku.
+    }
+  }
+}
+
+export async function notifyMandatoryNewsSafe(
+  payload: MandatoryNewsPayload,
+  actorId: string | null,
+  articleId: string,
+): Promise<void> {
+  await notifySafely("SLACK_MANDATORY_NEWS_FAILED", "Article", articleId, actorId, () =>
+    slackAdapter.notifyMandatoryNews(payload),
+  );
+}
+
+export async function notifyMerchOrderSafe(
+  payload: MerchOrderPayload,
+  actorId: string | null,
+): Promise<void> {
+  await notifySafely("SLACK_MERCH_ORDER_FAILED", "MerchOrder", payload.orderId, actorId, () =>
+    slackAdapter.notifyMerchOrder(payload),
+  );
+}

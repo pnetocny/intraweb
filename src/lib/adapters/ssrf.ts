@@ -1,0 +1,162 @@
+import { lookup } from "node:dns/promises";
+import { isIP } from "node:net";
+
+export class UnsafeOutboundUrlError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "UnsafeOutboundUrlError";
+  }
+}
+
+function ipv4ToInt(ip: string): number | null {
+  const parts = ip.split(".");
+  if (parts.length !== 4) {
+    return null;
+  }
+  let value = 0;
+  for (const part of parts) {
+    const octet = Number(part);
+    if (!Number.isInteger(octet) || octet < 0 || octet > 255) {
+      return null;
+    }
+    value = (value << 8) + octet;
+  }
+  return value >>> 0;
+}
+
+function inCidr(ip: string, base: string, bits: number): boolean {
+  const ipInt = ipv4ToInt(ip);
+  const baseInt = ipv4ToInt(base);
+  if (ipInt === null || baseInt === null) {
+    return false;
+  }
+  const mask = bits === 0 ? 0 : (~0 << (32 - bits)) >>> 0;
+  return (ipInt & mask) === (baseInt & mask);
+}
+
+export function isBlockedIpAddress(address: string): boolean {
+  const normalized = address.trim().toLowerCase().replace(/^\[|\]$/g, "");
+  if (!normalized) {
+    return true;
+  }
+
+  if (normalized === "::1" || normalized === "0:0:0:0:0:0:0:1") {
+    return true;
+  }
+  if (normalized.startsWith("fe80:") || normalized.startsWith("fc") || normalized.startsWith("fd")) {
+    return true;
+  }
+  if (normalized.startsWith("::ffff:")) {
+    return isBlockedIpAddress(normalized.slice("::ffff:".length));
+  }
+
+  const version = isIP(normalized);
+  if (version === 6) {
+    return normalized === "::" || normalized.startsWith("ff");
+  }
+  if (version !== 4) {
+    return true;
+  }
+
+  return (
+    inCidr(normalized, "0.0.0.0", 8) ||
+    inCidr(normalized, "10.0.0.0", 8) ||
+    inCidr(normalized, "100.64.0.0", 10) ||
+    inCidr(normalized, "127.0.0.0", 8) ||
+    inCidr(normalized, "169.254.0.0", 16) ||
+    inCidr(normalized, "172.16.0.0", 12) ||
+    inCidr(normalized, "192.168.0.0", 16) ||
+    inCidr(normalized, "198.18.0.0", 15) ||
+    inCidr(normalized, "224.0.0.0", 4) ||
+    normalized === "255.255.255.255"
+  );
+}
+
+function hostnameOf(url: URL): string {
+  return url.hostname.replace(/^\[|\]$/g, "").toLowerCase();
+}
+
+export function assertHttpsUrlShape(raw: string): URL {
+  let parsed: URL;
+  try {
+    parsed = new URL(raw);
+  } catch {
+    throw new UnsafeOutboundUrlError("ICS URL není platná.");
+  }
+  if (parsed.protocol !== "https:") {
+    throw new UnsafeOutboundUrlError("ICS zdroj musí používat jen https://.");
+  }
+  if (parsed.username || parsed.password) {
+    throw new UnsafeOutboundUrlError("ICS URL nesmí obsahovat přihlašovací údaje.");
+  }
+  const host = hostnameOf(parsed);
+  if (!host || host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local")) {
+    throw new UnsafeOutboundUrlError("ICS URL míří na zakázaného hostitele.");
+  }
+  if (isIP(host) && isBlockedIpAddress(host)) {
+    throw new UnsafeOutboundUrlError("ICS URL míří na loopback nebo privátní IP rozsah.");
+  }
+  return parsed;
+}
+
+export async function assertSafeOutboundHttpsUrl(raw: string): Promise<URL> {
+  const parsed = assertHttpsUrlShape(raw);
+  const host = hostnameOf(parsed);
+  if (isIP(host)) {
+    return parsed;
+  }
+
+  let records: Array<{ address: string }>;
+  try {
+    records = await lookup(host, { all: true, verbatim: true });
+  } catch {
+    throw new UnsafeOutboundUrlError("ICS hostitele se nepodařilo přeložit.");
+  }
+  if (records.length === 0) {
+    throw new UnsafeOutboundUrlError("ICS hostitel nemá žádnou IP adresu.");
+  }
+  for (const record of records) {
+    if (isBlockedIpAddress(record.address)) {
+      throw new UnsafeOutboundUrlError("ICS URL se přeložila na loopback nebo privátní IP rozsah.");
+    }
+  }
+  return parsed;
+}
+
+export async function fetchSafeHttps(input: {
+  url: string;
+  timeoutMs: number;
+  maxBytes: number;
+  headers?: Record<string, string>;
+}): Promise<{ body: string; finalUrl: string }> {
+  let current = input.url;
+  for (let hop = 0; hop < 4; hop += 1) {
+    const safeUrl = await assertSafeOutboundHttpsUrl(current);
+    const response = await fetch(safeUrl, {
+      method: "GET",
+      redirect: "manual",
+      signal: AbortSignal.timeout(input.timeoutMs),
+      headers: input.headers,
+    });
+
+    if (response.status >= 300 && response.status < 400) {
+      const location = response.headers.get("location");
+      if (!location) {
+        throw new UnsafeOutboundUrlError("ICS přesměrování nemá cílovou adresu.");
+      }
+      current = new URL(location, safeUrl).toString();
+      continue;
+    }
+
+    if (!response.ok) {
+      throw new Error(`ICS zdroj vrátil HTTP ${response.status}.`);
+    }
+
+    const buffer = Buffer.from(await response.arrayBuffer());
+    if (buffer.byteLength > input.maxBytes) {
+      throw new Error("ICS odpověď překročila povolený limit velikosti.");
+    }
+    return { body: buffer.toString("utf8"), finalUrl: safeUrl.toString() };
+  }
+  throw new UnsafeOutboundUrlError("ICS zdroj provedl příliš mnoho přesměrování.");
+}

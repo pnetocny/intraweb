@@ -52,9 +52,19 @@ async function SignInContent() {
           </ul>
         </>
       ) : (
-        <p className="mt-4 text-[length:16px] leading-6 text-[var(--text-muted)]">
-          Přihlášení probíhá přes firemní ADFS. Lokální přepínač identit je vypnutý.
-        </p>
+        <div className="mt-6 flex flex-col gap-4">
+          <p className="text-[length:16px] leading-6 text-[var(--text-muted)]">
+            Přihlášení probíhá přes firemní ADFS. Lokální přepínač identit je vypnutý.
+          </p>
+          <form
+            action={async () => {
+              "use server";
+              await signIn("adfs", { redirectTo: "/" });
+            }}
+          >
+            <Button type="submit">Přihlásit přes ADFS</Button>
+          </form>
+        </div>
       )}
     </main>
   );

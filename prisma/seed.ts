@@ -134,8 +134,8 @@ async function main() {
   for (const group of GROUP_SEED) {
     const row = await prisma.groupDefinition.upsert({
       where: { category_code: { category: group.category, code: group.code } },
-      update: { name: group.name, isActive: true, source: "LOCAL" },
-      create: { ...group, source: "LOCAL", isActive: true },
+      update: { name: group.name, isActive: true, source: "AD" },
+      create: { ...group, source: "AD", isActive: true },
     });
     groups.set(`${group.category}:${group.code}`, row.id);
   }

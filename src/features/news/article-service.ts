@@ -7,6 +7,7 @@ import { replaceArticleTags } from "@/lib/tag-store";
 import { slugifyTitle } from "@/lib/slug";
 import { nextArticleVersion } from "@/lib/read-receipts";
 import { writeAuditLog } from "@/lib/audit";
+import { notifyMandatoryNewsSafe } from "@/lib/adapters/slack";
 import type { CurrentUser } from "@/lib/current-user";
 import type { Prisma } from "@/generated/prisma/client";
 import { isUuid } from "@/lib/uuid";
@@ -267,6 +268,17 @@ export async function updateArticle(input: {
       entityId: article.id,
       payload: { version: article.version, isMandatory: article.isMandatory },
     });
+    if (article.isMandatory) {
+      void notifyMandatoryNewsSafe(
+        {
+          title: article.title,
+          url: `/aktuality/${article.slug}`,
+          audienceSummary: "cílení článku v intranetu",
+        },
+        input.user.id,
+        article.id,
+      );
+    }
   }
   return { ok: true as const, article };
 }
