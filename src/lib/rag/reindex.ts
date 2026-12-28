@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/db";
 import { writeAuditLog } from "@/lib/audit";
 import { reindexArticle, reindexDocument } from "@/lib/rag/index-item";
+import { deleteOrphanChunks } from "@/lib/rag/store";
 
 export type ReindexSummary = {
   articlesIndexed: number;
@@ -61,6 +62,8 @@ export async function reindexAllPublishedContent(actorId?: string | null): Promi
     }
   }
 
+  const orphanChunksDeleted = await deleteOrphanChunks();
+
   await writeAuditLog({
     actorId: actorId ?? null,
     action: "RAG_REINDEX",
@@ -69,6 +72,7 @@ export async function reindexAllPublishedContent(actorId?: string | null): Promi
       articlesIndexed: summary.articlesIndexed,
       documentsIndexed: summary.documentsIndexed,
       errorCount: summary.errors.length,
+      orphanChunksDeleted,
       note: "Statické Page a FormDefinition nejsou součástí DocumentChunk a do RAG indexu nepatří.",
     },
   });

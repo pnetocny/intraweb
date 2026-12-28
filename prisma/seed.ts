@@ -12,6 +12,21 @@ if (!connectionString) {
   throw new Error("DATABASE_URL není nastavená.");
 }
 
+function assertDemoSeedAllowed(): void {
+  const authMode = (process.env.AUTH_MODE ?? "").trim().toUpperCase();
+  const nodeEnv = (process.env.NODE_ENV ?? "").trim().toLowerCase();
+  if (authMode === "ADFS") {
+    throw new Error(
+      "Vývojový seed s identitami T1–T5 nelze spustit při AUTH_MODE=ADFS. V produkci použijte: npx tsx prisma/seed.prod.ts",
+    );
+  }
+  if (nodeEnv === "production" && authMode !== "DEV") {
+    throw new Error(
+      "Vývojový seed s identitami T1–T5 nelze spustit při NODE_ENV=production bez AUTH_MODE=DEV. Použijte: npx tsx prisma/seed.prod.ts",
+    );
+  }
+}
+
 const prisma = new PrismaClient({
   adapter: new PrismaPg({ connectionString }),
 });
@@ -130,6 +145,7 @@ function moduleEnabledByDefault(moduleKey: string): boolean {
 }
 
 async function main() {
+  assertDemoSeedAllowed();
   const groups = new Map<string, string>();
   for (const group of GROUP_SEED) {
     const row = await prisma.groupDefinition.upsert({

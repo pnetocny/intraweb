@@ -1,7 +1,23 @@
 import { randomUUID } from "node:crypto";
 import { prisma } from "@/lib/db";
-import { formatVectorLiteral } from "@/lib/adapters/gemini";
+import { formatVectorLiteral, getGeminiMode, readEmbeddingDimensions } from "@/lib/adapters/gemini";
 import type { TextChunk } from "@/lib/rag/chunk";
+
+function embeddingMetadata(heading: string | null, source: "article" | "document") {
+  const embeddingMode = getGeminiMode();
+  const embeddingModel =
+    embeddingMode === "live" ? (process.env.GEMINI_EMBEDDING_MODEL?.trim() ?? "") : "mock-sha256";
+  if (embeddingMode === "live" && !embeddingModel) {
+    throw new Error("GEMINI_MODE=live vyžaduje GEMINI_EMBEDDING_MODEL pro metadata chunku.");
+  }
+  return {
+    heading,
+    source,
+    embeddingMode,
+    embeddingModel,
+    embeddingDimensions: readEmbeddingDimensions(),
+  };
+}
 
 export async function replaceArticleChunks(articleId: string, chunks: TextChunk[], embeddings: number[][]): Promise<void> {
   await prisma.$transaction(async (tx) => {
@@ -23,7 +39,7 @@ export async function replaceArticleChunks(articleId: string, chunks: TextChunk[
           ${chunk.content},
           ${chunk.tokenCount},
           ${formatVectorLiteral(embedding)}::vector,
-          ${JSON.stringify({ heading: chunk.heading, source: "article" })}::jsonb,
+          ${JSON.stringify(embeddingMetadata(chunk.heading, "article"))}::jsonb,
           NOW()
         )
       `;
@@ -51,7 +67,7 @@ export async function replaceDocumentChunks(documentId: string, chunks: TextChun
           ${chunk.content},
           ${chunk.tokenCount},
           ${formatVectorLiteral(embedding)}::vector,
-          ${JSON.stringify({ heading: chunk.heading, source: "document" })}::jsonb,
+          ${JSON.stringify(embeddingMetadata(chunk.heading, "document"))}::jsonb,
           NOW()
         )
       `;
@@ -65,4 +81,31 @@ export async function deleteArticleChunks(articleId: string): Promise<void> {
 
 export async function deleteDocumentChunks(documentId: string): Promise<void> {
   await prisma.documentChunk.deleteMany({ where: { documentId } });
+}
+
+export async function deleteOrphanChunks(): Promise<number> {
+  const result = await prisma.$executeRaw`
+    DELETE FROM "DocumentChunk" c
+    WHERE (
+      c."articleId" IS NOT NULL
+      AND NOT EXISTS (
+        SELECT 1
+        FROM "Article" a
+        WHERE a.id = c."articleId"
+          AND a."deletedAt" IS NULL
+          AND a.status = 'PUBLISHED'
+      )
+    )
+    OR (
+      c."documentId" IS NOT NULL
+      AND NOT EXISTS (
+        SELECT 1
+        FROM "Document" d
+        WHERE d.id = c."documentId"
+          AND d."deletedAt" IS NULL
+          AND d.status = 'PUBLISHED'
+      )
+    )
+  `;
+  return Number(result);
 }

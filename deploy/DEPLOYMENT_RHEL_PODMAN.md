@@ -59,7 +59,17 @@ Ruční alternativa:
 podman compose --env-file .env -f deploy/compose.prod.yaml run --rm migrator
 ```
 
-Seed v produkci nespouštějte automaticky. Testovací identity T1–T5 patří jen do vývoje.
+Seed v produkci nespouštějte automaticky (`RUN_DB_SEED=false`). `prisma db seed` / `prisma/seed.ts` je jen pro DEV a testy: zakládá identity T1–T5, články C0–C8, mock kredity a ukázkový merch. Při `AUTH_MODE=ADFS` nebo při `NODE_ENV=production` bez `AUTH_MODE=DEV` se vývojový seed odmítne.
+
+Po migraci spusťte bezpečný produkční seed (jen `ModuleConfig`, `Category`, `GroupDefinition`, `SiteSettings` a výchozí `DashboardLayout`):
+
+```
+podman compose --env-file .env -f deploy/compose.prod.yaml run --rm migrator npx tsx prisma/seed.prod.ts
+```
+
+Nebo lokálně proti produkční `DATABASE_URL`: `npm run db:seed:prod`.
+
+Produkční seed nevytváří žádného uživatele. První ADMIN: nechte daného člověka přihlásit přes ADFS a poté v tabulce `User` nastavte `role = ADMIN` u jeho e-mailu. Role se z ADFS skupin neodvozuje.
 
 Po migraci zaindexujte RAG:
 
@@ -140,6 +150,8 @@ Obnova: zastavte `app`, obnovte `pg_dump` a `UPLOAD_DIR`, spusťte migrator, pak
 - [ ] TLS, správné forwarded hlavičky, `Secure` cookie
 - [ ] `:Z` a práva `UPLOAD_DIR` pro UID 1001
 - [ ] Migrace přes službu `migrator`
+- [ ] Produkční seed `prisma/seed.prod.ts` (žádné T1–T5, C0–C8, mock kredity ani ukázkový merch)
+- [ ] První ADMIN nastaven ručně po ADFS přihlášení
 - [ ] RAG reindexace publikovaného obsahu
 - [ ] Záloha `pg_dump` + `UPLOAD_DIR`
 - [ ] Vypnutý modul zmizí z menu, hledání i API

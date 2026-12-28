@@ -97,6 +97,7 @@ export async function searchRagChunks(input: {
 
   const limit = getMaxContextChunks();
   const mode = getGeminiMode();
+  const liveEmbeddingModel = (process.env.GEMINI_EMBEDDING_MODEL ?? "").trim().replace(/'/g, "''");
   const tokens = tokenizeQuery(input.query);
   const articleAudience = sourceAudienceSql(input.user, "ARTICLE", `c."articleId"`);
   const documentAudience = sourceAudienceSql(input.user, "DOCUMENT", `c."documentId"`);
@@ -144,6 +145,8 @@ export async function searchRagChunks(input: {
       LEFT JOIN "Document" d ON d.id = c."documentId"
       WHERE ${sourceFilter}
         AND c.embedding IS NOT NULL
+        AND c.metadata->>'embeddingMode' = 'live'
+        AND c.metadata->>'embeddingModel' = '${liveEmbeddingModel}'
       ORDER BY c.embedding <=> '${vectorLiteral}'::vector
       LIMIT ${limit}
       `,

@@ -383,7 +383,10 @@ describe("Slack neutrální text a merch mock událost", () => {
       await new Promise((resolve) => setTimeout(resolve, 50));
       events = getSlackMockEvents();
     }
-    expect(events.some((event) => event.kind === "merch-order" && event.text.includes(placed.orderId))).toBe(true);
+    const merchEvent = events.find((event) => event.kind === "merch-order" && event.text.includes(placed.orderId));
+    expect(merchEvent).toBeTruthy();
+    expect(merchEvent?.text).toContain(t1.name);
+    expect(merchEvent?.text).toMatch(/mikina/i);
     await changeMerchOrderStatus({ actor: t5, orderId: placed.orderId, status: "CANCELLED", reason: "úklid phase6" });
     const current = await getCreditBalance(t1.id);
     if (current !== 1500) {
