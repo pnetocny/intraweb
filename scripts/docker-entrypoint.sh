@@ -12,4 +12,23 @@ if [ ! -w "${UPLOAD_DIR}" ]; then
   exit 1
 fi
 
+if [ -z "${DATABASE_URL:-}" ]; then
+  echo "DATABASE_URL není nastavená." >&2
+  exit 1
+fi
+
+PRISMA_BIN="./node_modules/prisma/build/index.js"
+if [ ! -f "${PRISMA_BIN}" ]; then
+  echo "Prisma CLI v image chybí. Migrace nelze spustit." >&2
+  exit 1
+fi
+
+echo "Spouštím prisma migrate deploy…"
+node "${PRISMA_BIN}" migrate deploy
+
+if [ "${RUN_DB_SEED:-true}" = "true" ]; then
+  echo "Spouštím seed…"
+  node "${PRISMA_BIN}" db seed
+fi
+
 exec "$@"

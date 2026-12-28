@@ -25,6 +25,7 @@ tmp/
 # Prisma / DB lokální artefakty
 prisma/*.db
 prisma/*.db-journal
+src/generated/
 
 # OS a editory
 .DS_Store

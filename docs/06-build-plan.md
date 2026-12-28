@@ -55,7 +55,7 @@ Dokud `package.json` neexistuje (tato základna), ověřuje se existence a form�
 
 ## Fáze 1 — Databáze, seed, auth DEV, oprávnění
 
-- [ ] Fáze 1
+- [x] Fáze 1
 
 **Vstupy:** hotová Fáze 0, `docs/01`, `docs/04`.
 
@@ -168,6 +168,8 @@ Dokud `package.json` neexistuje (tato základna), ověřuje se existence a form�
 - Doplatek > 0 vyžaduje výslovný souhlas objednávajícího.
 - Souhlas nelze udělit za jiného.
 - Produkt mimo audience není v katalogu ani v API.
+- Před implementací potvrdit varianty/velikosti merche (S–XXL) a zda jde o pevný split kredit/Kč, nebo dynamický převod.
+- Objednávku provést v DB transakci se serverovým výpočtem ceny.
 
 **Verifikace:**
 - `npx tsc --noEmit`, `npm run lint`, `npm run build`, `npm test`
@@ -190,6 +192,8 @@ Dokud `package.json` neexistuje (tato základna), ověřuje se existence a form�
 - RAG nevrátí chunk z C4 uživateli T3.
 - Vypnutý chatbot zmizí z UI, `/asistent` i API.
 - Image běží jako non-root, konce řádků LF, SELinux `:Z` na upload volume.
+- V RAG SQL dotazu filtrovat `PUBLISHED`, zapnutý modul a `ContentAudience` ještě před `ORDER BY embedding <=> ... LIMIT k`.
+- Ohlídat shodu dimenze embedding modelu s `vector(768)`.
 
 **Verifikace:**
 - `npx tsc --noEmit`, `npm run lint`, `npm run build`, `npm test`
@@ -205,4 +209,5 @@ Dokud `package.json` neexistuje (tato základna), ověřuje se existence a form�
 - [x] Pravidla, skilly, editorconfig, gitattributes, gitignore
 - [x] `brand/README.md` a dočasné tokeny
 - [x] Fáze 0
-- [ ] Fáze 1 (další krok)
+- [x] Fáze 1
+- [ ] Fáze 2 (další krok)

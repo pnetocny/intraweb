@@ -1,0 +1,449 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  ADMIN
+  EDITOR
+  USER
+}
+
+enum GroupCategory {
+  position
+  division
+  location
+}
+
+enum GroupSource {
+  AD
+  LOCAL
+}
+
+enum DashboardLayoutScope {
+  GLOBAL
+  ROLE
+  USER
+}
+
+enum ArticleStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+enum ContentEntityType {
+  ARTICLE
+  DOCUMENT
+  PAGE
+  FORM
+  MERCH_PRODUCT
+  DASHBOARD_WIDGET
+}
+
+enum MerchOrderStatus {
+  PENDING_CONFIRMATION
+  CONFIRMED
+  FULFILLED
+  CANCELLED
+}
+
+model User {
+  id            String    @id @default(uuid()) @db.Uuid
+  email         String    @unique
+  emailVerified DateTime?
+  name          String
+  image         String?
+  role          Role      @default(USER)
+  isActive      Boolean   @default(true)
+  adObjectId    String?   @unique
+  lastLoginAt   DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  accounts           Account[]
+  sessions           Session[]
+  groups             UserGroup[]            @relation("UserGroups")
+  assignedGroups     UserGroup[]            @relation("AssignedGroups")
+  editorPermissions  EditorPermission[]
+  authoredArticles   Article[]              @relation("ArticleAuthor")
+  uploadedDocuments  Document[]             @relation("DocumentUploader")
+  authoredPages      Page[]                 @relation("PageAuthor")
+  authoredForms      FormDefinition[]       @relation("FormAuthor")
+  formSubmissions    FormSubmission[]
+  readReceipts       ReadReceipt[]
+  merchLedger        MerchCreditLedger[]    @relation("LedgerUser")
+  merchLedgerCreated MerchCreditLedger[]    @relation("LedgerCreatedBy")
+  merchOrders        MerchOrder[]
+  auditLogs          AuditLog[]
+  notifications      Notification[]
+  dashboardLayouts   DashboardLayout[]
+  moduleUpdates      ModuleConfig[]         @relation("ModuleUpdatedBy")
+  siteSettingsUpdates SiteSettings[]        @relation("SiteSettingsUpdatedBy")
+}
+
+model Account {
+  id                String  @id @default(uuid()) @db.Uuid
+  userId            String  @db.Uuid
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+  user              User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(uuid()) @db.Uuid
+  sessionToken String   @unique
+  userId       String   @db.Uuid
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+model GroupDefinition {
+  id         String        @id @default(uuid()) @db.Uuid
+  category   GroupCategory
+  code       String
+  name       String
+  source     GroupSource   @default(LOCAL)
+  externalId String?
+  isActive   Boolean       @default(true)
+  users      UserGroup[]
+  audiences  ContentAudience[]
+
+  @@unique([category, code])
+}
+
+model UserGroup {
+  userId       String   @db.Uuid
+  groupId      String   @db.Uuid
+  assignedAt   DateTime @default(now())
+  assignedById String?  @db.Uuid
+  user         User     @relation("UserGroups", fields: [userId], references: [id], onDelete: Cascade)
+  group        GroupDefinition @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  assignedBy   User?    @relation("AssignedGroups", fields: [assignedById], references: [id], onDelete: SetNull)
+
+  @@id([userId, groupId])
+}
+
+model EditorPermission {
+  id         String  @id @default(uuid()) @db.Uuid
+  userId     String  @db.Uuid
+  moduleKey  String
+  canView    Boolean @default(false)
+  canCreate  Boolean @default(false)
+  canEdit    Boolean @default(false)
+  canPublish Boolean @default(false)
+  canDelete  Boolean @default(false)
+  canManage  Boolean @default(false)
+  user       User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, moduleKey])
+}
+
+model ModuleConfig {
+  id          String   @id @default(uuid()) @db.Uuid
+  moduleKey   String   @unique
+  enabled     Boolean  @default(true)
+  sortOrder   Int
+  settings    Json     @default("{}")
+  updatedAt   DateTime @updatedAt
+  updatedById String?  @db.Uuid
+  updatedBy   User?    @relation("ModuleUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+}
+
+model SiteSettings {
+  id            Int      @id @default(1)
+  siteName      String
+  logoPath      String?
+  faviconPath   String?
+  defaultLocale String   @default("cs")
+  timezone      String   @default("Europe/Prague")
+  appearance    Json?
+  updatedAt     DateTime @updatedAt
+  updatedById   String?  @db.Uuid
+  updatedBy     User?    @relation("SiteSettingsUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+}
+
+model DashboardLayout {
+  id        String               @id @default(uuid()) @db.Uuid
+  scope     DashboardLayoutScope
+  userId    String?              @db.Uuid
+  role      Role?
+  widgets   Json
+  updatedAt DateTime             @updatedAt
+  user      User?                @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Category {
+  id          String     @id @default(uuid()) @db.Uuid
+  slug        String     @unique
+  name        String
+  description String?
+  sortOrder   Int
+  isActive    Boolean    @default(true)
+  articles    Article[]
+  documents   Document[]
+}
+
+model Tag {
+  id        String        @id @default(uuid()) @db.Uuid
+  slug      String        @unique
+  name      String
+  createdAt DateTime      @default(now())
+  articles  ArticleTag[]
+  documents DocumentTag[]
+}
+
+model Article {
+  id          String        @id @default(uuid()) @db.Uuid
+  title       String
+  slug        String        @unique
+  perex       String
+  body        Json
+  status      ArticleStatus @default(DRAFT)
+  categoryId  String        @db.Uuid
+  authorId    String        @db.Uuid
+  isMandatory Boolean       @default(false)
+  version     Int           @default(1)
+  publishedAt DateTime?
+  coverPath   String?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  deletedAt   DateTime?
+  category    Category      @relation(fields: [categoryId], references: [id])
+  author      User          @relation("ArticleAuthor", fields: [authorId], references: [id])
+  tags        ArticleTag[]
+  receipts    ReadReceipt[]
+  chunks      DocumentChunk[]
+}
+
+model ArticleTag {
+  articleId String  @db.Uuid
+  tagId     String  @db.Uuid
+  article   Article @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  tag       Tag     @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([articleId, tagId])
+}
+
+model ContentAudience {
+  id         String            @id @default(uuid()) @db.Uuid
+  entityType ContentEntityType
+  entityId   String            @db.Uuid
+  groupId    String            @db.Uuid
+  group      GroupDefinition   @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  @@unique([entityType, entityId, groupId])
+  @@index([entityType, entityId])
+}
+
+model ReadReceipt {
+  id             String   @id @default(uuid()) @db.Uuid
+  userId         String   @db.Uuid
+  articleId      String   @db.Uuid
+  articleVersion Int
+  readAt         DateTime @default(now())
+  userAgent      String?
+  ipHash         String?
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  article        Article  @relation(fields: [articleId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, articleId, articleVersion])
+}
+
+model Document {
+  id             String        @id @default(uuid()) @db.Uuid
+  title          String
+  description    String?
+  categoryId     String        @db.Uuid
+  fileName       String
+  mimeType       String
+  byteSize       Int
+  storagePath    String
+  checksumSha256 String
+  status         ArticleStatus @default(DRAFT)
+  uploadedById   String        @db.Uuid
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+  deletedAt      DateTime?
+  category       Category      @relation(fields: [categoryId], references: [id])
+  uploadedBy     User          @relation("DocumentUploader", fields: [uploadedById], references: [id])
+  tags           DocumentTag[]
+  chunks         DocumentChunk[]
+}
+
+model DocumentTag {
+  documentId String   @db.Uuid
+  tagId      String   @db.Uuid
+  document   Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  tag        Tag      @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([documentId, tagId])
+}
+
+model Page {
+  id          String        @id @default(uuid()) @db.Uuid
+  title       String
+  slug        String        @unique
+  body        Json
+  status      ArticleStatus @default(DRAFT)
+  authorId    String        @db.Uuid
+  publishedAt DateTime?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  deletedAt   DateTime?
+  author      User          @relation("PageAuthor", fields: [authorId], references: [id])
+}
+
+model FormDefinition {
+  id        String        @id @default(uuid()) @db.Uuid
+  title     String
+  slug      String        @unique
+  body      Json
+  status    ArticleStatus @default(DRAFT)
+  authorId  String        @db.Uuid
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+  deletedAt DateTime?
+  author    User          @relation("FormAuthor", fields: [authorId], references: [id])
+  submissions FormSubmission[]
+}
+
+model FormSubmission {
+  id        String         @id @default(uuid()) @db.Uuid
+  formId    String         @db.Uuid
+  userId    String         @db.Uuid
+  payload   Json
+  createdAt DateTime       @default(now())
+  form      FormDefinition @relation(fields: [formId], references: [id], onDelete: Cascade)
+  user      User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model DocumentChunk {
+  id         String                       @id @default(uuid()) @db.Uuid
+  documentId String?                      @db.Uuid
+  articleId  String?                      @db.Uuid
+  chunkIndex Int
+  content    String
+  tokenCount Int
+  embedding  Unsupported("vector(768)")?
+  metadata   Json                         @default("{}")
+  createdAt  DateTime                     @default(now())
+  document   Document?                    @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  article    Article?                     @relation(fields: [articleId], references: [id], onDelete: Cascade)
+
+  @@index([documentId])
+  @@index([articleId])
+}
+
+model MerchProduct {
+  id            String   @id @default(uuid()) @db.Uuid
+  name          String
+  slug          String   @unique
+  description   String
+  creditPrice   Int
+  cashTopUpCzk  Int      @default(0)
+  stock         Int
+  imagePath     String?
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  orderItems    MerchOrderItem[]
+}
+
+model MerchCreditLedger {
+  id          String   @id @default(uuid()) @db.Uuid
+  userId      String   @db.Uuid
+  delta       Int
+  reason      String
+  orderId     String?  @db.Uuid
+  createdAt   DateTime @default(now())
+  createdById String   @db.Uuid
+  user        User     @relation("LedgerUser", fields: [userId], references: [id], onDelete: Cascade)
+  createdBy   User     @relation("LedgerCreatedBy", fields: [createdById], references: [id])
+  order       MerchOrder? @relation(fields: [orderId], references: [id], onDelete: SetNull)
+}
+
+model MerchOrder {
+  id                               String           @id @default(uuid()) @db.Uuid
+  userId                           String           @db.Uuid
+  status                           MerchOrderStatus @default(PENDING_CONFIRMATION)
+  creditsSpent                     Int
+  cashTopUpCzk                     Int              @default(0)
+  payrollDeductionConsent          Boolean          @default(false)
+  payrollDeductionConsentAt        DateTime?
+  payrollDeductionConsentTextVersion String?
+  createdAt                        DateTime         @default(now())
+  updatedAt                        DateTime         @updatedAt
+  user                             User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items                            MerchOrderItem[]
+  ledger                           MerchCreditLedger[]
+}
+
+model MerchOrderItem {
+  id           String       @id @default(uuid()) @db.Uuid
+  orderId      String       @db.Uuid
+  productId    String       @db.Uuid
+  quantity     Int
+  creditPrice  Int
+  cashTopUpCzk Int
+  order        MerchOrder   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product      MerchProduct @relation(fields: [productId], references: [id])
+}
+
+model AuditLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  actorId    String?  @db.Uuid
+  action     String
+  entityType String
+  entityId   String?
+  payload    Json     @default("{}")
+  ipHash     String?
+  createdAt  DateTime @default(now())
+  actor      User?    @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt])
+}
+
+model Notification {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  type      String
+  title     String
+  body      String
+  href      String?
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+}
+
+model IntegrationSyncState {
+  id            String    @id @default(uuid()) @db.Uuid
+  adapterKey    String    @unique
+  lastSuccessAt DateTime?
+  lastError     String?
+  cursor        String?
+}

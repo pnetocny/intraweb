@@ -10,8 +10,8 @@ const sourceSans = Source_Sans_3({
 });
 
 export const metadata: Metadata = {
-  title: "Intraweb — Fáze 0",
-  description: "Firemní intraweb — základ aplikace (Fáze 0).",
+  title: "Intraweb — Fáze 1",
+  description: "Firemní intraweb — databáze, seed a přihlášení (Fáze 1).",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {

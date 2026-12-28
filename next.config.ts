@@ -4,6 +4,7 @@ const nextConfig: NextConfig = {
   output: "standalone",
   cacheComponents: true,
   partialPrefetching: true,
+  serverExternalPackages: ["@prisma/adapter-pg", "pg", "redis"],
   turbopack: {
     rules: {
       "*.css": {

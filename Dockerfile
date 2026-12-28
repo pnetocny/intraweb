@@ -11,9 +11,10 @@ RUN npm ci
 FROM node:${NODE_VERSION} AS builder
 WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1
+ENV DATABASE_URL=postgresql://intraweb:intraweb@localhost:5432/intraweb
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
-RUN npm run build
+RUN npx prisma generate && npm run build
 
 FROM node:${NODE_VERSION} AS runner
 WORKDIR /app
@@ -39,6 +40,20 @@ RUN apt-get update \
 COPY --from=builder --chown=intraweb:intraweb /app/public ./public
 COPY --from=builder --chown=intraweb:intraweb /app/.next/standalone ./
 COPY --from=builder --chown=intraweb:intraweb /app/.next/static ./.next/static
+COPY --from=builder --chown=intraweb:intraweb /app/prisma ./prisma
+COPY --from=builder --chown=intraweb:intraweb /app/prisma.config.ts ./prisma.config.ts
+COPY --from=builder --chown=intraweb:intraweb /app/src/generated ./src/generated
+COPY --from=builder --chown=intraweb:intraweb /app/src/lib/dev-identities.ts ./src/lib/dev-identities.ts
+COPY --from=builder --chown=intraweb:intraweb /app/src/lib/module-keys.ts ./src/lib/module-keys.ts
+COPY --from=builder --chown=intraweb:intraweb /app/tsconfig.json ./tsconfig.json
+COPY --from=builder --chown=intraweb:intraweb /app/node_modules/esbuild ./node_modules/esbuild
+COPY --from=builder --chown=intraweb:intraweb /app/node_modules/@esbuild ./node_modules/@esbuild
+COPY --from=builder --chown=intraweb:intraweb /app/node_modules/prisma ./node_modules/prisma
+COPY --from=builder --chown=intraweb:intraweb /app/node_modules/@prisma ./node_modules/@prisma
+COPY --from=builder --chown=intraweb:intraweb /app/node_modules/tsx ./node_modules/tsx
+COPY --from=builder --chown=intraweb:intraweb /app/node_modules/dotenv ./node_modules/dotenv
+COPY --from=builder --chown=intraweb:intraweb /app/node_modules/@prisma/adapter-pg ./node_modules/@prisma/adapter-pg
+COPY --from=builder --chown=intraweb:intraweb /app/node_modules/pg ./node_modules/pg
 COPY --chown=intraweb:intraweb scripts/docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 
 RUN chmod 0755 /usr/local/bin/docker-entrypoint.sh
@@ -47,8 +62,8 @@ USER intraweb:intraweb
 
 EXPOSE 3000
 
-HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
-  CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||3000)).then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+HEALTHCHECK --interval=30s --timeout=5s --start-period=40s --retries=3 \
+  CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||3000)+'/api/v1/health').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 
 ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]
 CMD ["node", "server.js"]
