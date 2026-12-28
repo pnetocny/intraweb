@@ -38,3 +38,32 @@ export function assertTagLimit(tagCount: number): { ok: true } | { ok: false; is
   }
   return { ok: true };
 }
+
+export function uniqueNormalizedTags(names: string[]): { ok: true; tags: Array<{ slug: string; name: string }> } | { ok: false; issue: "max_tags" | "empty_slug" } {
+  const tags: Array<{ slug: string; name: string }> = [];
+  const seen = new Set<string>();
+  const provided = names.map((name) => name.trim()).filter(Boolean);
+  if (provided.length > MAX_TAGS_PER_ITEM) {
+    return { ok: false, issue: "max_tags" };
+  }
+  for (const name of provided) {
+    const slug = normalizeTagSlug(name);
+    if (!slug) {
+      return { ok: false, issue: "empty_slug" };
+    }
+    if (seen.has(slug)) {
+      continue;
+    }
+    seen.add(slug);
+    tags.push({ slug, name });
+  }
+  const limit = assertTagLimit(tags.length);
+  if (!limit.ok) {
+    return { ok: false, issue: "max_tags" };
+  }
+  return { ok: true, tags };
+}
+
+export function canMergeGlobalTags(role: string | null | undefined): boolean {
+  return role === "ADMIN";
+}

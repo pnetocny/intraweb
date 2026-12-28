@@ -1,0 +1,284 @@
+import { prisma } from "@/lib/db";
+import { loadAudienceMap, replaceAudience } from "@/lib/audience";
+import { parseBlockNoteBody, validateBlockNoteUrls, EMPTY_BLOCKNOTE_BODY } from "@/lib/blocknote-content";
+import { filterReaderContent, canPreviewContent, canReadPublishedContent } from "@/lib/content-access";
+import { isModuleEnabled } from "@/lib/modules";
+import { replaceArticleTags } from "@/lib/tag-store";
+import { slugifyTitle } from "@/lib/slug";
+import { nextArticleVersion } from "@/lib/read-receipts";
+import { writeAuditLog } from "@/lib/audit";
+import type { CurrentUser } from "@/lib/current-user";
+import type { Prisma } from "@/generated/prisma/client";
+import { isUuid } from "@/lib/uuid";
+
+const articleListSelect = {
+  id: true,
+  title: true,
+  slug: true,
+  perex: true,
+  status: true,
+  isMandatory: true,
+  version: true,
+  publishedAt: true,
+  updatedAt: true,
+  category: { select: { id: true, slug: true, name: true } },
+  tags: { include: { tag: { select: { id: true, slug: true, name: true } } } },
+} satisfies Prisma.ArticleSelect;
+
+export async function listReaderArticles(user: CurrentUser, options?: { mandatoryOnly?: boolean }) {
+  const moduleEnabled = await isModuleEnabled("news");
+  if (!moduleEnabled) {
+    return [];
+  }
+  const articles = await prisma.article.findMany({
+    where: {
+      deletedAt: null,
+      status: "PUBLISHED",
+      ...(options?.mandatoryOnly ? { isMandatory: true } : {}),
+    },
+    orderBy: { publishedAt: "desc" },
+    select: articleListSelect,
+  });
+  const audiences = await loadAudienceMap(
+    "ARTICLE",
+    articles.map((article) => article.id),
+  );
+  return filterReaderContent({
+    user,
+    items: articles,
+    audiences,
+    moduleEnabled: true,
+    moduleKey: "news",
+  });
+}
+
+export async function getReaderArticleBySlug(user: CurrentUser, slug: string) {
+  const moduleEnabled = await isModuleEnabled("news");
+  if (!moduleEnabled) {
+    return null;
+  }
+  const article = await prisma.article.findFirst({
+    where: { slug, deletedAt: null },
+    include: {
+      category: true,
+      author: { select: { id: true, name: true } },
+      tags: { include: { tag: true } },
+    },
+  });
+  if (!article) {
+    return null;
+  }
+  const audiences = await loadAudienceMap("ARTICLE", [article.id]);
+  const allowed = canReadPublishedContent({
+    user,
+    targetGroups: audiences.get(article.id) ?? [],
+    moduleEnabled: true,
+    status: article.status,
+    moduleKey: "news",
+  });
+  if (!allowed) {
+    return null;
+  }
+  return article;
+}
+
+export async function listManagedArticles(user: CurrentUser) {
+  const articles = await prisma.article.findMany({
+    where: { deletedAt: null },
+    orderBy: { updatedAt: "desc" },
+    include: {
+      category: true,
+      tags: { include: { tag: true } },
+    },
+  });
+  const audiences = await loadAudienceMap(
+    "ARTICLE",
+    articles.map((article) => article.id),
+  );
+  return articles.filter((article) =>
+    canPreviewContent({
+      user,
+      targetGroups: audiences.get(article.id) ?? [],
+      moduleEnabled: true,
+      status: article.status,
+      moduleKey: "news",
+    }),
+  );
+}
+
+export async function getManagedArticle(user: CurrentUser, id: string) {
+  if (!isUuid(id)) {
+    return null;
+  }
+  const article = await prisma.article.findFirst({
+    where: { id, deletedAt: null },
+    include: {
+      category: true,
+      tags: { include: { tag: true } },
+    },
+  });
+  if (!article) {
+    return null;
+  }
+  const audiences = await loadAudienceMap("ARTICLE", [article.id]);
+  if (
+    !canPreviewContent({
+      user,
+      targetGroups: audiences.get(article.id) ?? [],
+      moduleEnabled: true,
+      status: article.status,
+      moduleKey: "news",
+    })
+  ) {
+    return null;
+  }
+  const groupIds = (
+    await prisma.contentAudience.findMany({
+      where: { entityType: "ARTICLE", entityId: article.id },
+      select: { groupId: true },
+    })
+  ).map((row) => row.groupId);
+  return { ...article, groupIds };
+}
+
+async function uniqueArticleSlug(base: string, excludeId?: string): Promise<string> {
+  let slug = slugifyTitle(base);
+  let suffix = 2;
+  while (true) {
+    const existing = await prisma.article.findUnique({ where: { slug } });
+    if (!existing || existing.id === excludeId) {
+      return slug;
+    }
+    slug = `${slugifyTitle(base)}-${suffix}`;
+    suffix += 1;
+  }
+}
+
+export async function createArticle(input: {
+  user: CurrentUser;
+  title: string;
+  perex: string;
+  body: unknown;
+  categoryId: string;
+  tags: string[];
+  groupIds: string[];
+  isMandatory: boolean;
+}) {
+  const body = parseBlockNoteBody(input.body) ?? EMPTY_BLOCKNOTE_BODY;
+  const urls = validateBlockNoteUrls(body);
+  if (!urls.ok) {
+    return { ok: false as const, issue: "unsafe_url" };
+  }
+
+  const slug = await uniqueArticleSlug(input.title);
+  const article = await prisma.article.create({
+    data: {
+      title: input.title.trim(),
+      slug,
+      perex: input.perex.trim(),
+      body: body as Prisma.InputJsonValue,
+      categoryId: input.categoryId,
+      authorId: input.user.id,
+      isMandatory: input.isMandatory,
+      status: "DRAFT",
+    },
+  });
+  const tagResult = await replaceArticleTags(article.id, input.tags);
+  if (!tagResult.ok) {
+    await prisma.article.delete({ where: { id: article.id } });
+    return { ok: false as const, issue: tagResult.issue };
+  }
+  await replaceAudience("ARTICLE", article.id, input.groupIds);
+  return { ok: true as const, article };
+}
+
+export async function updateArticle(input: {
+  user: CurrentUser;
+  id: string;
+  title?: string;
+  perex?: string;
+  body?: unknown;
+  categoryId?: string;
+  tags?: string[];
+  groupIds?: string[];
+  isMandatory?: boolean;
+  status?: "DRAFT" | "PUBLISHED" | "ARCHIVED";
+  requireNewConfirmation?: boolean;
+}) {
+  const existing = await getManagedArticle(input.user, input.id);
+  if (!existing) {
+    return { ok: false as const, issue: "not_found" };
+  }
+
+  let bodyJson: Prisma.InputJsonValue | undefined;
+  if (input.body !== undefined) {
+    const parsed = parseBlockNoteBody(input.body);
+    if (!parsed) {
+      return { ok: false as const, issue: "invalid_body" };
+    }
+    const urls = validateBlockNoteUrls(parsed);
+    if (!urls.ok) {
+      return { ok: false as const, issue: "unsafe_url" };
+    }
+    bodyJson = parsed as Prisma.InputJsonValue;
+  }
+
+  const title = input.title?.trim() ?? existing.title;
+  const bodyChanged = input.body !== undefined && JSON.stringify(input.body) !== JSON.stringify(existing.body);
+  const version = nextArticleVersion({
+    currentVersion: existing.version,
+    wasPublished: existing.status === "PUBLISHED" || input.status === "PUBLISHED",
+    titleChanged: title !== existing.title,
+    bodyChanged,
+    mandatoryChanged: input.isMandatory !== undefined && input.isMandatory !== existing.isMandatory,
+    requireNewConfirmation: input.requireNewConfirmation === true,
+  });
+
+  const status = input.status ?? existing.status;
+  const article = await prisma.article.update({
+    where: { id: existing.id },
+    data: {
+      title,
+      slug: title !== existing.title ? await uniqueArticleSlug(title, existing.id) : existing.slug,
+      perex: input.perex?.trim() ?? existing.perex,
+      body: bodyJson ?? (existing.body as Prisma.InputJsonValue),
+      categoryId: input.categoryId ?? existing.categoryId,
+      isMandatory: input.isMandatory ?? existing.isMandatory,
+      status,
+      version,
+      publishedAt: status === "PUBLISHED" ? (existing.publishedAt ?? new Date()) : existing.publishedAt,
+    },
+  });
+
+  if (input.tags) {
+    const tagResult = await replaceArticleTags(article.id, input.tags);
+    if (!tagResult.ok) {
+      return { ok: false as const, issue: tagResult.issue };
+    }
+  }
+  if (input.groupIds) {
+    await replaceAudience("ARTICLE", article.id, input.groupIds);
+  }
+  if (status === "PUBLISHED" && existing.status !== "PUBLISHED") {
+    await writeAuditLog({
+      actorId: input.user.id,
+      action: "ARTICLE_PUBLISH",
+      entityType: "Article",
+      entityId: article.id,
+      payload: { version: article.version, isMandatory: article.isMandatory },
+    });
+  }
+  return { ok: true as const, article };
+}
+
+export async function softDeleteArticle(user: CurrentUser, id: string) {
+  const existing = await getManagedArticle(user, id);
+  if (!existing) {
+    return false;
+  }
+  await prisma.article.update({
+    where: { id },
+    data: { deletedAt: new Date() },
+  });
+  return true;
+}

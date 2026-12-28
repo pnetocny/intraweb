@@ -283,6 +283,7 @@ model Document {
   storagePath    String
   checksumSha256 String
   status         ArticleStatus @default(DRAFT)
+  isQuickLink    Boolean       @default(false)
   uploadedById   String        @db.Uuid
   createdAt      DateTime      @default(now())
   updatedAt      DateTime      @updatedAt

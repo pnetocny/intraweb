@@ -105,7 +105,7 @@ Dokud `package.json` neexistuje (tato základna), ověřuje se existence a form�
 
 ## Fáze 3 — Obsahové moduly: Aktuality, Dokumenty, Lidé, Dashboard, stránky a formuláře
 
-- [ ] Fáze 3
+- [x] Fáze 3
 
 **Vstupy:** Fáze 2, `docs/03`, `docs/04`, skill `taxonomy-and-tagging`.
 
@@ -211,3 +211,4 @@ Dokud `package.json` neexistuje (tato základna), ověřuje se existence a form�
 - [x] Fáze 0
 - [x] Fáze 1
 - [x] Fáze 2
+- [x] Fáze 3

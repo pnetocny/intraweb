@@ -4,42 +4,12 @@ import Link from "next/link";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { requireEnabledModule, requirePortalUser } from "@/lib/portal-access";
-import { prisma } from "@/lib/db";
-import { canAccessContent, type AccessGroup } from "@/lib/permissions";
+import { listReaderArticles } from "@/features/news/article-service";
 
 export default async function NewsPage() {
   const user = await requirePortalUser();
   await requireEnabledModule("news");
-
-  const articles = await prisma.article.findMany({
-    where: { deletedAt: null, status: "PUBLISHED" },
-    orderBy: { publishedAt: "desc" },
-    select: { id: true, title: true, slug: true, perex: true, isMandatory: true },
-  });
-  const audiences = await prisma.contentAudience.findMany({
-    where: { entityType: "ARTICLE", entityId: { in: articles.map((article) => article.id) } },
-    include: { group: true },
-  });
-
-  const visible = articles.filter((article) => {
-    const targetGroups: AccessGroup[] = audiences
-      .filter((row) => row.entityId === article.id)
-      .map((row) => ({
-        category: row.group.category,
-        code: row.group.code,
-        isActive: row.group.isActive,
-      }));
-    return (
-      canAccessContent({
-        user,
-        targetGroups,
-        moduleEnabled: true,
-        status: "PUBLISHED",
-        view: "reader",
-        moduleKey: "news",
-      }) === "ALLOW"
-    );
-  });
+  const visible = await listReaderArticles(user);
 
   return (
     <div>

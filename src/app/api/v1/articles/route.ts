@@ -1,7 +1,16 @@
-import { apiSuccess } from "@/lib/api-error";
-import { prisma } from "@/lib/db";
-import { canAccessContent, type AccessGroup } from "@/lib/permissions";
+import { apiError, apiSuccess } from "@/lib/api-error";
+import { isRecord, readJsonBody } from "@/lib/json-body";
 import { isErrorResponse, requireModule, requireUser } from "@/lib/require-user";
+import { requireEditorAction } from "@/lib/require-editor";
+import { createArticle, listManagedArticles, listReaderArticles } from "@/features/news/article-service";
+import { hasEditorPermission } from "@/lib/permissions";
+
+function stringArray(value: unknown): string[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  return value.filter((item): item is string => typeof item === "string");
+}
 
 export async function GET(req: Request) {
   const user = await requireUser(req);
@@ -14,48 +23,73 @@ export async function GET(req: Request) {
     return moduleCheck;
   }
 
-  const articles = await prisma.article.findMany({
-    where: { deletedAt: null, status: "PUBLISHED" },
-    orderBy: { publishedAt: "desc" },
-    select: {
-      id: true,
-      title: true,
-      slug: true,
-      perex: true,
-      version: true,
-      isMandatory: true,
-      publishedAt: true,
-    },
+  const url = new URL(req.url);
+  const view = url.searchParams.get("view");
+  const mandatoryOnly = url.searchParams.get("mandatory") === "1";
+
+  if (view === "adminPreview") {
+    const permission = requireEditorAction(user, "news", "canView");
+    if (isErrorResponse(permission)) {
+      return permission;
+    }
+    const data = await listManagedArticles(user);
+    return apiSuccess({ data });
+  }
+
+  const data = await listReaderArticles(user, { mandatoryOnly });
+  return apiSuccess({ data });
+}
+
+export async function POST(req: Request) {
+  const user = await requireUser(req);
+  if (isErrorResponse(user)) {
+    return user;
+  }
+  const moduleCheck = await requireModule("news");
+  if (isErrorResponse(moduleCheck)) {
+    return moduleCheck;
+  }
+  const permission = requireEditorAction(user, "news", "canCreate");
+  if (isErrorResponse(permission)) {
+    return permission;
+  }
+
+  const body = await readJsonBody(req);
+  if (body instanceof Response) {
+    return body;
+  }
+  if (!isRecord(body) || typeof body.title !== "string" || typeof body.categoryId !== "string") {
+    return apiError("VALIDATION_ERROR", {
+      details: [{ field: "title", issue: "required" }],
+    });
+  }
+
+  const isMandatory = body.isMandatory === true;
+  if (isMandatory && !hasEditorPermission(user, "news", "canPublish") && user.role !== "ADMIN") {
+    return apiError("FORBIDDEN");
+  }
+
+  const created = await createArticle({
+    user,
+    title: body.title,
+    perex: typeof body.perex === "string" ? body.perex : "",
+    body: body.body,
+    categoryId: body.categoryId,
+    tags: stringArray(body.tags),
+    groupIds: stringArray(body.groupIds),
+    isMandatory,
   });
 
-  const audiences = await prisma.contentAudience.findMany({
-    where: {
-      entityType: "ARTICLE",
-      entityId: { in: articles.map((article) => article.id) },
-    },
-    include: { group: true },
-  });
+  if (!created.ok) {
+    if (created.issue === "max_tags") {
+      return apiError("VALIDATION_ERROR", {
+        details: [{ field: "tags", issue: "max_tags" }],
+      });
+    }
+    return apiError("VALIDATION_ERROR", {
+      details: [{ field: "body", issue: created.issue }],
+    });
+  }
 
-  const visible = articles.filter((article) => {
-    const targetGroups: AccessGroup[] = audiences
-      .filter((row) => row.entityId === article.id)
-      .map((row) => ({
-        category: row.group.category,
-        code: row.group.code,
-        isActive: row.group.isActive,
-      }));
-
-    return (
-      canAccessContent({
-        user,
-        targetGroups,
-        moduleEnabled: true,
-        status: "PUBLISHED",
-        view: "reader",
-        moduleKey: "news",
-      }) === "ALLOW"
-    );
-  });
-
-  return apiSuccess({ data: visible });
+  return apiSuccess({ data: created.article }, { status: 201 });
 }

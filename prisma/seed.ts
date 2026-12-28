@@ -1,4 +1,7 @@
 import "dotenv/config";
+import { createHash } from "node:crypto";
+import { mkdir, writeFile } from "node:fs/promises";
+import path from "node:path";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient, type GroupCategory, type Role } from "../src/generated/prisma/client";
 import { DEV_IDENTITIES } from "../src/lib/dev-identities";
@@ -247,15 +250,17 @@ async function main() {
         title: item.title,
         perex: item.title,
         status: "PUBLISHED",
+        isMandatory: item.key === "C4",
         version: 1,
         publishedAt: new Date("2026-01-15T08:00:00.000Z"),
         deletedAt: null,
+        body: [{ type: "paragraph", content: [{ type: "text", text: item.title, styles: {} }] }],
       },
       create: {
         title: item.title,
         slug: item.slug,
         perex: item.title,
-        body: [{ type: "paragraph", content: item.title }],
+        body: [{ type: "paragraph", content: [{ type: "text", text: item.title, styles: {} }] }],
         status: "PUBLISHED",
         categoryId: newsCategory.id,
         authorId,
@@ -293,6 +298,120 @@ async function main() {
       },
     });
   }
+
+  const tagSeeds = [
+    { slug: "dovolena-2026", name: "Dovolená 2026" },
+    { slug: "bozp-skoleni", name: "BOZP / školení" },
+  ];
+  for (const tag of tagSeeds) {
+    await prisma.tag.upsert({
+      where: { slug: tag.slug },
+      update: { name: tag.name },
+      create: tag,
+    });
+  }
+
+  const uploadDir = path.resolve(process.env.UPLOAD_DIR ?? "./uploads");
+  await mkdir(uploadDir, { recursive: true });
+  const documentStorage = "11111111-1111-4111-8111-111111111111.txt";
+  const documentBytes = Buffer.from("C4 dokument pro DID a Zlín.\n", "utf8");
+  await writeFile(path.join(uploadDir, documentStorage), documentBytes);
+
+  const existingDocument = await prisma.document.findFirst({
+    where: { storagePath: documentStorage },
+  });
+  const document =
+    existingDocument ??
+    (await prisma.document.create({
+      data: {
+        title: "C4 dokument DID a Zlín",
+        description: "Testovací dokument cílený na DID a Zlín.",
+        categoryId: newsCategory.id,
+        fileName: "c4-did-zlin.txt",
+        mimeType: "text/plain",
+        byteSize: documentBytes.byteLength,
+        storagePath: documentStorage,
+        checksumSha256: createHash("sha256").update(documentBytes).digest("hex"),
+        status: "PUBLISHED",
+        isQuickLink: true,
+        uploadedById: authorId,
+      },
+    }));
+  await prisma.document.update({
+    where: { id: document.id },
+    data: {
+      title: "C4 dokument DID a Zlín",
+      status: "PUBLISHED",
+      isQuickLink: true,
+      deletedAt: null,
+      uploadedById: authorId,
+    },
+  });
+  await prisma.contentAudience.deleteMany({ where: { entityType: "DOCUMENT", entityId: document.id } });
+  for (const target of [
+    { category: "division" as const, code: "DID" },
+    { category: "location" as const, code: "ZLIN" },
+  ]) {
+    const groupId = groups.get(`${target.category}:${target.code}`);
+    if (!groupId) {
+      throw new Error(`Chybí skupina ${target.category}:${target.code}`);
+    }
+    await prisma.contentAudience.create({
+      data: { entityType: "DOCUMENT", entityId: document.id, groupId },
+    });
+  }
+
+  const page = await prisma.page.upsert({
+    where: { slug: "provozni-rad" },
+    update: {
+      title: "Provozní řád",
+      status: "PUBLISHED",
+      publishedAt: new Date("2026-01-15T08:00:00.000Z"),
+      deletedAt: null,
+      body: [{ type: "paragraph", content: [{ type: "text", text: "Provozní řád intrawebu.", styles: {} }] }],
+    },
+    create: {
+      title: "Provozní řád",
+      slug: "provozni-rad",
+      body: [{ type: "paragraph", content: [{ type: "text", text: "Provozní řád intrawebu.", styles: {} }] }],
+      status: "PUBLISHED",
+      authorId,
+      publishedAt: new Date("2026-01-15T08:00:00.000Z"),
+    },
+  });
+  await prisma.contentAudience.deleteMany({ where: { entityType: "PAGE", entityId: page.id } });
+
+  const form = await prisma.formDefinition.upsert({
+    where: { slug: "zpetna-vazba" },
+    update: {
+      title: "Zpětná vazba",
+      status: "PUBLISHED",
+      deletedAt: null,
+      body: {
+        blocks: [{ type: "paragraph", content: [{ type: "text", text: "Napište nám zpětnou vazbu.", styles: {} }] }],
+        fields: [
+          { id: "jmeno", type: "text", label: "Jméno", required: true, options: [] },
+          { id: "souhlas", type: "checkbox", label: "Souhlasím se zpracováním", required: true, options: [] },
+          { id: "tema", type: "select", label: "Téma", required: true, options: ["IT", "HR"] },
+        ],
+      },
+    },
+    create: {
+      title: "Zpětná vazba",
+      slug: "zpetna-vazba",
+      status: "PUBLISHED",
+      authorId,
+      body: {
+        blocks: [{ type: "paragraph", content: [{ type: "text", text: "Napište nám zpětnou vazbu.", styles: {} }] }],
+        fields: [
+          { id: "jmeno", type: "text", label: "Jméno", required: true, options: [] },
+          { id: "souhlas", type: "checkbox", label: "Souhlasím se zpracováním", required: true, options: [] },
+          { id: "tema", type: "select", label: "Téma", required: true, options: ["IT", "HR"] },
+        ],
+      },
+    },
+  });
+  await prisma.contentAudience.deleteMany({ where: { entityType: "FORM", entityId: form.id } });
 
   const globalLayouts = await prisma.dashboardLayout.findMany({ where: { scope: "GLOBAL" } });
   if (globalLayouts.length === 0) {

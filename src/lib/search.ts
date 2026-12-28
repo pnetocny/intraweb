@@ -1,9 +1,11 @@
 import { prisma } from "@/lib/db";
 import { isModuleEnabled } from "@/lib/modules";
-import { canAccessContent, type AccessGroup } from "@/lib/permissions";
+import { canAccessContent } from "@/lib/permissions";
 import type { CurrentUser } from "@/lib/current-user";
 import { buildSearchNavItems } from "@/lib/navigation";
 import type { ModuleKey } from "@/lib/module-keys";
+import { loadAudienceMap } from "@/lib/audience";
+import { filterReaderContent } from "@/lib/content-access";
 
 export type SearchHit = {
   id: string;
@@ -30,71 +32,180 @@ export async function searchPortal(input: {
   );
 
   const hits: SearchHit[] = [...navHits];
-  const newsEnabled = await isModuleEnabled("news");
-  if (!newsEnabled) {
-    return hits;
+
+  if (await isModuleEnabled("news")) {
+    const articles = await prisma.article.findMany({
+      where: {
+        deletedAt: null,
+        status: "PUBLISHED",
+        ...(query
+          ? {
+              OR: [
+                { title: { contains: query, mode: "insensitive" } },
+                { perex: { contains: query, mode: "insensitive" } },
+              ],
+            }
+          : {}),
+      },
+      orderBy: [{ isMandatory: "desc" }, { publishedAt: "desc" }],
+      take: query ? 12 : 6,
+      select: {
+        id: true,
+        title: true,
+        slug: true,
+        isMandatory: true,
+        status: true,
+      },
+    });
+    const audiences = await loadAudienceMap(
+      "ARTICLE",
+      articles.map((article) => article.id),
+    );
+    const visible = filterReaderContent({
+      user: input.user,
+      items: articles,
+      audiences,
+      moduleEnabled: true,
+      moduleKey: "news",
+    });
+    for (const article of visible) {
+      hits.push({
+        id: `article-${article.id}`,
+        label: article.title,
+        href: `/aktuality/${article.slug}`,
+        group: article.isMandatory ? "Povinné čtení" : "Aktuality",
+      });
+    }
   }
 
-  const articles = await prisma.article.findMany({
+  if (await isModuleEnabled("documents")) {
+    const documents = await prisma.document.findMany({
+      where: {
+        deletedAt: null,
+        status: "PUBLISHED",
+        ...(query
+          ? {
+              OR: [
+                { title: { contains: query, mode: "insensitive" } },
+                { description: { contains: query, mode: "insensitive" } },
+                { fileName: { contains: query, mode: "insensitive" } },
+              ],
+            }
+          : {}),
+      },
+      orderBy: { createdAt: "desc" },
+      take: query ? 12 : 6,
+      select: { id: true, title: true, status: true },
+    });
+    const audiences = await loadAudienceMap(
+      "DOCUMENT",
+      documents.map((document) => document.id),
+    );
+    const visible = filterReaderContent({
+      user: input.user,
+      items: documents,
+      audiences,
+      moduleEnabled: true,
+      moduleKey: "documents",
+    });
+    for (const document of visible) {
+      hits.push({
+        id: `document-${document.id}`,
+        label: document.title,
+        href: `/dokumenty#${document.id}`,
+        group: "Dokumenty",
+      });
+    }
+
+    const forms = await prisma.formDefinition.findMany({
+      where: {
+        deletedAt: null,
+        status: "PUBLISHED",
+        ...(query ? { title: { contains: query, mode: "insensitive" } } : {}),
+      },
+      take: query ? 8 : 4,
+      select: { id: true, title: true, slug: true, status: true },
+    });
+    const formAudiences = await loadAudienceMap(
+      "FORM",
+      forms.map((form) => form.id),
+    );
+    const visibleForms = filterReaderContent({
+      user: input.user,
+      items: forms,
+      audiences: formAudiences,
+      moduleEnabled: true,
+      moduleKey: "documents",
+    });
+    for (const form of visibleForms) {
+      hits.push({
+        id: `form-${form.id}`,
+        label: form.title,
+        href: `/formulare/${form.slug}`,
+        group: "Formuláře",
+      });
+    }
+  }
+
+  const pages = await prisma.page.findMany({
     where: {
       deletedAt: null,
       status: "PUBLISHED",
-      ...(query
-        ? {
-            OR: [
-              { title: { contains: query, mode: "insensitive" } },
-              { perex: { contains: query, mode: "insensitive" } },
-            ],
-          }
-        : {}),
+      ...(query ? { title: { contains: query, mode: "insensitive" } } : {}),
     },
-    orderBy: [{ isMandatory: "desc" }, { publishedAt: "desc" }],
-    take: query ? 12 : 6,
-    select: {
-      id: true,
-      title: true,
-      slug: true,
-      isMandatory: true,
-    },
+    take: query ? 8 : 4,
+    select: { id: true, title: true, slug: true, status: true },
   });
-
-  const audiences = await prisma.contentAudience.findMany({
-    where: {
-      entityType: "ARTICLE",
-      entityId: { in: articles.map((article) => article.id) },
-    },
-    include: { group: true },
-  });
-
-  for (const article of articles) {
-    const targetGroups: AccessGroup[] = audiences
-      .filter((row) => row.entityId === article.id)
-      .map((row) => ({
-        category: row.group.category,
-        code: row.group.code,
-        isActive: row.group.isActive,
-      }));
-
+  const pageAudiences = await loadAudienceMap(
+    "PAGE",
+    pages.map((page) => page.id),
+  );
+  for (const page of pages) {
     const allowed =
       canAccessContent({
         user: input.user,
-        targetGroups,
+        targetGroups: pageAudiences.get(page.id) ?? [],
         moduleEnabled: true,
-        status: "PUBLISHED",
+        status: page.status,
         view: "reader",
-        moduleKey: "news",
+        moduleKey: "dashboard",
       }) === "ALLOW";
-
     if (!allowed) {
       continue;
     }
-
     hits.push({
-      id: `article-${article.id}`,
-      label: article.title,
-      href: `/aktuality/${article.slug}`,
-      group: article.isMandatory ? "Povinné čtení" : "Aktuality",
+      id: `page-${page.id}`,
+      label: page.title,
+      href: `/stranky/${page.slug}`,
+      group: "Stránky",
     });
+  }
+
+  if (await isModuleEnabled("people")) {
+    const people = await prisma.user.findMany({
+      where: {
+        isActive: true,
+        ...(query
+          ? {
+              OR: [
+                { name: { contains: query, mode: "insensitive" } },
+                { email: { contains: query, mode: "insensitive" } },
+              ],
+            }
+          : {}),
+      },
+      orderBy: { name: "asc" },
+      take: query ? 8 : 4,
+      select: { id: true, name: true, email: true },
+    });
+    for (const person of people) {
+      hits.push({
+        id: `person-${person.id}`,
+        label: person.name,
+        href: `/lide?q=${encodeURIComponent(person.email)}`,
+        group: "Lidé",
+      });
+    }
   }
 
   return hits;
