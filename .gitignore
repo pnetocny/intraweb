@@ -15,9 +15,10 @@ coverage/
 !.env.example
 
 # Lokální uploady a runtime data
-uploads/
+uploads/*
+!uploads/.gitkeep
 storage/
-data/uploads/
+data/
 tmp/
 *.log
 

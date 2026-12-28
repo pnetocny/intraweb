@@ -31,7 +31,7 @@ Dokud `package.json` neexistuje (tato základna), ověřuje se existence a form�
 
 ## Fáze 0 — Scaffold, tokeny, kvalita, kontejnery
 
-- [ ] Fáze 0
+- [x] Fáze 0
 
 **Vstupy:** `docs/01`–`06`, `brand/tokens.css`, `.editorconfig`, `.gitattributes`, `.gitignore`.
 
@@ -204,4 +204,5 @@ Dokud `package.json` neexistuje (tato základna), ověřuje se existence a form�
 - [x] Dokumentace `docs/01`–`06`
 - [x] Pravidla, skilly, editorconfig, gitattributes, gitignore
 - [x] `brand/README.md` a dočasné tokeny
-- [ ] Fáze 0 (další krok)
+- [x] Fáze 0
+- [ ] Fáze 1 (další krok)
