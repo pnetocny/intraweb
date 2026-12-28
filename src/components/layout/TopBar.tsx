@@ -1,0 +1,121 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { Bell, Search, UserRound } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { MobileNav } from "@/components/layout/MobileNav";
+import { DevIdentitySwitcher } from "@/components/layout/DevIdentitySwitcher";
+import { signOutAction } from "@/features/auth/auth-actions";
+import type { NavItem } from "@/lib/navigation";
+
+export function TopBar({
+  siteName,
+  userName,
+  userEmail,
+  userRole,
+  navItems,
+  devAuthEnabled,
+  onOpenSearch,
+}: {
+  siteName: string;
+  userName: string;
+  userEmail: string;
+  userRole: string;
+  navItems: NavItem[];
+  devAuthEnabled: boolean;
+  onOpenSearch: () => void;
+}) {
+  const pathname = usePathname();
+  const initials = userName
+    .split(" ")
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() ?? "")
+    .join("");
+
+  return (
+    <header className="fixed inset-x-0 top-0 z-40 flex h-[var(--topbar-height)] items-center gap-3 border-b border-[var(--border)] bg-[var(--surface)] px-3 md:px-4">
+      <MobileNav items={navItems} />
+      <Link href="/" className="shrink-0 text-[length:16px] font-[650] leading-6 text-[var(--brand-primary)]">
+        {siteName}
+      </Link>
+      <button
+        type="button"
+        onClick={onOpenSearch}
+        className="ml-auto hidden h-9 min-w-[220px] items-center gap-2 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface-muted)] px-3 text-left text-[length:14px] leading-5 text-[var(--text-muted)] md:flex"
+      >
+        <Search className="size-4" aria-hidden />
+        <span className="flex-1">Hledat…</span>
+        <kbd className="text-[length:12px] font-medium leading-4">Ctrl+K</kbd>
+      </button>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon"
+        className="ml-auto md:ml-0 md:hidden"
+        aria-label="Hledat"
+        onClick={onOpenSearch}
+      >
+        <Search className="size-5" aria-hidden />
+      </Button>
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          render={<Button type="button" variant="ghost" size="icon" aria-label="Notifikace" />}
+        >
+          <Bell className="size-5" aria-hidden />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-72">
+          <DropdownMenuGroup>
+            <DropdownMenuLabel>Notifikace</DropdownMenuLabel>
+          </DropdownMenuGroup>
+          <DropdownMenuSeparator />
+          <p className="px-2 py-3 text-[length:14px] leading-5 text-[var(--text-muted)]">Nemáte žádné notifikace.</p>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <DropdownMenu>
+        <DropdownMenuTrigger render={<Button type="button" variant="ghost" size="icon" aria-label="Profil" />}>
+          <Avatar size="sm">
+            <AvatarFallback className="bg-[var(--brand-primary)] text-[var(--brand-primary-foreground)]">
+              {initials || <UserRound className="size-4" aria-hidden />}
+            </AvatarFallback>
+          </Avatar>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-80">
+          <DropdownMenuGroup>
+            <DropdownMenuLabel>
+              <span className="block text-[var(--text-primary)]">{userName}</span>
+              <span className="block font-normal text-[var(--text-muted)]">
+                {userEmail} · {userRole}
+              </span>
+            </DropdownMenuLabel>
+          </DropdownMenuGroup>
+          {devAuthEnabled ? (
+            <div className="px-1 py-2">
+              <DevIdentitySwitcher currentEmail={userEmail} redirectTo={pathname || "/"} />
+            </div>
+          ) : null}
+          <DropdownMenuSeparator />
+          <DropdownMenuItem render={<Link href="/profil" />}>Moje údaje</DropdownMenuItem>
+          <DropdownMenuItem
+            onClick={() => {
+              void signOutAction();
+            }}
+          >
+            Odhlásit
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </header>
+  );
+}

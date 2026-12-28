@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { Source_Sans_3 } from "next/font/google";
+import { TooltipProvider } from "@/components/ui/tooltip";
+import { Toaster } from "@/components/ui/sonner";
 import "./globals.css";
 
 const sourceSans = Source_Sans_3({
@@ -10,15 +12,18 @@ const sourceSans = Source_Sans_3({
 });
 
 export const metadata: Metadata = {
-  title: "Intraweb — Fáze 1",
-  description: "Firemní intraweb — databáze, seed a přihlášení (Fáze 1).",
+  title: "Intraweb",
+  description: "Firemní intraweb.",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="cs" className={`${sourceSans.variable} h-full antialiased`}>
       <body className="min-h-full flex flex-col bg-[var(--surface)] text-[var(--text-primary)]">
-        {children}
+        <TooltipProvider>
+          {children}
+          <Toaster />
+        </TooltipProvider>
       </body>
     </html>
   );

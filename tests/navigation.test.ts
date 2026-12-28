@@ -1,0 +1,42 @@
+import { describe, expect, it } from "vitest";
+import { TEST_USERS } from "@/lib/test-fixtures";
+import {
+  buildBottomBar,
+  buildSearchNavItems,
+  buildSidebarNav,
+  canAccessSettings,
+} from "@/lib/navigation";
+import { MODULE_KEYS } from "@/lib/module-keys";
+
+describe("navigace a moduly", () => {
+  it("T2 nevidí Nastavení, T5 ano", () => {
+    expect(canAccessSettings(TEST_USERS.T2)).toBe(false);
+    expect(canAccessSettings(TEST_USERS.T5)).toBe(true);
+    expect(buildSidebarNav(TEST_USERS.T2, MODULE_KEYS).some((item) => item.id === "settings")).toBe(false);
+    expect(buildSidebarNav(TEST_USERS.T5, MODULE_KEYS).some((item) => item.id === "settings")).toBe(true);
+  });
+
+  it("vypnutý modul zmizí z menu, spodní lišty i hledání", () => {
+    const enabled = MODULE_KEYS.filter((key) => key !== "news");
+    const nav = buildSidebarNav(TEST_USERS.T1, enabled);
+    expect(nav.some((item) => item.moduleKey === "news")).toBe(false);
+
+    const bottom = buildBottomBar(enabled);
+    expect(bottom.primary.some((item) => item.moduleKey === "news")).toBe(false);
+    expect(bottom.primary).toHaveLength(3);
+
+    const search = buildSearchNavItems(TEST_USERS.T1, enabled);
+    expect(search.some((item) => item.href.startsWith("/aktuality"))).toBe(false);
+  });
+
+  it("spodní lišta má výchozí čtveřici Domů, Aktuality, Lidé a Více řeší zbytek", () => {
+    const bottom = buildBottomBar(MODULE_KEYS);
+    expect(bottom.primary.map((item) => item.label)).toEqual(["Domů", "Aktuality", "Lidé"]);
+  });
+
+  it("vypnutý chatbot není ve výsledcích hledání", () => {
+    const enabled = MODULE_KEYS.filter((key) => key !== "chatbot");
+    const search = buildSearchNavItems(TEST_USERS.T5, enabled);
+    expect(search.some((item) => item.href === "/asistent")).toBe(false);
+  });
+});

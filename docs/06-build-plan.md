@@ -81,7 +81,7 @@ Dokud `package.json` neexistuje (tato základna), ověřuje se existence a form�
 
 ## Fáze 2 — Layout, design systém, navigace, moduly
 
-- [ ] Fáze 2
+- [x] Fáze 2
 
 **Vstupy:** Fáze 1, `docs/02`, `docs/03`, skill `ui-design-system`, `information-architecture-ux`.
 
@@ -210,4 +210,4 @@ Dokud `package.json` neexistuje (tato základna), ověřuje se existence a form�
 - [x] `brand/README.md` a dočasné tokeny
 - [x] Fáze 0
 - [x] Fáze 1
-- [ ] Fáze 2 (další krok)
+- [x] Fáze 2

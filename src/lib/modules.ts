@@ -22,3 +22,24 @@ export async function listEnabledModules(): Promise<ModuleKey[]> {
     .map((row) => row.moduleKey)
     .filter((moduleKey): moduleKey is ModuleKey => isModuleKey(moduleKey));
 }
+
+export type ModuleConfigRow = {
+  moduleKey: ModuleKey;
+  enabled: boolean;
+  sortOrder: number;
+};
+
+export async function listModuleConfigs(): Promise<ModuleConfigRow[]> {
+  const rows = await prisma.moduleConfig.findMany({
+    orderBy: { sortOrder: "asc" },
+    select: { moduleKey: true, enabled: true, sortOrder: true },
+  });
+
+  return rows
+    .filter((row): row is ModuleConfigRow => isModuleKey(row.moduleKey))
+    .map((row) => ({
+      moduleKey: row.moduleKey,
+      enabled: row.enabled,
+      sortOrder: row.sortOrder,
+    }));
+}

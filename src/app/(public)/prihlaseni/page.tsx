@@ -1,26 +1,36 @@
 import { Suspense } from "react";
+import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { isDevAuthEnabled } from "@/lib/auth-mode";
 import { DEV_IDENTITIES } from "@/lib/dev-identities";
 import { signIn } from "@/lib/auth";
+import { getCurrentUserFromCookies } from "@/lib/session-user";
+import { Button } from "@/components/ui/button";
+import { LoadingState } from "@/components/shared/LoadingState";
+import { Badge } from "@/components/ui/badge";
 
 async function SignInContent() {
   await connection();
+  const currentUser = await getCurrentUserFromCookies();
+  if (currentUser) {
+    redirect("/");
+  }
   const devEnabled = isDevAuthEnabled();
 
   return (
     <main className="mx-auto flex w-full max-w-[var(--article-max)] flex-1 flex-col justify-center px-6 py-16">
-      <p className="text-[length:12px] font-medium leading-4 tracking-wide text-[var(--text-muted)]">
-        Přihlášení
-      </p>
-      <h1 className="mt-2 text-[length:28px] font-[650] leading-9 text-[var(--text-primary)]">
-        Intraweb
-      </h1>
+      <p className="text-[length:12px] font-medium leading-4 tracking-wide text-[var(--text-muted)]">Přihlášení</p>
+      <h1 className="mt-2 text-[length:28px] font-[650] leading-9 text-[var(--text-primary)]">Intraweb</h1>
       {devEnabled ? (
         <>
-          <p className="mt-4 text-[length:16px] leading-6 text-[var(--text-muted)]">
-            Režim AUTH_MODE=DEV: vyberte testovací identitu T1–T5. Přepínač v produkci není dostupný.
-          </p>
+          <div className="mt-4 flex items-center gap-2">
+            <Badge variant="outline" className="border-[var(--status-warning)] text-[var(--status-warning)]">
+              DEV režim
+            </Badge>
+            <p className="text-[length:16px] leading-6 text-[var(--text-muted)]">
+              Vyberte testovací identitu T1–T5. Přepínač v produkci není dostupný.
+            </p>
+          </div>
           <ul className="mt-6 flex flex-col gap-3">
             {DEV_IDENTITIES.map((identity) => (
               <li key={identity.key}>
@@ -33,12 +43,9 @@ async function SignInContent() {
                     });
                   }}
                 >
-                  <button
-                    type="submit"
-                    className="w-full rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface-raised)] px-4 py-3 text-left text-[length:14px] font-semibold leading-5 text-[var(--text-primary)] hover:bg-[var(--surface-muted)]"
-                  >
+                  <Button type="submit" variant="outline" className="h-auto w-full justify-start px-4 py-3">
                     {identity.key} — {identity.name} ({identity.role})
-                  </button>
+                  </Button>
                 </form>
               </li>
             ))}
@@ -58,7 +65,7 @@ export default function SignInPage() {
     <Suspense
       fallback={
         <main className="mx-auto flex w-full max-w-[var(--article-max)] flex-1 flex-col justify-center px-6 py-16">
-          <p className="text-[length:16px] leading-6 text-[var(--text-muted)]">Načítám přihlášení…</p>
+          <LoadingState label="Načítám přihlášení…" />
         </main>
       }
     >

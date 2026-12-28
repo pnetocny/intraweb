@@ -1,0 +1,178 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { ErrorState } from "@/components/shared/ErrorState";
+import { contrastRatio, isHexColor, meetsWcagAa } from "@/lib/contrast";
+import { BRAND_FOREGROUND, DEFAULT_APPEARANCE, type AppearanceTokens } from "@/lib/appearance-tokens";
+
+export function AppearanceForm({
+  initialSiteName,
+  initialTokens,
+  logoPath,
+  faviconPath,
+}: {
+  initialSiteName: string;
+  initialTokens: AppearanceTokens;
+  logoPath: string | null;
+  faviconPath: string | null;
+}) {
+  const router = useRouter();
+  const [siteName, setSiteName] = useState(initialSiteName);
+  const [tokens, setTokens] = useState(initialTokens);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<{ message: string; requestId?: string } | null>(null);
+  const [saved, setSaved] = useState(false);
+
+  const contrast = useMemo(
+    () => ({
+      primary: isHexColor(tokens.brandPrimary) ? contrastRatio(BRAND_FOREGROUND, tokens.brandPrimary) : 0,
+      secondary: isHexColor(tokens.brandSecondary) ? contrastRatio(BRAND_FOREGROUND, tokens.brandSecondary) : 0,
+      accent: isHexColor(tokens.brandAccent) ? contrastRatio(BRAND_FOREGROUND, tokens.brandAccent) : 0,
+    }),
+    [tokens],
+  );
+
+  const contrastOk =
+    isHexColor(tokens.brandPrimary) &&
+    isHexColor(tokens.brandSecondary) &&
+    isHexColor(tokens.brandAccent) &&
+    meetsWcagAa(BRAND_FOREGROUND, tokens.brandPrimary) &&
+    meetsWcagAa(BRAND_FOREGROUND, tokens.brandSecondary) &&
+    meetsWcagAa(BRAND_FOREGROUND, tokens.brandAccent);
+
+  async function save(reset: boolean) {
+    setPending(true);
+    setError(null);
+    setSaved(false);
+    try {
+      const response = await fetch("/api/v1/admin/appearance", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(
+          reset
+            ? { reset: true }
+            : {
+                siteName,
+                brandPrimary: tokens.brandPrimary,
+                brandSecondary: tokens.brandSecondary,
+                brandAccent: tokens.brandAccent,
+              },
+        ),
+      });
+      const body = (await response.json()) as {
+        data?: { siteName: string; tokens: AppearanceTokens };
+        error?: { message: string; requestId: string };
+      };
+      if (!response.ok || !body.data) {
+        setError({
+          message: body.error?.message ?? "Vzhled se nepodařilo uložit.",
+          requestId: body.error?.requestId,
+        });
+        return;
+      }
+      setSiteName(body.data.siteName);
+      setTokens(body.data.tokens);
+      setSaved(true);
+      router.refresh();
+    } catch {
+      setError({ message: "Vzhled se nepodařilo uložit." });
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,20rem)]">
+      <form
+        className="flex flex-col gap-4"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void save(false);
+        }}
+      >
+        {error ? <ErrorState message={error.message} requestId={error.requestId} /> : null}
+        {saved ? (
+          <p className="rounded-[var(--radius)] bg-[var(--status-success-bg)] px-3 py-2 text-[length:14px] leading-5 text-[var(--status-success)]">
+            Vzhled byl uložen.
+          </p>
+        ) : null}
+        <div className="flex flex-col gap-2">
+          <Label htmlFor="siteName">
+            Název webu <span aria-hidden>*</span>
+            <span className="sr-only">povinné</span>
+          </Label>
+          <Input
+            id="siteName"
+            value={siteName}
+            onChange={(event) => setSiteName(event.target.value)}
+            required
+          />
+        </div>
+        <p className="text-[length:14px] leading-5 text-[var(--text-muted)]">
+          Logo: {logoPath ?? "není nahrané"} · Favicon: {faviconPath ?? "není nahraný"}
+        </p>
+        {(
+          [
+            ["brandPrimary", "Primární barva", contrast.primary],
+            ["brandSecondary", "Sekundární barva", contrast.secondary],
+            ["brandAccent", "Akcentní barva", contrast.accent],
+          ] as const
+        ).map(([key, label, ratio]) => (
+          <div key={key} className="flex flex-col gap-2">
+            <Label htmlFor={key}>{label}</Label>
+            <Input
+              id={key}
+              value={tokens[key]}
+              onChange={(event) => setTokens((current) => ({ ...current, [key]: event.target.value }))}
+            />
+            <p
+              className={
+                ratio >= 4.5
+                  ? "text-[length:12px] font-medium leading-4 text-[var(--status-success)]"
+                  : "text-[length:12px] font-medium leading-4 text-[var(--status-danger)]"
+              }
+            >
+              Kontrast bílého textu: {ratio.toFixed(2)}:1 {ratio >= 4.5 ? "(splňuje WCAG AA)" : "(nesplňuje WCAG AA)"}
+            </p>
+          </div>
+        ))}
+        <div className="flex flex-wrap gap-2">
+          <Button type="submit" disabled={pending || !contrastOk}>
+            {pending ? "Ukládám…" : "Uložit vzhled"}
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={pending}
+            onClick={() => {
+              setTokens(DEFAULT_APPEARANCE);
+              void save(true);
+            }}
+          >
+            Obnovit výchozí tokeny
+          </Button>
+        </div>
+      </form>
+      <aside
+        className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface-muted)] p-4"
+        style={{
+          ["--brand-primary" as string]: tokens.brandPrimary,
+          ["--brand-secondary" as string]: tokens.brandSecondary,
+          ["--brand-accent" as string]: tokens.brandAccent,
+        }}
+      >
+        <p className="text-[length:12px] font-medium leading-4 text-[var(--text-muted)]">Živý náhled</p>
+        <div className="mt-3 flex h-[var(--topbar-height)] items-center justify-between rounded-[var(--radius)] bg-[var(--surface)] px-3">
+          <span className="font-[650] text-[var(--brand-primary)]">{siteName || "Intraweb"}</span>
+          <span className="rounded-[var(--radius)] bg-[var(--brand-primary)] px-3 py-1 text-[length:14px] font-semibold leading-5 text-[var(--brand-primary-foreground)]">
+            Tlačítko
+          </span>
+        </div>
+      </aside>
+    </div>
+  );
+}
