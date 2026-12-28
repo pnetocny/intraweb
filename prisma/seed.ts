@@ -436,6 +436,193 @@ async function main() {
   if (globalCount !== 1) {
     throw new Error("Seed musí založit právě jeden GLOBAL layout.");
   }
+
+  await seedMerch({
+    users,
+    groups,
+    uploadDir,
+  });
+}
+
+function merchPlaceholderSvg(title: string): Buffer {
+  const safe = title.replace(/[<>&]/g, "");
+  return Buffer.from(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480" viewBox="0 0 640 480"><rect width="640" height="480" fill="#1b365d"/><text x="320" y="240" text-anchor="middle" fill="#ffffff" font-size="36" font-family="Segoe UI, sans-serif">${safe}</text></svg>`,
+    "utf8",
+  );
+}
+
+async function seedMerch(input: {
+  users: Map<string, string>;
+  groups: Map<string, string>;
+  uploadDir: string;
+}) {
+  const merchModule = await prisma.moduleConfig.findUnique({ where: { moduleKey: "merch" } });
+  const currentSettings =
+    merchModule?.settings && typeof merchModule.settings === "object" && !Array.isArray(merchModule.settings)
+      ? (merchModule.settings as Record<string, unknown>)
+      : {};
+  if (typeof currentSettings.creditToCzkRate !== "number") {
+    await prisma.moduleConfig.update({
+      where: { moduleKey: "merch" },
+      data: { settings: { ...currentSettings, creditToCzkRate: 1 } },
+    });
+  }
+
+  const hoodieImage = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1.svg";
+  const mugImage = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2.svg";
+  const poloImage = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa3.svg";
+  await writeFile(path.join(input.uploadDir, hoodieImage), merchPlaceholderSvg("Firemní mikina"));
+  await writeFile(path.join(input.uploadDir, mugImage), merchPlaceholderSvg("Termohrnek"));
+  await writeFile(path.join(input.uploadDir, poloImage), merchPlaceholderSvg("EPA polo"));
+
+  const hoodie = await prisma.merchProduct.upsert({
+    where: { slug: "firemni-mikina" },
+    update: {
+      name: "Firemní mikina",
+      description: "Firemní mikina s kapucí. Vyberte barvu a velikost.",
+      creditPrice: 1200,
+      imagePath: hoodieImage,
+      isActive: true,
+    },
+    create: {
+      name: "Firemní mikina",
+      slug: "firemni-mikina",
+      description: "Firemní mikina s kapucí. Vyberte barvu a velikost.",
+      creditPrice: 1200,
+      imagePath: hoodieImage,
+      isActive: true,
+    },
+  });
+  await prisma.contentAudience.deleteMany({ where: { entityType: "MERCH_PRODUCT", entityId: hoodie.id } });
+
+  const sizes = ["XS", "S", "M", "L", "XL", "XXL"] as const;
+  const colors = ["bílá", "černá"] as const;
+  for (const color of colors) {
+    for (const size of sizes) {
+      const sku = `MIKINA-${size}-${color === "bílá" ? "BILA" : "CERNA"}`;
+      const soldOut = size === "XS" && color === "bílá";
+      await prisma.merchProductVariant.upsert({
+        where: { sku },
+        update: {
+          productId: hoodie.id,
+          size,
+          color,
+          isActive: true,
+        },
+        create: {
+          productId: hoodie.id,
+          sku,
+          size,
+          color,
+          stock: soldOut ? 0 : 8,
+          isActive: true,
+        },
+      });
+    }
+  }
+
+  const mug = await prisma.merchProduct.upsert({
+    where: { slug: "firemni-termohrnek" },
+    update: {
+      name: "Firemní termohrnek",
+      description: "Nerezový termohrnek s firemním logem.",
+      creditPrice: 350,
+      imagePath: mugImage,
+      isActive: true,
+    },
+    create: {
+      name: "Firemní termohrnek",
+      slug: "firemni-termohrnek",
+      description: "Nerezový termohrnek s firemním logem.",
+      creditPrice: 350,
+      imagePath: mugImage,
+      isActive: true,
+    },
+  });
+  await prisma.contentAudience.deleteMany({ where: { entityType: "MERCH_PRODUCT", entityId: mug.id } });
+  await prisma.merchProductVariant.upsert({
+    where: { sku: "HRNEK-DEFAULT" },
+    update: { productId: mug.id, size: null, color: null, isActive: true },
+    create: {
+      productId: mug.id,
+      sku: "HRNEK-DEFAULT",
+      size: null,
+      color: null,
+      stock: 25,
+      isActive: true,
+    },
+  });
+
+  const polo = await prisma.merchProduct.upsert({
+    where: { slug: "epa-polo-tricko" },
+    update: {
+      name: "EPA polo tričko",
+      description: "Polo tričko určené jen pro divizi EPA.",
+      creditPrice: 600,
+      imagePath: poloImage,
+      isActive: true,
+    },
+    create: {
+      name: "EPA polo tričko",
+      slug: "epa-polo-tricko",
+      description: "Polo tričko určené jen pro divizi EPA.",
+      creditPrice: 600,
+      imagePath: poloImage,
+      isActive: true,
+    },
+  });
+  await prisma.contentAudience.deleteMany({ where: { entityType: "MERCH_PRODUCT", entityId: polo.id } });
+  const epaGroupId = input.groups.get("division:EPA");
+  if (!epaGroupId) {
+    throw new Error("Chybí skupina division:EPA");
+  }
+  await prisma.contentAudience.create({
+    data: { entityType: "MERCH_PRODUCT", entityId: polo.id, groupId: epaGroupId },
+  });
+  for (const size of ["S", "M", "L", "XL", "XXL"] as const) {
+    const sku = `EPA-POLO-${size}-CERNA`;
+    await prisma.merchProductVariant.upsert({
+      where: { sku },
+      update: { productId: polo.id, size, color: "černá", isActive: true },
+      create: {
+        productId: polo.id,
+        sku,
+        size,
+        color: "černá",
+        stock: 6,
+        isActive: true,
+      },
+    });
+  }
+
+  const t5 = input.users.get("T5");
+  if (!t5) {
+    throw new Error("Chybí identita T5.");
+  }
+  const creditSeed: Array<{ key: string; amount: number }> = [
+    { key: "T1", amount: 1500 },
+    { key: "T2", amount: 500 },
+  ];
+  for (const row of creditSeed) {
+    const userId = input.users.get(row.key);
+    if (!userId) {
+      throw new Error(`Chybí identita ${row.key}.`);
+    }
+    const existing = await prisma.merchCreditLedger.findFirst({
+      where: { userId, reason: "SEED_INITIAL" },
+    });
+    if (!existing) {
+      await prisma.merchCreditLedger.create({
+        data: {
+          userId,
+          delta: row.amount,
+          reason: "SEED_INITIAL",
+          createdById: t5,
+        },
+      });
+    }
+  }
 }
 
 main()

@@ -181,6 +181,43 @@ export async function searchPortal(input: {
     });
   }
 
+  if (await isModuleEnabled("merch")) {
+    const products = await prisma.merchProduct.findMany({
+      where: {
+        isActive: true,
+        ...(query
+          ? {
+              OR: [
+                { name: { contains: query, mode: "insensitive" } },
+                { description: { contains: query, mode: "insensitive" } },
+              ],
+            }
+          : {}),
+      },
+      take: query ? 8 : 4,
+      select: { id: true, name: true, slug: true },
+    });
+    const merchAudiences = await loadAudienceMap(
+      "MERCH_PRODUCT",
+      products.map((product) => product.id),
+    );
+    const visibleProducts = filterReaderContent({
+      user: input.user,
+      items: products.map((product) => ({ ...product, status: "PUBLISHED" as const })),
+      audiences: merchAudiences,
+      moduleEnabled: true,
+      moduleKey: "merch",
+    });
+    for (const product of visibleProducts) {
+      hits.push({
+        id: `merch-${product.id}`,
+        label: product.name,
+        href: `/merch/${product.slug}`,
+        group: "Merch",
+      });
+    }
+  }
+
   if (await isModuleEnabled("people")) {
     const people = await prisma.user.findMany({
       where: {

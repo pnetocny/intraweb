@@ -212,16 +212,22 @@ Právě jeden zdroj: dokument nebo článek. Index pgvector (HNSW nebo IVFFlat) 
 ### 5.4 Merch
 
 **MerchProduct**
-`id`, `name`, `slug`, `description`, `creditPrice`, `cashTopUpCzk` (doplatek), `stock`, `imagePath`, `isActive`, `createdAt`, `updatedAt`.
+`id`, `name`, `slug`, `description`, `creditPrice` (celková cena v kreditech), `imagePath`, `isActive`, `createdAt`, `updatedAt`.
+Sklad a volitelný obrázek varianty žijí na `MerchProductVariant`. Obrázky leží v `UPLOAD_DIR`, servírují se přes `/api/v1/merch/products/[id]/image`.
+
+**MerchProductVariant**
+`id`, `productId`, `sku` (unikátní), `size` (nullable), `color` (nullable), `stock` (>= 0), `imagePath`, `isActive`.
+Unikátní kombinace `(productId, COALESCE(size,''), COALESCE(color,''))`. Produkt bez velikosti a barvy má právě jednu výchozí variantu.
 
 **MerchCreditLedger**
 `id`, `userId`, `delta`, `reason`, `orderId` (nullable), `createdAt`, `createdById`.
 
 **MerchOrder**
-`id`, `userId`, `status` (`PENDING_CONFIRMATION` \| `CONFIRMED` \| `FULFILLED` \| `CANCELLED`), `creditsSpent`, `cashTopUpCzk`, `payrollDeductionConsent` (boolean, povinné `true` při doplatku > 0), `payrollDeductionConsentAt`, `payrollDeductionConsentTextVersion`, `createdAt`, `updatedAt`.
+`id`, `userId`, `status` (`PENDING_CONFIRMATION` \| `CONFIRMED` \| `FULFILLED` \| `CANCELLED`), `creditsSpent`, `cashTopUpCzk`, `creditToCzkRateSnapshot`, `payrollDeductionConsent` (boolean, povinné `true` při doplatku > 0), `payrollDeductionConsentAt`, `payrollDeductionConsentTextVersion`, `cancelledAt`, `cancelledReason`, `createdAt`, `updatedAt`.
+Doplatek se počítá dynamicky za celou objednávku: chybějící kredity × kurz z `ModuleConfig.settings.creditToCzkRate` modulu `merch`.
 
 **MerchOrderItem**
-`id`, `orderId`, `productId`, `quantity`, `creditPrice`, `cashTopUpCzk`.
+`id`, `orderId`, `productId`, `variantId`, `quantity` (> 0), `selectedSize`, `selectedColor`, `skuSnapshot`, `unitCreditPrice`.
 
 Bez platební brány. Doplatek = výslovný souhlas se srážkou ze mzdy.
 

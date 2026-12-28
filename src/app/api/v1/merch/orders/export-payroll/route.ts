@@ -1,0 +1,38 @@
+import { apiError } from "@/lib/api-error";
+import { writeAuditLog } from "@/lib/audit";
+import { isErrorResponse, requireModule, requireUser } from "@/lib/require-user";
+import { requireAdmin } from "@/lib/require-editor";
+import { buildPayrollCsv } from "@/features/merch/merch-export";
+
+export async function GET(req: Request) {
+  const user = await requireUser(req);
+  if (isErrorResponse(user)) {
+    return user;
+  }
+  const moduleCheck = await requireModule("merch");
+  if (isErrorResponse(moduleCheck)) {
+    return moduleCheck;
+  }
+  if (user.role !== "ADMIN") {
+    return apiError("FORBIDDEN");
+  }
+  const admin = requireAdmin(user);
+  if (isErrorResponse(admin)) {
+    return admin;
+  }
+  const csv = await buildPayrollCsv();
+  await writeAuditLog({
+    actorId: user.id,
+    action: "MERCH_PAYROLL_EXPORT",
+    entityType: "MerchOrder",
+    payload: { format: "csv" },
+  });
+  return new Response(Buffer.from(csv, "utf8"), {
+    status: 200,
+    headers: {
+      "Content-Type": "text/csv; charset=utf-8",
+      "Content-Disposition": 'attachment; filename="merch-mzdy.csv"',
+      "Cache-Control": "private, no-store",
+    },
+  });
+}

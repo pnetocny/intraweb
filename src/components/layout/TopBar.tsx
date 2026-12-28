@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Bell, Search, UserRound } from "lucide-react";
@@ -37,6 +38,21 @@ export function TopBar({
   onOpenSearch: () => void;
 }) {
   const pathname = usePathname();
+  const [notifications, setNotifications] = useState<Array<{ id: string; title: string; body: string; href: string | null }>>(
+    [],
+  );
+
+  useEffect(() => {
+    void fetch("/api/v1/notifications")
+      .then((response) => response.json())
+      .then((body: { data?: Array<{ id: string; title: string; body: string; href: string | null }> }) => {
+        setNotifications(body.data ?? []);
+      })
+      .catch(() => {
+        setNotifications([]);
+      });
+  }, [pathname]);
+
   const initials = userName
     .split(" ")
     .filter(Boolean)
@@ -80,7 +96,21 @@ export function TopBar({
             <DropdownMenuLabel>Notifikace</DropdownMenuLabel>
           </DropdownMenuGroup>
           <DropdownMenuSeparator />
-          <p className="px-2 py-3 text-[length:14px] leading-5 text-[var(--text-muted)]">Nemáte žádné notifikace.</p>
+          {notifications.length === 0 ? (
+            <p className="px-2 py-3 text-[length:14px] leading-5 text-[var(--text-muted)]">Nemáte žádné notifikace.</p>
+          ) : (
+            notifications.map((notification) => (
+              <DropdownMenuItem
+                key={notification.id}
+                render={notification.href ? <Link href={notification.href} /> : undefined}
+              >
+                <span className="flex flex-col">
+                  <span>{notification.title}</span>
+                  <span className="text-[length:12px] text-[var(--text-muted)]">{notification.body}</span>
+                </span>
+              </DropdownMenuItem>
+            ))
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
       <DropdownMenu>

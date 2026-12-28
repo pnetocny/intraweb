@@ -58,7 +58,7 @@ const MODULE_NAV: NavItem[] = [
     moduleKey: "merch",
     children: [
       { id: "merch-catalog", label: "Katalog", href: "/merch", moduleKey: "merch" },
-      { id: "merch-orders", label: "Moje objednávky", href: "/merch/objednavky", moduleKey: "merch" },
+      { id: "merch-orders", label: "Moje objednávky", href: "/merch/moje-objednavky", moduleKey: "merch" },
     ],
   },
 ];

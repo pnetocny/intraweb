@@ -156,7 +156,7 @@ Dokud `package.json` neexistuje (tato základna), ověřuje se existence a form�
 
 ## Fáze 5 — Merch, kredity, souhlas se srážkou, notifikace
 
-- [ ] Fáze 5
+- [x] Fáze 5
 
 **Vstupy:** Fáze 4, `docs/04` §6.
 
@@ -213,3 +213,4 @@ Dokud `package.json` neexistuje (tato základna), ověřuje se existence a form�
 - [x] Fáze 2
 - [x] Fáze 3
 - [x] Fáze 4
+- [x] Fáze 5

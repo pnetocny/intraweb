@@ -16,6 +16,8 @@ import { loadAttendanceToday } from "@/lib/adapters/giriton";
 import { loadCalendarEvents, upcomingEvents } from "@/lib/adapters/calendar";
 import { AttendanceTodayWidget } from "@/features/dashboard/AttendanceTodayWidget";
 import { CalendarUpcomingWidget } from "@/features/dashboard/CalendarUpcomingWidget";
+import { MerchCreditWidget } from "@/features/dashboard/MerchCreditWidget";
+import { getCreditBalance } from "@/features/merch/merch-credits";
 
 export default async function DashboardPage() {
   const user = await requirePortalUser();
@@ -29,9 +31,11 @@ export default async function DashboardPage() {
   ]);
   const attendanceEnabled = enabledModules.includes("attendance");
   const calendarEnabled = enabledModules.includes("calendar");
-  const [attendanceToday, calendarUpcoming] = await Promise.all([
+  const merchEnabled = enabledModules.includes("merch");
+  const [attendanceToday, calendarUpcoming, merchBalance] = await Promise.all([
     attendanceEnabled ? loadAttendanceToday(user.email) : Promise.resolve(null),
     calendarEnabled ? loadCalendarEvents({ id: user.id, email: user.email }) : Promise.resolve(null),
+    merchEnabled ? getCreditBalance(user.id) : Promise.resolve(null),
   ]);
 
   const visibleKeys = (Object.keys(WIDGET_MODULE) as WidgetKey[]).filter((key) =>
@@ -121,10 +125,8 @@ export default async function DashboardPage() {
       <PlaceholderCard title="Noví kolegové" text="Přehled nových kolegů doplníme spolu s adresářem v této fázi jako kartu připravenou k rozšíření." />
     );
   }
-  if (visibleKeys.includes("merch-credit")) {
-    cards["merch-credit"] = (
-      <PlaceholderCard title="Merch kredit" text="Zůstatek kreditu se zobrazí po spuštění merch modulu." />
-    );
+  if (visibleKeys.includes("merch-credit") && merchBalance !== null) {
+    cards["merch-credit"] = <MerchCreditWidget balance={merchBalance} />;
   }
   if (visibleKeys.includes("chatbot-entry")) {
     cards["chatbot-entry"] = (

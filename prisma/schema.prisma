@@ -359,18 +359,34 @@ model DocumentChunk {
 }
 
 model MerchProduct {
-  id            String   @id @default(uuid()) @db.Uuid
-  name          String
-  slug          String   @unique
-  description   String
-  creditPrice   Int
-  cashTopUpCzk  Int      @default(0)
-  stock         Int
-  imagePath     String?
-  isActive      Boolean  @default(true)
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
-  orderItems    MerchOrderItem[]
+  id          String   @id @default(uuid()) @db.Uuid
+  name        String
+  slug        String   @unique
+  description String
+  creditPrice Int
+  imagePath   String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  variants    MerchProductVariant[]
+  orderItems  MerchOrderItem[]
+}
+
+model MerchProductVariant {
+  id        String   @id @default(uuid()) @db.Uuid
+  productId String   @db.Uuid
+  sku       String   @unique
+  size      String?
+  color     String?
+  stock     Int
+  imagePath String?
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  product   MerchProduct @relation(fields: [productId], references: [id], onDelete: Cascade)
+  orderItems MerchOrderItem[]
+
+  @@index([productId])
 }
 
 model MerchCreditLedger {
@@ -387,30 +403,37 @@ model MerchCreditLedger {
 }
 
 model MerchOrder {
-  id                               String           @id @default(uuid()) @db.Uuid
-  userId                           String           @db.Uuid
-  status                           MerchOrderStatus @default(PENDING_CONFIRMATION)
-  creditsSpent                     Int
-  cashTopUpCzk                     Int              @default(0)
-  payrollDeductionConsent          Boolean          @default(false)
-  payrollDeductionConsentAt        DateTime?
+  id                                 String           @id @default(uuid()) @db.Uuid
+  userId                             String           @db.Uuid
+  status                             MerchOrderStatus @default(PENDING_CONFIRMATION)
+  creditsSpent                       Int
+  cashTopUpCzk                       Int              @default(0)
+  creditToCzkRateSnapshot            Int
+  payrollDeductionConsent            Boolean          @default(false)
+  payrollDeductionConsentAt          DateTime?
   payrollDeductionConsentTextVersion String?
-  createdAt                        DateTime         @default(now())
-  updatedAt                        DateTime         @updatedAt
-  user                             User             @relation(fields: [userId], references: [id], onDelete: Cascade)
-  items                            MerchOrderItem[]
-  ledger                           MerchCreditLedger[]
+  cancelledAt                        DateTime?
+  cancelledReason                    String?
+  createdAt                          DateTime         @default(now())
+  updatedAt                          DateTime         @updatedAt
+  user                               User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items                              MerchOrderItem[]
+  ledger                             MerchCreditLedger[]
 }
 
 model MerchOrderItem {
-  id           String       @id @default(uuid()) @db.Uuid
-  orderId      String       @db.Uuid
-  productId    String       @db.Uuid
-  quantity     Int
-  creditPrice  Int
-  cashTopUpCzk Int
-  order        MerchOrder   @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  product      MerchProduct @relation(fields: [productId], references: [id])
+  id              String              @id @default(uuid()) @db.Uuid
+  orderId         String              @db.Uuid
+  productId       String              @db.Uuid
+  variantId       String              @db.Uuid
+  quantity        Int
+  selectedSize    String?
+  selectedColor   String?
+  skuSnapshot     String
+  unitCreditPrice Int
+  order           MerchOrder          @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product         MerchProduct        @relation(fields: [productId], references: [id])
+  variant         MerchProductVariant @relation(fields: [variantId], references: [id])
 }
 
 model AuditLog {
