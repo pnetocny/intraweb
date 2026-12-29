@@ -46,9 +46,9 @@ export async function getReaderPageBySlug(user: CurrentUser, slug: string) {
   return page;
 }
 
-export async function listManagedPages(user: CurrentUser) {
+export async function listManagedPages(user: CurrentUser, options?: { trash?: boolean }) {
   const pages = await prisma.page.findMany({
-    where: { deletedAt: null },
+    where: options?.trash ? { deletedAt: { not: null } } : { deletedAt: null },
     orderBy: { updatedAt: "desc" },
   });
   const [audiences, audienceRows] = await Promise.all([

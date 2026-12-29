@@ -4,14 +4,17 @@ import { PageHeader } from "@/components/shared/PageHeader";
 import { requireSettingsAdmin } from "@/lib/portal-access";
 import { loadMandatoryReadReport } from "@/features/admin/read-receipt-report";
 import { formatPragueDateTime } from "@/lib/prague-time";
+import { MandatoryReminderForm } from "@/features/admin/MandatoryReminderForm";
+import { getMandatoryReminderMinutes } from "@/lib/news-settings";
 
 export default async function MandatoryReadsSettingsPage() {
   await requireSettingsAdmin();
-  const report = await loadMandatoryReadReport();
+  const [report, reminderMinutes] = await Promise.all([loadMandatoryReadReport(), getMandatoryReminderMinutes()]);
 
   return (
     <div>
       <PageHeader title="Povinné čtení" description="Přehled potvrzení povinných článků. CSV export je dostupný jen správci." />
+      <MandatoryReminderForm initialMinutes={reminderMinutes} />
       <p className="mb-4">
         <a
           href="/api/v1/admin/read-receipts/export"

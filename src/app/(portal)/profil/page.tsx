@@ -4,9 +4,16 @@ import { PageHeader } from "@/components/shared/PageHeader";
 import { DevIdentitySwitcher } from "@/components/layout/DevIdentitySwitcher";
 import { requirePortalUser } from "@/lib/portal-access";
 import { isDevAuthEnabled } from "@/lib/auth-mode";
+import { prisma } from "@/lib/db";
+import { parseThemePreference } from "@/lib/theme";
+import { ProfilePreferences } from "@/features/profile/ProfilePreferences";
 
 export default async function ProfilePage() {
   const user = await requirePortalUser();
+  const prefs = await prisma.user.findUnique({
+    where: { id: user.id },
+    select: { themePreference: true, inAppNotificationsEnabled: true },
+  });
   const groups = user.groups.map((group) => `${group.category}: ${group.code}`).join(", ");
 
   return (
@@ -30,6 +37,10 @@ export default async function ProfilePage() {
           <dd className="text-[length:16px] leading-6 text-[var(--text-primary)]">{groups || "Žádné skupiny"}</dd>
         </div>
       </dl>
+      <ProfilePreferences
+        initialTheme={parseThemePreference(prefs?.themePreference)}
+        initialNotifications={prefs?.inAppNotificationsEnabled !== false}
+      />
       {isDevAuthEnabled() ? (
         <div className="mt-6">
           <DevIdentitySwitcher currentEmail={user.email} redirectTo="/profil" />

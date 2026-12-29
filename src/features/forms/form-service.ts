@@ -58,9 +58,9 @@ export async function getReaderFormBySlug(user: CurrentUser, slug: string) {
   return form;
 }
 
-export async function listManagedForms(user: CurrentUser) {
+export async function listManagedForms(user: CurrentUser, options?: { trash?: boolean }) {
   const forms = await prisma.formDefinition.findMany({
-    where: { deletedAt: null },
+    where: options?.trash ? { deletedAt: { not: null } } : { deletedAt: null },
     orderBy: { updatedAt: "desc" },
   });
   const audiences = await loadAudienceMap(

@@ -8,50 +8,60 @@ import { getSiteAppearance } from "@/lib/appearance";
 import { buildBottomBar, buildSidebarNav } from "@/lib/navigation";
 import { isDevAuthEnabled } from "@/lib/auth-mode";
 import { listPendingMandatoryArticles } from "@/features/news/mandatory-service";
-import { MandatoryReadGate } from "@/features/news/MandatoryReadGate";
+import { listReaderPages } from "@/features/pages/page-service";
+import { getMandatoryReminderMinutes } from "@/lib/news-settings";
+import { prisma } from "@/lib/db";
+import { parseThemePreference } from "@/lib/theme";
 
 export const instant = false;
 
 async function AuthenticatedPortal({ children }: { children: ReactNode }) {
   const user = await requirePortalUser();
-  const [enabledModules, appearance, pendingMandatory] = await Promise.all([
+  const [enabledModules, appearance, pendingMandatory, pages, reminderMinutes, prefs] = await Promise.all([
     listEnabledModules(),
     getSiteAppearance(),
     listPendingMandatoryArticles(user),
+    listReaderPages(user),
+    getMandatoryReminderMinutes(),
+    prisma.user.findUnique({
+      where: { id: user.id },
+      select: { themePreference: true },
+    }),
   ]);
-  const navItems = buildSidebarNav(user, enabledModules);
+  const navItems = buildSidebarNav(
+    user,
+    enabledModules,
+    pages.map((page) => ({ id: page.id, slug: page.slug, title: page.title })),
+  );
   const bottom = buildBottomBar(enabledModules);
   const primaryHrefs = new Set(bottom.primary.map((item) => item.href));
   const moreNavItems = navItems.filter((item) => !primaryHrefs.has(item.href));
-  const pending = pendingMandatory[0];
 
   return (
     <>
       <AppearanceStyle tokens={appearance.tokens} />
       <PortalChrome
         siteName={appearance.siteName}
-        logoPath={appearance.logoPath}
         userName={user.name}
         userEmail={user.email}
         userRole={user.role}
+        userId={user.id}
         navItems={navItems}
         bottomPrimary={bottom.primary}
         moreNavItems={moreNavItems}
         chatbotEnabled={enabledModules.includes("chatbot")}
         devAuthEnabled={isDevAuthEnabled()}
+        themePreference={parseThemePreference(prefs?.themePreference)}
+        reminderMinutes={reminderMinutes}
+        pendingMandatory={pendingMandatory.map((article) => ({
+          id: article.id,
+          title: article.title,
+          perex: article.perex,
+          body: article.body,
+          version: article.version,
+        }))}
       >
         {children}
-        {pending ? (
-          <MandatoryReadGate
-            article={{
-              id: pending.id,
-              title: pending.title,
-              perex: pending.perex,
-              body: pending.body,
-              version: pending.version,
-            }}
-          />
-        ) : null}
       </PortalChrome>
     </>
   );

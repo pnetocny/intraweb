@@ -1,8 +1,11 @@
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@/generated/prisma/client";
 
+const PRISMA_CACHE_KEY = "20261229140000_people_directory";
+
 const globalForPrisma = globalThis as unknown as {
   prisma?: PrismaClient;
+  prismaCacheKey?: string;
 };
 
 function createPrismaClient(): PrismaClient {
@@ -17,9 +20,15 @@ function createPrismaClient(): PrismaClient {
 
 export function getPrisma(): PrismaClient {
   const existing = globalForPrisma.prisma;
-  if (!existing || typeof (existing as unknown as Record<string, unknown>).mediaAsset === "undefined") {
+  if (
+    !existing ||
+    globalForPrisma.prismaCacheKey !== PRISMA_CACHE_KEY ||
+    typeof (existing as unknown as Record<string, unknown>).mediaAsset === "undefined" ||
+    typeof (existing as unknown as Record<string, unknown>).quickLink === "undefined"
+  ) {
     const fresh = createPrismaClient();
     globalForPrisma.prisma = fresh;
+    globalForPrisma.prismaCacheKey = PRISMA_CACHE_KEY;
     return fresh;
   }
   return existing;

@@ -273,7 +273,7 @@ export function MerchShop({
               ) : null}
               {sizes.length > 0 ? (
                 <fieldset>
-                  <legend className="text-[length:14px] font-medium text-[var(--text-primary)]">Velikost</legend>
+                  <legend className="text-[length:14px] font-medium text-[var(--text-primary)]">Velikost / objem</legend>
                   <div className="mt-2 flex flex-wrap gap-2">
                     {sizes.map((size) => {
                       const variant = product.variants.find(
@@ -432,7 +432,7 @@ export function MerchShop({
               const credits = (product?.creditPrice ?? 0) * line.quantity;
               return (
                 <li key={line.variantId}>
-                  {product?.name} · {variant?.color ?? "bez barvy"} · {variant?.size ?? "bez velikosti"} · {line.quantity} ks ·{" "}
+                  {product?.name} · {variant?.color ?? "bez barvy"} · {variant?.size ?? "bez velikosti / objemu"} · {line.quantity} ks ·{" "}
                   {credits} kreditů
                 </li>
               );

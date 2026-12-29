@@ -18,6 +18,7 @@ export default async function AppearanceSettingsPage() {
       <AppearanceForm
         initialSiteName={appearance.siteName}
         initialTokens={appearance.tokens ?? DEFAULT_APPEARANCE}
+        initialDefaultTheme={appearance.defaultTheme}
         logoPath={appearance.logoPath}
         faviconPath={appearance.faviconPath}
       />

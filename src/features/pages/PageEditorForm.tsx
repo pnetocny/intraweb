@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { DynamicEditor } from "@/features/editor/DynamicEditor";
 import { BlockNoteRenderer } from "@/features/editor/BlockNoteRenderer";
+import { EditorImportButton } from "@/features/editor/EditorImportButton";
 import { AudiencePicker } from "@/features/taxonomy/AudiencePicker";
 import { EMPTY_BLOCKNOTE_BODY, parseBlockNoteBody, type BlockNoteBlock } from "@/lib/blocknote-content";
 
@@ -112,7 +113,15 @@ export function PageEditorForm({ pageId, canPublish }: { pageId?: string; canPub
       <div>
         <div className="mb-2 flex items-center justify-between gap-2">
           <p className="text-[length:14px] font-medium">Obsah</p>
-          <div className="flex gap-1">
+          <div className="flex flex-wrap items-start gap-1">
+            <EditorImportButton
+              currentBody={body}
+              onImported={(blocks) => {
+                setBody(blocks);
+                setEditorKey((current) => current + 1);
+                setMode("edit");
+              }}
+            />
             <Button
               type="button"
               size="sm"

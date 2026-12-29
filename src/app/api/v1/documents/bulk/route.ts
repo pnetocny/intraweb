@@ -1,0 +1,44 @@
+import { apiError, apiSuccess } from "@/lib/api-error";
+import { isRecord, readJsonBody } from "@/lib/json-body";
+import { isErrorResponse, requireModule, requireUser } from "@/lib/require-user";
+import { requireEditorAction } from "@/lib/require-editor";
+import { runBulkContentAction, type BulkAction } from "@/features/admin/bulk-content";
+
+function isBulkAction(value: unknown): value is BulkAction {
+  return value === "archive" || value === "trash" || value === "restore" || value === "addTag" || value === "removeTag";
+}
+
+export async function POST(req: Request) {
+  const user = await requireUser(req);
+  if (isErrorResponse(user)) {
+    return user;
+  }
+  const moduleCheck = await requireModule("documents");
+  if (isErrorResponse(moduleCheck)) {
+    return moduleCheck;
+  }
+  const body = await readJsonBody(req);
+  if (body instanceof Response) {
+    return body;
+  }
+  if (!isRecord(body) || !Array.isArray(body.ids) || !isBulkAction(body.action)) {
+    return apiError("VALIDATION_ERROR");
+  }
+  const permission = requireEditorAction(
+    user,
+    "documents",
+    body.action === "trash" || body.action === "restore" ? "canDelete" : "canEdit",
+  );
+  if (isErrorResponse(permission)) {
+    return permission;
+  }
+  const ids = body.ids.filter((item): item is string => typeof item === "string");
+  const result = await runBulkContentAction({
+    user,
+    module: "documents",
+    ids,
+    action: body.action,
+    tag: typeof body.tag === "string" ? body.tag : undefined,
+  });
+  return apiSuccess({ data: result });
+}

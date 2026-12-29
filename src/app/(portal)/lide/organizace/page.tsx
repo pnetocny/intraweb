@@ -3,6 +3,7 @@ export const instant = false;
 import { PageHeader } from "@/components/shared/PageHeader";
 import { requireEnabledModule, requirePortalUser } from "@/lib/portal-access";
 import { prisma } from "@/lib/db";
+import { compareDirectoryPeople, formatDirectoryName } from "@/lib/people-directory";
 
 export default async function OrganizationPage() {
   await requirePortalUser();
@@ -10,8 +11,8 @@ export default async function OrganizationPage() {
   const people = await prisma.user.findMany({
     where: { isActive: true },
     include: { groups: { include: { group: true } } },
-    orderBy: { name: "asc" },
   });
+  people.sort(compareDirectoryPeople);
 
   const divisions = new Map<string, typeof people>();
   for (const person of people) {
@@ -31,7 +32,7 @@ export default async function OrganizationPage() {
             <ul className="mt-3 flex flex-col gap-2">
               {members.map((person) => (
                 <li key={person.id} className="text-[length:14px] text-[var(--text-primary)]">
-                  {person.name}
+                  {formatDirectoryName(person)}
                 </li>
               ))}
             </ul>

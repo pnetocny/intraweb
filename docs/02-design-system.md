@@ -20,6 +20,23 @@ Požadavek: WCAG AA, běžný text **4.5:1**.
 | `--text-primary` na `--prose-highlight-primary` | `#1A1F26` / `#E8EEF6` | 14.13:1 |
 | `--text-primary` na `--prose-highlight-accent` | `#1A1F26` / `#E6F3F5` | 14.55:1 |
 
+Tmavý režim (`[data-theme="dark"]` / `.dark`), kontrast vůči `--surface` `#12161C`:
+
+| Token | Hodnota | Kontrast (ověřeno) |
+|---|---|---|
+| `--text-primary` na `--surface` | `#F4F7FA` / `#12161C` | ≥ 15:1 |
+| `--text-muted` na `--surface` | `#C5CED6` / `#12161C` | ≥ 10:1 |
+| `--text-muted` na `--surface-muted` | `#C5CED6` / `#1B222C` | ≥ 9:1 |
+| `--brand-primary` text na `--surface` | `#9EB6D9` / `#12161C` | ≥ 8:1 |
+| `--brand-primary-foreground` na `--brand-primary` | `#0C1420` / `#9EB6D9` | ≥ 8:1 |
+| `--text-primary` na `--prose-highlight-primary` | `#F4F7FA` / `#243044` | ≥ 10:1 |
+| `--text-primary` na `--surface-muted` (bubliny `TagPicker`) | `#F4F7FA` / `#1B222C` | ≥ 14:1 |
+| `--text-primary` na `--surface-raised` (lišta, drawer) | `#F4F7FA` / `#1A212B` | ≥ 15:1 |
+| `--status-danger` na `--status-danger-bg` (chyba fronty) | `#FECACA` / `#7F1D1D` | ≥ 6:1 |
+| `--status-warning` na `--status-warning-bg` (`Koncept`) | `#FDE68A` / `#78350F` | ≥ 7:1 |
+| `--status-success` na `--status-success-bg` (`Publikováno`) | `#86EFAC` / `#14532D` | ≥ 6:1 |
+| `--status-info` na `--status-info-bg` (`Archivováno`) | `#BFDBFE` / `#1E3A8A` | ≥ 7:1 |
+
 ## 2. Sémantické CSS proměnné
 
 Komponenty používají **výhradně** tyto proměnné (nebo Tailwind mapování na ně). Hardcoded hex v komponentách je zakázaný.
@@ -192,7 +209,7 @@ Obsah článků, stránek, formulářů a povinného čtení používá jednotno
 
 ## 9. Admin záložka Vzhled
 
-Cesta: Nastavení → Vzhled (jen `ADMIN`).
+Cesta: Nastavení aplikace → Vzhled (jen `ADMIN`). Kromě tokenů zde `ADMIN` nastaví výchozí motiv aplikace (`light` | `dark` | `system`).
 
 - Náhled loga, favicon, názvu webu (`SiteSettings`).
 - Editace tokenů `--brand-primary|secondary|accent` a kontrola kontrastu před uložením.
@@ -202,7 +219,11 @@ Cesta: Nastavení → Vzhled (jen `ADMIN`).
 
 ## 10. Povinný modal čtení
 
-Nepřeskočitelný: bez Esc, bez kliknutí mimo, bez zavíracího křížku. Jediné potvrzení: „Přečetl/a jsem a beru na vědomí“. Do té doby není dostupný zbytek portálu, pokud existuje nepřečtená povinná zpráva v audience uživatele.
+Modal s obsahem zprávy, bez Esc, bez kliknutí mimo a bez zavíracího křížku. Potvrzení: „Beru na vědomí / Potvrzuji přečtení“. Prvních 10 sekund nelze odložit (text „Odložit lze za X s“). Po 10 sekundách tlačítko „Připomenout později“ modal zavře a čtení nepotvrdí. Dokud zpráva není potvrzená, pod horní lištou zůstává banner „Přečíst a potvrdit“. Po uplynutí admin intervalu se modal znovu otevře.
+
+## 10a. Světlý a tmavý motiv
+
+Motiv se řídí atributem `data-theme` (`light` | `dark`) a třídou `.dark` na `<html>`. Tokeny tmavého režimu jsou v `brand/tokens.css` a `src/app/globals.css` pod `[data-theme="dark"]` / `.dark` a splňují WCAG AA 4.5:1. Výchozí motiv aplikace (`light` | `dark` | `system`) nastavuje `ADMIN` ve Vzhledu. Uživatel volí `Světlý` / `Tmavý` / `Podle výchozího` v menu pod avatarem a na `/profil`. Blokující skript a cookie zabrání probliknutí špatného motivu. Ve světlém motivu logo `logo-monet-black.png`, v tmavém `logo-monet-white.png`.
 
 ## 11. Pravidlo nulových hardcoded barev
 

@@ -47,31 +47,42 @@ const CONTENT_SEED: Array<{
   key: string;
   title: string;
   slug: string;
+  perex: string;
   groups: Array<{ category: GroupCategory; code: string }>;
 }> = [
-  { key: "C0", title: "C0 — bez cílení", slug: "c0-bez-cileni", groups: [] },
+  {
+    key: "C0",
+    title: "C0 — bez cílení",
+    slug: "c0-bez-cileni",
+    perex: "Ukázková aktualita bez cílení, viditelná všem zaměstnancům.",
+    groups: [],
+  },
   {
     key: "C1",
     title: "C1 — position TEAM_LEADER",
     slug: "c1-team-leader",
+    perex: "Ukázková aktualita určená jen team leaderům.",
     groups: [{ category: "position", code: "TEAM_LEADER" }],
   },
   {
     key: "C2",
     title: "C2 — division DID",
     slug: "c2-division-did",
+    perex: "Ukázková aktualita cílená na divizi DID.",
     groups: [{ category: "division", code: "DID" }],
   },
   {
     key: "C3",
     title: "C3 — location ZLIN_ZA_DVOREM",
     slug: "c3-location-zlin",
+    perex: "Ukázková aktualita pro lokaci Zlín, Za Dvorem.",
     groups: [{ category: "location", code: "ZLIN_ZA_DVOREM" }],
   },
   {
     key: "C4",
     title: "C4 — DID a Zlín",
     slug: "c4-did-zlin",
+    perex: "Povinná ukázková zpráva pro divizi DID a lokaci Zlín, Za Dvorem.",
     groups: [
       { category: "division", code: "DID" },
       { category: "location", code: "ZLIN_ZA_DVOREM" },
@@ -81,6 +92,7 @@ const CONTENT_SEED: Array<{
     key: "C5",
     title: "C5 — DID nebo EPA",
     slug: "c5-did-epa",
+    perex: "Ukázková aktualita pro divize DID nebo EPA.",
     groups: [
       { category: "division", code: "DID" },
       { category: "division", code: "EPA" },
@@ -90,6 +102,7 @@ const CONTENT_SEED: Array<{
     key: "C6",
     title: "C6 — EMPLOYEE a EPA",
     slug: "c6-employee-epa",
+    perex: "Ukázková aktualita pro zaměstnance divize EPA.",
     groups: [
       { category: "position", code: "EMPLOYEE" },
       { category: "division", code: "EPA" },
@@ -99,6 +112,7 @@ const CONTENT_SEED: Array<{
     key: "C7",
     title: "C7 — Ostrava nebo Brno",
     slug: "c7-ostrava-brno",
+    perex: "Ukázková aktualita pro lokace Ostrava, Skelet nebo Brno, FIMU.",
     groups: [
       { category: "location", code: "OSTRAVA_SKELET" },
       { category: "location", code: "BRNO_FIMU" },
@@ -108,6 +122,7 @@ const CONTENT_SEED: Array<{
     key: "C8",
     title: "C8 — division GS",
     slug: "c8-division-gs",
+    perex: "Ukázková aktualita cílená na divizi G&S.",
     groups: [{ category: "division", code: "GS" }],
   },
 ];
@@ -216,6 +231,79 @@ async function main() {
     }
   }
 
+  const directorySeed: Record<
+    string,
+    { lastName: string; firstName: string; team: string; jobTitle: string; phone: string; managerKey: string | null }
+  > = {
+    T1: {
+      lastName: "Dvořák",
+      firstName: "Martin",
+      team: "DID Zlín",
+      jobTitle: "Team leader DID",
+      phone: "+420 577 100 101",
+      managerKey: "T4",
+    },
+    T2: {
+      lastName: "Procházka",
+      firstName: "Jakub",
+      team: "EPA Ostrava",
+      jobTitle: "Specialista EPA",
+      phone: "+420 596 100 102",
+      managerKey: "T5",
+    },
+    T3: {
+      lastName: "Černá",
+      firstName: "Eva",
+      team: "DID Brno",
+      jobTitle: "Specialista DID",
+      phone: "+420 541 100 103",
+      managerKey: "T1",
+    },
+    T4: {
+      lastName: "Svobodová",
+      firstName: "Jana",
+      team: "Komunikace",
+      jobTitle: "Editor obsahu",
+      phone: "+420 577 100 104",
+      managerKey: "T5",
+    },
+    T5: {
+      lastName: "Novák",
+      firstName: "Petr",
+      team: "Vedení",
+      jobTitle: "Správce intranetu",
+      phone: "+420 577 100 105",
+      managerKey: null,
+    },
+  };
+  for (const [key, profile] of Object.entries(directorySeed)) {
+    const userId = users.get(key);
+    if (!userId) {
+      throw new Error(`Chybí identita ${key}.`);
+    }
+    await prisma.user.update({
+      where: { id: userId },
+      data: {
+        lastName: profile.lastName,
+        firstName: profile.firstName,
+        team: profile.team,
+        jobTitle: profile.jobTitle,
+        phone: profile.phone,
+      },
+    });
+  }
+  for (const [key, profile] of Object.entries(directorySeed)) {
+    const userId = users.get(key);
+    const managerId = profile.managerKey ? users.get(profile.managerKey) : null;
+    if (!userId) {
+      throw new Error(`Chybí identita ${key}.`);
+    }
+    await prisma.user.update({
+      where: { id: userId },
+      data: { managerId: managerId ?? null },
+    });
+  }
+
   const editorId = users.get("T4");
   if (!editorId) {
     throw new Error("Chybí identita T4.");
@@ -252,7 +340,7 @@ async function main() {
       where: { slug: item.slug },
       update: {
         title: item.title,
-        perex: item.title,
+        perex: item.perex,
         status: "PUBLISHED",
         isMandatory: item.key === "C4",
         version: 1,
@@ -263,7 +351,7 @@ async function main() {
       create: {
         title: item.title,
         slug: item.slug,
-        perex: item.title,
+        perex: item.perex,
         body: [{ type: "paragraph", content: [{ type: "text", text: item.title, styles: {} }] }],
         status: "PUBLISHED",
         categoryId: newsCategory.id,
@@ -385,6 +473,39 @@ async function main() {
   });
   await prisma.contentAudience.deleteMany({ where: { entityType: "PAGE", entityId: page.id } });
 
+  const extraPages = [
+    {
+      slug: "benefity",
+      title: "Benefity a stravenky",
+      text: "Přehled zaměstnaneckých benefitů a stravenkového programu.",
+    },
+    {
+      slug: "logomanual",
+      title: "Logomanuál značky Monet+ pro interní komunikaci",
+      text: "Pravidla použití loga Monet+ v interních materiálech.",
+    },
+  ];
+  for (const extra of extraPages) {
+    await prisma.page.upsert({
+      where: { slug: extra.slug },
+      update: {
+        title: extra.title,
+        status: "PUBLISHED",
+        publishedAt: new Date("2026-01-15T08:00:00.000Z"),
+        deletedAt: null,
+        body: [{ type: "paragraph", content: [{ type: "text", text: extra.text, styles: {} }] }],
+      },
+      create: {
+        title: extra.title,
+        slug: extra.slug,
+        body: [{ type: "paragraph", content: [{ type: "text", text: extra.text, styles: {} }] }],
+        status: "PUBLISHED",
+        authorId,
+        publishedAt: new Date("2026-01-15T08:00:00.000Z"),
+      },
+    });
+  }
+
   const form = await prisma.formDefinition.upsert({
     where: { slug: "zpetna-vazba" },
     update: {
@@ -416,6 +537,73 @@ async function main() {
     },
   });
   await prisma.contentAudience.deleteMany({ where: { entityType: "FORM", entityId: form.id } });
+
+  const newsModule = await prisma.moduleConfig.findUnique({ where: { moduleKey: "news" } });
+  const newsSettings =
+    newsModule?.settings && typeof newsModule.settings === "object" && !Array.isArray(newsModule.settings)
+      ? (newsModule.settings as Record<string, unknown>)
+      : {};
+  if (typeof newsSettings.mandatoryReminderMinutes !== "number") {
+    await prisma.moduleConfig.update({
+      where: { moduleKey: "news" },
+      data: { settings: { ...newsSettings, mandatoryReminderMinutes: 60 } },
+    });
+  }
+
+  const companyLinks = [
+    { title: "Benefity", url: "/stranky/benefity", icon: "Gift", sortOrder: 10 },
+    { title: "Provozní řády", url: "/stranky/provozni-rad", icon: "ScrollText", sortOrder: 20 },
+    { title: "Logomanuál", url: "/stranky/logomanual", icon: "Palette", sortOrder: 30 },
+    { title: "Giriton", url: "/dochazka", icon: "Clock3", sortOrder: 40 },
+    { title: "IT Helpdesk", url: "mailto:it-helpdesk@monetplus.cz", icon: "LifeBuoy", sortOrder: 50 },
+    { title: "Kalendář akcí", url: "/kalendar", icon: "CalendarDays", sortOrder: 60 },
+  ];
+  for (const link of companyLinks) {
+    const existing = await prisma.quickLink.findFirst({
+      where: { scope: "GLOBAL", title: link.title },
+    });
+    if (existing) {
+      await prisma.quickLink.update({
+        where: { id: existing.id },
+        data: {
+          url: link.url,
+          icon: link.icon,
+          isForced: true,
+          sortOrder: link.sortOrder,
+          userId: null,
+        },
+      });
+    } else {
+      await prisma.quickLink.create({
+        data: {
+          scope: "GLOBAL",
+          userId: null,
+          title: link.title,
+          url: link.url,
+          icon: link.icon,
+          isForced: true,
+          sortOrder: link.sortOrder,
+        },
+      });
+    }
+  }
+
+  for (const userId of users.values()) {
+    const existingNotification = await prisma.notification.findFirst({
+      where: { userId, title: "Nový dokument v knihovně" },
+    });
+    if (!existingNotification) {
+      await prisma.notification.create({
+        data: {
+          userId,
+          type: "DOCUMENT",
+          title: "Nový dokument v knihovně",
+          body: "V knihovně je k dispozici aktualizovaný provozní dokument.",
+          href: "/dokumenty",
+        },
+      });
+    }
+  }
 
   const globalLayouts = await prisma.dashboardLayout.findMany({ where: { scope: "GLOBAL" } });
   if (globalLayouts.length === 0) {
@@ -552,18 +740,63 @@ async function seedMerch(input: {
     },
   });
   await prisma.contentAudience.deleteMany({ where: { entityType: "MERCH_PRODUCT", entityId: mug.id } });
-  await prisma.merchProductVariant.upsert({
-    where: { sku: "HRNEK-DEFAULT" },
-    update: { productId: mug.id, size: null, color: null, isActive: true },
-    create: {
+  await prisma.merchProductVariant.updateMany({
+    where: {
       productId: mug.id,
-      sku: "HRNEK-DEFAULT",
-      size: null,
-      color: null,
-      stock: 25,
+      OR: [{ sku: "HRNEK-DEFAULT" }, { size: null }, { color: null }],
+    },
+    data: { isActive: false },
+  });
+  for (const color of ["černá", "bílá"] as const) {
+    for (const size of ["350 ml", "500 ml"] as const) {
+      const sku = `HRNEK-${size.replace(/\s+/g, "")}-${color === "bílá" ? "BILA" : "CERNA"}`;
+      await prisma.merchProductVariant.upsert({
+        where: { sku },
+        update: { productId: mug.id, size, color, isActive: true },
+        create: {
+          productId: mug.id,
+          sku,
+          size,
+          color,
+          stock: 12,
+          isActive: true,
+        },
+      });
+    }
+  }
+
+  const lanyard = await prisma.merchProduct.upsert({
+    where: { slug: "firemni-snurka" },
+    update: {
+      name: "Firemní šňůrka na krk",
+      description: "Šňůrka s karabinou v univerzální velikosti UNI.",
+      creditPrice: 80,
+      isActive: true,
+    },
+    create: {
+      name: "Firemní šňůrka na krk",
+      slug: "firemni-snurka",
+      description: "Šňůrka s karabinou v univerzální velikosti UNI.",
+      creditPrice: 80,
       isActive: true,
     },
   });
+  await prisma.contentAudience.deleteMany({ where: { entityType: "MERCH_PRODUCT", entityId: lanyard.id } });
+  for (const color of ["černá", "tmavě modrá"] as const) {
+    const sku = `SNURKA-UNI-${color === "černá" ? "CERNA" : "MODRA"}`;
+    await prisma.merchProductVariant.upsert({
+      where: { sku },
+      update: { productId: lanyard.id, size: "UNI", color, isActive: true },
+      create: {
+        productId: lanyard.id,
+        sku,
+        size: "UNI",
+        color,
+        stock: 40,
+        isActive: true,
+      },
+    });
+  }
 
   const polo = await prisma.merchProduct.upsert({
     where: { slug: "epa-polo-tricko" },

@@ -7,6 +7,7 @@ export type NavItem = {
   href: string;
   moduleKey?: ModuleKey;
   children?: NavItem[];
+  title?: string;
 };
 
 export type BottomBarItem = {
@@ -16,18 +17,16 @@ export type BottomBarItem = {
   moduleKey?: ModuleKey;
 };
 
+export type ReaderPageNavLink = {
+  id: string;
+  slug: string;
+  title: string;
+};
+
 const MODULE_NAV: NavItem[] = [
   { id: "dashboard", label: "Domů", href: "/", moduleKey: "dashboard" },
-  {
-    id: "news",
-    label: "Aktuality",
-    href: "/aktuality",
-    moduleKey: "news",
-    children: [
-      { id: "news-overview", label: "Přehled", href: "/aktuality", moduleKey: "news" },
-      { id: "news-mandatory", label: "Povinné k přečtení", href: "/aktuality/povinne", moduleKey: "news" },
-    ],
-  },
+  { id: "news", label: "Aktuality", href: "/aktuality", moduleKey: "news" },
+  { id: "pages", label: "Stránky", href: "/stranky" },
   {
     id: "documents",
     label: "Dokumenty",
@@ -38,7 +37,6 @@ const MODULE_NAV: NavItem[] = [
       { id: "documents-forms", label: "Formuláře", href: "/dokumenty/formulare", moduleKey: "documents" },
     ],
   },
-  { id: "pages", label: "Stránky", href: "/stranky" },
   {
     id: "people",
     label: "Lidé",
@@ -75,13 +73,14 @@ const MANAGEMENT_CHILDREN: Array<NavItem & { editorModule: ModuleKey }> = [
 
 const SETTINGS_NAV: NavItem = {
   id: "settings",
-  label: "Nastavení",
+  label: "Nastavení aplikace",
   href: "/nastaveni/moduly",
   children: [
     { id: "settings-modules", label: "Moduly", href: "/nastaveni/moduly" },
     { id: "settings-users", label: "Uživatelé a skupiny", href: "/nastaveni/uzivatele" },
     { id: "settings-permissions", label: "Oprávnění editorů", href: "/nastaveni/opravneni" },
     { id: "settings-appearance", label: "Vzhled", href: "/nastaveni/vzhled" },
+    { id: "settings-quick-links", label: "Rychlé odkazy", href: "/nastaveni/rychle-odkazy" },
     { id: "settings-integrations", label: "Integrace", href: "/nastaveni/integrace" },
     { id: "settings-audit", label: "Audit", href: "/nastaveni/audit" },
     { id: "settings-tags", label: "Štítky", href: "/nastaveni/stitky" },
@@ -116,12 +115,30 @@ function canManageModule(user: AccessUser, moduleKey: ModuleKey): boolean {
   return hasEditorPermission(user, moduleKey, "canView") || hasEditorPermission(user, moduleKey, "canManage");
 }
 
-export function buildSidebarNav(user: AccessUser, enabledModuleKeys: readonly ModuleKey[]): NavItem[] {
+export function pageNavChildren(pages: readonly ReaderPageNavLink[]): NavItem[] {
+  return pages.map((page) => ({
+    id: `page-${page.id}`,
+    label: page.title,
+    title: page.title,
+    href: `/stranky/${page.slug}`,
+  }));
+}
+
+export function buildSidebarNav(
+  user: AccessUser,
+  enabledModuleKeys: readonly ModuleKey[],
+  pageLinks: readonly ReaderPageNavLink[] = [],
+): NavItem[] {
   const enabledModules = new Set(enabledModuleKeys);
   const items: NavItem[] = [];
 
   for (const item of MODULE_NAV) {
     if (!isModuleVisible(item.moduleKey, enabledModules)) {
+      continue;
+    }
+    if (item.id === "pages") {
+      const children = pageNavChildren(pageLinks);
+      items.push(children.length > 0 ? { ...item, children } : { ...item });
       continue;
     }
     items.push({
@@ -142,7 +159,7 @@ export function buildSidebarNav(user: AccessUser, enabledModuleKeys: readonly Mo
   if (managementChildren.length > 0) {
     items.push({
       id: "management",
-      label: "Správa",
+      label: "Správa obsahu",
       href: managementChildren[0]?.href ?? "/sprava/aktuality",
       children: managementChildren,
     });
@@ -169,8 +186,9 @@ export function flattenNavItems(items: NavItem[]): NavItem[] {
 export function buildSearchNavItems(
   user: AccessUser,
   enabledModuleKeys: readonly ModuleKey[],
+  pageLinks: readonly ReaderPageNavLink[] = [],
 ): Array<{ id: string; label: string; href: string; group: string }> {
-  const items = flattenNavItems(buildSidebarNav(user, enabledModuleKeys)).map((item) => ({
+  const items = flattenNavItems(buildSidebarNav(user, enabledModuleKeys, pageLinks)).map((item) => ({
     id: item.id,
     label: item.label,
     href: item.href,

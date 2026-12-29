@@ -27,7 +27,7 @@ POVINNÉ:
 
 - Vypnutý modul zmizí z menu, hledání i API.
 - Detail obsahu není položka menu.
-- Správa a Nastavení jsou oddělené; Nastavení jen ADMIN.
+- Správa obsahu a Nastavení aplikace jsou oddělené; Nastavení aplikace jen ADMIN.
 - Prázdné hledání má český empty state.
 
 ZAKÁZÁNO:

@@ -8,8 +8,8 @@ import {
 } from "@/lib/appearance";
 import { writeAuditLog } from "@/lib/audit";
 import { prisma } from "@/lib/db";
-import { Prisma } from "@/generated/prisma/client";
 import { isErrorResponse, requireUser } from "@/lib/require-user";
+import { parseAppThemeSetting, readDefaultTheme } from "@/lib/theme";
 
 export async function GET(req: Request) {
   const user = await requireUser(req);
@@ -27,6 +27,7 @@ export async function GET(req: Request) {
       logoPath: appearance.logoPath,
       faviconPath: appearance.faviconPath,
       tokens: appearance.tokens ?? DEFAULT_APPEARANCE,
+      defaultTheme: appearance.defaultTheme,
     },
   });
 }
@@ -85,11 +86,24 @@ export async function PATCH(req: Request) {
     tokens = parsed;
   }
 
+  const current = await prisma.siteSettings.findUnique({ where: { id: 1 } });
+  const requestedTheme = "defaultTheme" in record ? parseAppThemeSetting(record.defaultTheme) : readDefaultTheme(current?.appearance);
+  if ("defaultTheme" in record && record.defaultTheme !== "light" && record.defaultTheme !== "dark" && record.defaultTheme !== "system") {
+    return apiError("VALIDATION_ERROR", {
+      details: [{ field: "defaultTheme", issue: "invalid" }],
+    });
+  }
+  const appearanceJson = reset
+    ? { defaultTheme: requestedTheme }
+    : tokens
+      ? { ...tokens, defaultTheme: requestedTheme }
+      : { defaultTheme: requestedTheme };
+
   const updated = await prisma.siteSettings.update({
     where: { id: 1 },
     data: {
       siteName: reset ? (await getSiteAppearance()).siteName : siteName,
-      appearance: reset || !tokens ? Prisma.DbNull : tokens,
+      appearance: appearanceJson,
       updatedById: user.id,
     },
   });
@@ -106,6 +120,7 @@ export async function PATCH(req: Request) {
     data: {
       siteName: updated.siteName,
       tokens: parseAppearance(updated.appearance) ?? DEFAULT_APPEARANCE,
+      defaultTheme: readDefaultTheme(updated.appearance),
     },
   });
 }

@@ -43,6 +43,12 @@ enum ContentEntityType {
   FORM
   MERCH_PRODUCT
   DASHBOARD_WIDGET
+  QUICK_LINK
+}
+
+enum QuickLinkScope {
+  GLOBAL
+  USER
 }
 
 enum MerchOrderStatus {
@@ -57,14 +63,24 @@ model User {
   email         String    @unique
   emailVerified DateTime?
   name          String
+  lastName      String?
+  firstName     String?
+  team          String?
+  jobTitle      String?
+  phone         String?
+  managerId     String?   @db.Uuid
   image         String?
-  role          Role      @default(USER)
-  isActive      Boolean   @default(true)
-  adObjectId    String?   @unique
+  role                       Role     @default(USER)
+  isActive                   Boolean  @default(true)
+  themePreference            String   @default("default")
+  inAppNotificationsEnabled  Boolean  @default(true)
+  adObjectId                 String?  @unique
   lastLoginAt   DateTime?
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 
+  manager            User?     @relation("UserManager", fields: [managerId], references: [id], onDelete: SetNull)
+  subordinates       User[]    @relation("UserManager")
   accounts           Account[]
   sessions           Session[]
   groups             UserGroup[]            @relation("UserGroups")
@@ -81,10 +97,14 @@ model User {
   merchLedgerCreated MerchCreditLedger[]    @relation("LedgerCreatedBy")
   merchOrders        MerchOrder[]
   auditLogs          AuditLog[]
-  notifications      Notification[]
-  dashboardLayouts   DashboardLayout[]
+  notifications       Notification[]
+  dashboardLayouts    DashboardLayout[]
+  quickLinks          QuickLink[]
+  quickLinkDismissals QuickLinkDismissal[]
   moduleUpdates      ModuleConfig[]         @relation("ModuleUpdatedBy")
   siteSettingsUpdates SiteSettings[]        @relation("SiteSettingsUpdatedBy")
+
+  @@index([managerId])
 }
 
 model Account {
@@ -463,6 +483,35 @@ model Notification {
   user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, createdAt])
+  @@index([userId, readAt])
+}
+
+model QuickLink {
+  id         String         @id @default(uuid()) @db.Uuid
+  scope      QuickLinkScope
+  userId     String?        @db.Uuid
+  title      String
+  url        String
+  icon       String
+  isForced   Boolean        @default(false)
+  sortOrder  Int            @default(0)
+  createdAt  DateTime       @default(now())
+  updatedAt  DateTime       @updatedAt
+  user       User?          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  dismissals QuickLinkDismissal[]
+
+  @@index([scope, sortOrder])
+  @@index([userId])
+}
+
+model QuickLinkDismissal {
+  userId      String    @db.Uuid
+  quickLinkId String    @db.Uuid
+  createdAt   DateTime  @default(now())
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  quickLink   QuickLink @relation(fields: [quickLinkId], references: [id], onDelete: Cascade)
+
+  @@id([userId, quickLinkId])
 }
 
 model IntegrationSyncState {

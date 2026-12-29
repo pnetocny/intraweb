@@ -5,7 +5,13 @@ import { slugifyTitle } from "@/lib/slug";
 import { hasEditorPermission } from "@/lib/permissions";
 import type { CurrentUser } from "@/lib/current-user";
 import { isUuid } from "@/lib/uuid";
-import { normalizeOptionalLabel, sortMerchVariants, variantCombinationKey } from "@/features/merch/merch-pricing";
+import {
+  MERCH_DEFAULT_COLOR,
+  MERCH_DEFAULT_SIZE,
+  requireFilledMerchLabel,
+  sortMerchVariants,
+  variantCombinationKey,
+} from "@/features/merch/merch-pricing";
 import {
   buildMerchImageFileName,
   saveMerchImage,
@@ -62,6 +68,8 @@ export async function createMerchProduct(input: {
   isActive?: boolean;
   groupIds?: string[];
   defaultStock?: number;
+  defaultSize?: string | null;
+  defaultColor?: string | null;
 }) {
   if (!canManageMerchCatalog(input.actor)) {
     return { ok: false as const, issue: "forbidden" };
@@ -77,6 +85,11 @@ export async function createMerchProduct(input: {
   if (!Number.isInteger(stock) || stock < 0) {
     return { ok: false as const, issue: "invalid_stock" };
   }
+  const size = requireFilledMerchLabel(input.defaultSize ?? MERCH_DEFAULT_SIZE);
+  const color = requireFilledMerchLabel(input.defaultColor ?? MERCH_DEFAULT_COLOR);
+  if (!size || !color) {
+    return { ok: false as const, issue: "variant_labels_required" };
+  }
   const slug = await uniqueProductSlug(name);
   const product = await prisma.merchProduct.create({
     data: {
@@ -88,8 +101,8 @@ export async function createMerchProduct(input: {
       variants: {
         create: {
           sku: `${slug.toUpperCase().replace(/-/g, "_")}-DEFAULT`,
-          size: null,
-          color: null,
+          size,
+          color,
           stock,
           isActive: true,
         },
@@ -177,8 +190,11 @@ export async function upsertMerchVariant(input: {
   if (!Number.isInteger(input.stock) || input.stock < 0) {
     return { ok: false as const, issue: "invalid_stock" };
   }
-  const size = normalizeOptionalLabel(input.size);
-  const color = normalizeOptionalLabel(input.color);
+  const size = requireFilledMerchLabel(input.size);
+  const color = requireFilledMerchLabel(input.color);
+  if (!size || !color) {
+    return { ok: false as const, issue: "variant_labels_required" };
+  }
   const siblings = await prisma.merchProductVariant.findMany({ where: { productId: product.id } });
   const key = variantCombinationKey(size, color);
   const duplicate = siblings.find(
@@ -243,8 +259,8 @@ export async function generateMerchVariantMatrix(input: {
   if (!Number.isInteger(input.stock) || input.stock < 0) {
     return { ok: false as const, issue: "invalid_stock" };
   }
-  const sizes = [...new Set(input.sizes.map((value) => value.trim()).filter(Boolean))];
-  const colors = [...new Set(input.colors.map((value) => value.trim()).filter(Boolean))];
+  const sizes = [...new Set(input.sizes.map((value) => requireFilledMerchLabel(value)).filter((value): value is string => Boolean(value)))];
+  const colors = [...new Set(input.colors.map((value) => requireFilledMerchLabel(value)).filter((value): value is string => Boolean(value)))];
   if (sizes.length === 0 || colors.length === 0) {
     return { ok: false as const, issue: "matrix_required" };
   }
@@ -274,6 +290,15 @@ export async function generateMerchVariantMatrix(input: {
       });
       created.push(variant);
     }
+  }
+  const leftoverDefaults = product.variants.filter(
+    (variant) => !requireFilledMerchLabel(variant.size) || !requireFilledMerchLabel(variant.color),
+  );
+  if (leftoverDefaults.length > 0) {
+    await prisma.merchProductVariant.updateMany({
+      where: { id: { in: leftoverDefaults.map((variant) => variant.id) } },
+      data: { isActive: false },
+    });
   }
   await writeAuditLog({
     actorId: input.actor.id,

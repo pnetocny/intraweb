@@ -3,6 +3,7 @@ import { loadAudienceMap, replaceAudience } from "@/lib/audience";
 import { canPreviewContent, canReadPublishedContent, filterReaderContent } from "@/lib/content-access";
 import { isModuleEnabled } from "@/lib/modules";
 import { replaceDocumentTags } from "@/lib/tag-store";
+import { uniqueNormalizedTags } from "@/lib/tags";
 import {
   buildStorageFileName,
   readStoredFile,
@@ -10,7 +11,7 @@ import {
   sha256Hex,
   validateUploadFile,
 } from "@/lib/uploads";
-import { removeDocumentIndexSafe, syncDocumentIndexSafe } from "@/lib/rag/lifecycle";
+import { syncDocumentIndexSafe } from "@/lib/rag/lifecycle";
 import type { CurrentUser } from "@/lib/current-user";
 import { isUuid } from "@/lib/uuid";
 import { documentTagListWhere } from "@/lib/tag-query";
@@ -48,9 +49,9 @@ function toPublicDocument<T extends { storagePath: string }>(document: T): Omit<
   return rest;
 }
 
-export async function listManagedDocuments(user: CurrentUser) {
+export async function listManagedDocuments(user: CurrentUser, options?: { trash?: boolean }) {
   const documents = await prisma.document.findMany({
-    where: { deletedAt: null },
+    where: options?.trash ? { deletedAt: { not: null } } : { deletedAt: null },
     orderBy: { updatedAt: "desc" },
     include: {
       category: true,
@@ -72,6 +73,41 @@ export async function listManagedDocuments(user: CurrentUser) {
       }),
     )
     .map(toPublicDocument);
+}
+
+export async function getManagedDocument(user: CurrentUser, id: string) {
+  if (!isUuid(id)) {
+    return null;
+  }
+  const document = await prisma.document.findFirst({
+    where: { id, deletedAt: null },
+    include: {
+      category: true,
+      tags: { include: { tag: true } },
+    },
+  });
+  if (!document) {
+    return null;
+  }
+  const audiences = await loadAudienceMap("DOCUMENT", [document.id]);
+  if (
+    !canPreviewContent({
+      user,
+      targetGroups: audiences.get(document.id) ?? [],
+      moduleEnabled: true,
+      status: document.status,
+      moduleKey: "documents",
+    })
+  ) {
+    return null;
+  }
+  const groupIds = (
+    await prisma.contentAudience.findMany({
+      where: { entityType: "DOCUMENT", entityId: document.id },
+      select: { groupId: true },
+    })
+  ).map((row) => row.groupId);
+  return { ...toPublicDocument(document), groupIds };
 }
 
 export async function getDocumentForDownload(input: {
@@ -182,6 +218,8 @@ export async function updateDocument(input: {
   id: string;
   title?: string;
   description?: string;
+  categoryId?: string;
+  tags?: string[];
   status?: "DRAFT" | "PUBLISHED" | "ARCHIVED";
   groupIds?: string[];
 }) {
@@ -207,14 +245,38 @@ export async function updateDocument(input: {
     return { ok: false as const, issue: "not_found" };
   }
 
+  if (input.categoryId) {
+    const category = await prisma.category.findFirst({
+      where: { id: input.categoryId, isActive: true },
+      select: { id: true },
+    });
+    if (!category) {
+      return { ok: false as const, issue: "invalid_category" };
+    }
+  }
+
+  if (input.tags) {
+    const unique = uniqueNormalizedTags(input.tags);
+    if (!unique.ok) {
+      return { ok: false as const, issue: unique.issue };
+    }
+  }
+
   const document = await prisma.document.update({
     where: { id: existing.id },
     data: {
       title: input.title?.trim() || existing.title,
       description: input.description !== undefined ? input.description.trim() || null : existing.description,
+      categoryId: input.categoryId ?? existing.categoryId,
       status: input.status ?? existing.status,
     },
   });
+  if (input.tags) {
+    const replaced = await replaceDocumentTags(document.id, input.tags);
+    if (!replaced.ok) {
+      return { ok: false as const, issue: replaced.issue };
+    }
+  }
   if (input.groupIds) {
     await replaceAudience("DOCUMENT", document.id, input.groupIds);
   }
@@ -223,31 +285,7 @@ export async function updateDocument(input: {
 }
 
 export async function softDeleteDocument(user: CurrentUser, id: string) {
-  if (!isUuid(id)) {
-    return false;
-  }
-  const existing = await prisma.document.findFirst({
-    where: { id, deletedAt: null },
-  });
-  if (!existing) {
-    return false;
-  }
-  const audiences = await loadAudienceMap("DOCUMENT", [existing.id]);
-  if (
-    !canPreviewContent({
-      user,
-      targetGroups: audiences.get(existing.id) ?? [],
-      moduleEnabled: true,
-      status: existing.status,
-      moduleKey: "documents",
-    })
-  ) {
-    return false;
-  }
-  await prisma.document.update({
-    where: { id },
-    data: { deletedAt: new Date() },
-  });
-  await removeDocumentIndexSafe(id);
-  return true;
+  const { moveContentToTrash } = await import("@/features/admin/trash-service");
+  const result = await moveContentToTrash({ user, entityType: "DOCUMENT", id });
+  return result.ok;
 }

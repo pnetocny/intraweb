@@ -11,4 +11,4 @@ alwaysApply: false
 - Layout: horní lišta 56 px, menu 240/64 px, mobil <768 px hamburger + spodní lišta, obsah max 1440 px, článek max 780 px.
 - shadcn/ui primitiva, ikony Lucide, české texty, viditelný focus, empty/loading/error stavy.
 - Projekt používá shadcn v4 nad `@base-ui/react` (nikoli Radix UI) — respektovat jeho skutečné props (bez `asChild`, pokud daná komponenta používá `render`).
-- Vypnutý modul se v UI nevykresluje. Povinné čtení je nepřeskočitelný modal.
+- Vypnutý modul se v UI nevykresluje. Povinné čtení: modal s 10s pojistkou, poté lze připomenout později bez zápisu ReadReceipt; dokud není potvrzeno, zůstává horní banner.

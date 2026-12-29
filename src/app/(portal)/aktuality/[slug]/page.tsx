@@ -1,13 +1,16 @@
 export const instant = false;
 
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { requireEnabledModule, requirePortalUser } from "@/lib/portal-access";
 import { getReaderArticleBySlug } from "@/features/news/article-service";
+import { resolveArticleCoverSrc } from "@/features/dashboard/article-cover";
 import { BlockNoteRenderer } from "@/features/editor/BlockNoteRenderer";
 import { Badge } from "@/components/ui/badge";
 import { TagChip } from "@/features/taxonomy/TagFilterBar";
 import { tagFilterSearchParams } from "@/lib/tag-query";
+import { formatPragueDate } from "@/lib/prague-time";
 
 export default async function ArticleDetailPage({ params }: { params: Promise<{ slug: string }> }) {
   const user = await requirePortalUser();
@@ -17,13 +20,28 @@ export default async function ArticleDetailPage({ params }: { params: Promise<{ 
   if (!article) {
     notFound();
   }
+  const coverSrc = resolveArticleCoverSrc(article);
+  const published = article.publishedAt ?? article.updatedAt;
 
   return (
-    <article className="max-w-[var(--article-max)]">
+    <article className="min-w-0 max-w-[var(--article-max)]">
+      <p className="mb-4">
+        <Link
+          href="/aktuality"
+          className="text-[length:14px] font-semibold text-[var(--brand-primary)] underline-offset-4 hover:underline"
+        >
+          Zpět na aktuality
+        </Link>
+      </p>
       <PageHeader title={article.title} />
-      <div className="mb-4 flex flex-wrap gap-2">
+      <div className="mb-4 flex flex-wrap items-center gap-2">
         <Badge variant="outline">{article.category.name}</Badge>
-        {article.isMandatory ? <Badge>Povinné čtení</Badge> : null}
+        {article.isMandatory ? (
+          <span className="rounded-full bg-[var(--status-warning-bg)] px-2 py-0.5 text-[length:12px] font-medium leading-4 text-[var(--status-warning)]">
+            Povinné
+          </span>
+        ) : null}
+        <span className="text-[length:12px] leading-4 text-[var(--text-muted)]">{formatPragueDate(published)}</span>
         {article.tags.map((row) => (
           <TagChip
             key={row.tag.id}
@@ -32,6 +50,14 @@ export default async function ArticleDetailPage({ params }: { params: Promise<{ 
           />
         ))}
       </div>
+      {coverSrc ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={coverSrc}
+          alt=""
+          className="mb-4 aspect-video w-full rounded-[var(--radius)] object-cover bg-[var(--surface-muted)]"
+        />
+      ) : null}
       {article.perex ? <p className="intraweb-perex">{article.perex}</p> : null}
       <BlockNoteRenderer body={article.body} />
     </article>

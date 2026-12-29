@@ -8,7 +8,7 @@ import { WIDGET_MODULE, type WidgetKey } from "@/lib/dashboard-widgets";
 import { DashboardBoard } from "@/features/dashboard/DashboardBoard";
 import { listReaderArticles } from "@/features/news/article-service";
 import { listPendingMandatoryArticles } from "@/features/news/mandatory-service";
-import { listReaderDocuments } from "@/features/documents/document-service";
+import { listQuickLinksForUser } from "@/features/dashboard/quick-link-service";
 import { loadAttendanceToday } from "@/lib/adapters/giriton";
 import { loadCalendarEvents, upcomingEvents } from "@/lib/adapters/calendar";
 import { AttendanceTodayWidget } from "@/features/dashboard/AttendanceTodayWidget";
@@ -26,12 +26,12 @@ import { prisma } from "@/lib/db";
 export default async function DashboardPage() {
   const user = await requirePortalUser();
   await requireEnabledModule("dashboard");
-  const [enabledModules, widgets, articles, pending, documents] = await Promise.all([
+  const [enabledModules, widgets, articles, pending, quickLinkData] = await Promise.all([
     listEnabledModules(),
     resolveDashboardLayout(user),
     listReaderArticles(user),
     listPendingMandatoryArticles(user),
-    listReaderDocuments(user),
+    listQuickLinksForUser(user),
   ]);
   const attendanceEnabled = enabledModules.includes("attendance");
   const calendarEnabled = enabledModules.includes("calendar");
@@ -67,8 +67,6 @@ export default async function DashboardPage() {
           select: { id: true, coverPath: true, body: true },
         });
   const covers = new Map(coverRows.map((row) => [row.id, resolveArticleCoverSrc(row)]));
-  const quickLinks = documents.filter((document) => document.isQuickLink);
-  const links = quickLinks.length > 0 ? quickLinks : documents.slice(0, 5);
   const cards: Partial<Record<WidgetKey, ReactNode>> = {};
   const showMandatoryEmptyStrip = visibleKeys.includes("mandatory-reads") && pending.length === 0;
   const newsWide = showMandatoryEmptyStrip || pending.length === 0;
@@ -106,10 +104,12 @@ export default async function DashboardPage() {
   if (visibleKeys.includes("quick-links")) {
     cards["quick-links"] = (
       <QuickLinksWidget
-        links={links.map((document) => ({
-          id: document.id,
-          title: document.title,
-          mimeType: document.mimeType,
+        links={quickLinkData.visible.map((link) => ({
+          id: link.id,
+          title: link.title,
+          url: link.url,
+          icon: link.icon,
+          scope: link.scope,
         }))}
       />
     );
@@ -150,6 +150,26 @@ export default async function DashboardPage() {
       visibleKeys={visibleKeys}
       cards={cards}
       showMandatoryEmptyStrip={showMandatoryEmptyStrip}
+      quickLinksManage={{
+        company: quickLinkData.company.map((link) => ({
+          id: link.id,
+          title: link.title,
+          url: link.url,
+          icon: link.icon,
+          isForced: link.isForced,
+          hidden: link.hidden,
+          scope: link.scope,
+        })),
+        personal: quickLinkData.personal.map((link) => ({
+          id: link.id,
+          title: link.title,
+          url: link.url,
+          icon: link.icon,
+          isForced: link.isForced,
+          hidden: link.hidden,
+          scope: link.scope,
+        })),
+      }}
     />
   );
 }

@@ -2,6 +2,7 @@ import { apiError } from "@/lib/api-error";
 import { isErrorResponse, requireModule, requireUser } from "@/lib/require-user";
 import { requireEditorAction } from "@/lib/require-editor";
 import { getDocumentForDownload } from "@/features/documents/document-service";
+import { contentDispositionHeader } from "@/lib/content-query";
 
 export async function GET(req: Request, context: { params: Promise<{ id: string }> }) {
   const user = await requireUser(req);
@@ -28,13 +29,17 @@ export async function GET(req: Request, context: { params: Promise<{ id: string 
     return apiError("NOT_FOUND");
   }
 
-  const encoded = encodeURIComponent(result.document.fileName);
+  const requested = url.searchParams.get("disposition") === "attachment" ? "attachment" : "inline";
   return new Response(Uint8Array.from(result.bytes), {
     status: 200,
     headers: {
       "Content-Type": result.document.mimeType,
       "Content-Length": String(result.document.byteSize),
-      "Content-Disposition": `attachment; filename*=UTF-8''${encoded}`,
+      "Content-Disposition": contentDispositionHeader({
+        mimeType: result.document.mimeType,
+        fileName: result.document.fileName,
+        requested,
+      }),
       "X-Content-Type-Options": "nosniff",
       "Cache-Control": "private, no-store",
     },

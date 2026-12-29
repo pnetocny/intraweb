@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { getMaxUploadBytes, getUploadDir, sha256Hex } from "@/lib/uploads";
 
@@ -172,5 +172,18 @@ export async function readMediaBytes(storagePath: string): Promise<Buffer | null
     return await readFile(/* turbopackIgnore: true */ resolved);
   } catch {
     return null;
+  }
+}
+
+export async function deleteMediaFile(storagePath: string): Promise<boolean> {
+  const resolved = resolveMediaStoragePath(storagePath);
+  if (!resolved) {
+    return false;
+  }
+  try {
+    await unlink(/* turbopackIgnore: true */ resolved);
+    return true;
+  } catch {
+    return false;
   }
 }

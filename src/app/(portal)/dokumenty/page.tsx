@@ -5,73 +5,100 @@ import { EmptyState } from "@/components/shared/EmptyState";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { requireEnabledModule, requirePortalUser } from "@/lib/portal-access";
 import { listReaderDocuments } from "@/features/documents/document-service";
-import { parseTagSlugs, tagFilterSearchParams } from "@/lib/tag-query";
-import { TagChip, TagFilterBar } from "@/features/taxonomy/TagFilterBar";
+import { DocumentLibrary, DocumentsManageLink } from "@/features/documents/DocumentLibrary";
+import { ContentFilterBar } from "@/features/taxonomy/ContentFilterBar";
+import { documentFileKind, firstSearchParam } from "@/lib/content-query";
+import { canAccessManagement } from "@/lib/navigation";
+import { listEnabledModules } from "@/lib/modules";
+import { parseTagSlugs } from "@/lib/tag-query";
 import { prisma } from "@/lib/db";
+
+const FILE_TYPES = ["PDF", "DOCX", "XLSX", "TXT"] as const;
 
 export default async function DocumentsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ tag?: string | string[] }>;
+  searchParams: Promise<{
+    tag?: string | string[];
+    kategorie?: string | string[];
+    typ?: string | string[];
+  }>;
 }) {
   const user = await requirePortalUser();
   await requireEnabledModule("documents");
   const params = await searchParams;
   const tagSlugs = parseTagSlugs(params.tag);
-  const [documents, tags] = await Promise.all([
+  const categorySlug = firstSearchParam(params.kategorie);
+  const fileType = firstSearchParam(params.typ).toUpperCase();
+  const [documents, tags, categories, enabledModules] = await Promise.all([
     listReaderDocuments(user, { tagSlugs }),
     prisma.tag.findMany({
       where: { documents: { some: { document: { deletedAt: null, status: "PUBLISHED" } } } },
       orderBy: { name: "asc" },
       select: { slug: true, name: true },
     }),
+    prisma.category.findMany({
+      orderBy: { sortOrder: "asc" },
+      select: { slug: true, name: true },
+    }),
+    listEnabledModules(),
   ]);
 
+  const filtered = documents.filter((document) => {
+    if (categorySlug && document.category.slug !== categorySlug) {
+      return false;
+    }
+    if (FILE_TYPES.includes(fileType as (typeof FILE_TYPES)[number])) {
+      return documentFileKind(document.mimeType, document.fileName) === fileType;
+    }
+    return true;
+  });
+  const hasFilters = Boolean(categorySlug || fileType || tagSlugs.length > 0);
+  const canManage = canAccessManagement(user, "documents", enabledModules);
+
   return (
-    <div>
-      <PageHeader title="Dokumenty" description="Knihovna dokumentů ve vaší audience. Stažení probíhá přes autorizované API." />
+    <div className="min-w-0">
+      <PageHeader
+        title="Dokumenty"
+        description="Knihovna směrnic, šablon a provozních podkladů. Stažení probíhá přes autorizované API."
+        actions={canManage ? <DocumentsManageLink /> : undefined}
+      />
       <Suspense fallback={null}>
-        <TagFilterBar tags={tags} selected={tagSlugs} />
+        <ContentFilterBar
+          categories={categories.map((category) => ({ value: category.slug, label: category.name }))}
+          tags={tags.map((tag) => ({ value: tag.slug, label: tag.name }))}
+          extraSelects={[
+            {
+              name: "typ",
+              label: "Typ souboru",
+              options: FILE_TYPES.map((type) => ({ value: type, label: type })),
+            },
+          ]}
+        />
       </Suspense>
-      {documents.length === 0 ? (
+      {filtered.length === 0 ? (
         <EmptyState
           title="Knihovna je prázdná"
           description={
-            tagSlugs.length > 0
-              ? "Pro vybrané štítky tu nejsou žádné dokumenty, které byste mohli zobrazit."
+            hasFilters
+              ? "Pro zadané filtry tu nejsou žádné dokumenty, které byste mohli zobrazit."
               : "Zatím tu nejsou žádné dokumenty, které byste mohli zobrazit."
           }
         />
       ) : (
-        <ul className="flex flex-col gap-3">
-          {documents.map((document) => (
-            <li
-              key={document.id}
-              id={document.id}
-              className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface-raised)] px-4 py-3"
-            >
-              <p className="font-semibold text-[var(--text-primary)]">{document.title}</p>
-              <p className="text-[length:14px] text-[var(--text-muted)]">{document.description ?? document.fileName}</p>
-              {document.tags.length > 0 ? (
-                <div className="mt-2 flex flex-wrap gap-2">
-                  {document.tags.map((row) => (
-                    <TagChip
-                      key={row.tag.id}
-                      href={`/dokumenty${tagFilterSearchParams([row.tag.slug])}`}
-                      name={row.tag.name}
-                    />
-                  ))}
-                </div>
-              ) : null}
-              <a
-                href={`/api/v1/documents/${document.id}/download`}
-                className="mt-2 inline-block text-[length:14px] font-semibold text-[var(--brand-primary)] underline-offset-4 hover:underline"
-              >
-                Stáhnout
-              </a>
-            </li>
-          ))}
-        </ul>
+        <DocumentLibrary
+          documents={filtered.map((document) => ({
+            id: document.id,
+            title: document.title,
+            description: document.description,
+            fileName: document.fileName,
+            mimeType: document.mimeType,
+            byteSize: document.byteSize,
+            updatedAt: document.updatedAt,
+            categoryName: document.category.name,
+            tags: document.tags.map((row) => row.tag),
+          }))}
+        />
       )}
     </div>
   );

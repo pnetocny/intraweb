@@ -69,6 +69,39 @@ export function payrollConsentLabel(cashTopUpCzk: number): string {
 
 const MERCH_SIZE_ORDER = ["XXS", "XS", "S", "M", "L", "XL", "XXL", "XXXL", "3XL", "4XL", "5XL"] as const;
 
+export const MERCH_COLOR_PRESETS = ["bílá", "černá", "tmavě modrá", "šedá", "bez barvy / uni"] as const;
+export const MERCH_SIZE_PRESETS = ["XS", "S", "M", "L", "XL", "XXL", "UNI", "250 ml", "350 ml", "500 ml", "750 ml", "1 l"] as const;
+export const MERCH_DEFAULT_COLOR = "bez barvy / uni";
+export const MERCH_DEFAULT_SIZE = "UNI";
+
+function parseMerchVolumeMl(value: string): number | null {
+  const normalized = value.trim().toLocaleLowerCase("cs-CZ").replace(",", ".");
+  const liters = normalized.match(/^(\d+(?:\.\d+)?)\s*l$/);
+  if (liters) {
+    return Math.round(Number(liters[1]) * 1000);
+  }
+  const milliliters = normalized.match(/^(\d+(?:\.\d+)?)\s*ml$/);
+  if (milliliters) {
+    return Math.round(Number(milliliters[1]));
+  }
+  return null;
+}
+
+function merchSizeRank(value: string): { group: number; rank: number } {
+  const clothing = MERCH_SIZE_ORDER.indexOf(value.toUpperCase() as (typeof MERCH_SIZE_ORDER)[number]);
+  if (clothing >= 0) {
+    return { group: 0, rank: clothing };
+  }
+  if (value.toUpperCase() === "UNI") {
+    return { group: 1, rank: 0 };
+  }
+  const volume = parseMerchVolumeMl(value);
+  if (volume != null) {
+    return { group: 2, rank: volume };
+  }
+  return { group: 3, rank: 0 };
+}
+
 export function compareMerchSizes(left: string | null | undefined, right: string | null | undefined): number {
   const a = left?.trim() ?? "";
   const b = right?.trim() ?? "";
@@ -81,18 +114,13 @@ export function compareMerchSizes(left: string | null | undefined, right: string
   if (!b) {
     return -1;
   }
-  const indexA = MERCH_SIZE_ORDER.indexOf(a.toUpperCase() as (typeof MERCH_SIZE_ORDER)[number]);
-  const indexB = MERCH_SIZE_ORDER.indexOf(b.toUpperCase() as (typeof MERCH_SIZE_ORDER)[number]);
-  const knownA = indexA >= 0;
-  const knownB = indexB >= 0;
-  if (knownA && knownB) {
-    return indexA - indexB;
+  const rankA = merchSizeRank(a);
+  const rankB = merchSizeRank(b);
+  if (rankA.group !== rankB.group) {
+    return rankA.group - rankB.group;
   }
-  if (knownA) {
-    return -1;
-  }
-  if (knownB) {
-    return 1;
+  if (rankA.group !== 3 && rankA.rank !== rankB.rank) {
+    return rankA.rank - rankB.rank;
   }
   return a.localeCompare(b, "cs");
 }
@@ -122,4 +150,8 @@ export function normalizeOptionalLabel(value: unknown): string | null {
   }
   const trimmed = value.trim();
   return trimmed.length > 0 ? trimmed : null;
+}
+
+export function requireFilledMerchLabel(value: unknown): string | null {
+  return normalizeOptionalLabel(value);
 }

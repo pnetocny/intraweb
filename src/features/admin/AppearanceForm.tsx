@@ -18,17 +18,20 @@ import {
 export function AppearanceForm({
   initialSiteName,
   initialTokens,
+  initialDefaultTheme,
   logoPath,
   faviconPath,
 }: {
   initialSiteName: string;
   initialTokens: AppearanceTokens;
+  initialDefaultTheme: "light" | "dark" | "system";
   logoPath: string | null;
   faviconPath: string | null;
 }) {
   const router = useRouter();
   const [siteName, setSiteName] = useState(initialSiteName);
   const [tokens, setTokens] = useState(initialTokens);
+  const [defaultTheme, setDefaultTheme] = useState(initialDefaultTheme);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<{ message: string; requestId?: string } | null>(null);
   const [saved, setSaved] = useState(false);
@@ -66,11 +69,12 @@ export function AppearanceForm({
                 brandPrimary: tokens.brandPrimary,
                 brandSecondary: tokens.brandSecondary,
                 brandAccent: tokens.brandAccent,
+                defaultTheme,
               },
         ),
       });
       const body = (await response.json()) as {
-        data?: { siteName: string; tokens: AppearanceTokens };
+        data?: { siteName: string; tokens: AppearanceTokens; defaultTheme?: "light" | "dark" | "system" };
         error?: { message: string; requestId: string };
       };
       if (!response.ok || !body.data) {
@@ -82,6 +86,9 @@ export function AppearanceForm({
       }
       setSiteName(body.data.siteName);
       setTokens(body.data.tokens);
+      if (body.data.defaultTheme) {
+        setDefaultTheme(body.data.defaultTheme);
+      }
       setSaved(true);
       router.refresh();
     } catch {
@@ -178,6 +185,19 @@ export function AppearanceForm({
               </p>
             </div>
           ))}
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="defaultTheme">Výchozí motiv aplikace</Label>
+            <select
+              id="defaultTheme"
+              className="h-8 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-2 text-[length:14px] text-[var(--text-primary)]"
+              value={defaultTheme}
+              onChange={(event) => setDefaultTheme(event.target.value as "light" | "dark" | "system")}
+            >
+              <option value="light">Světlý</option>
+              <option value="dark">Tmavý</option>
+              <option value="system">Podle systému</option>
+            </select>
+          </div>
           <div className="flex flex-wrap gap-2">
             <Button type="submit" disabled={pending || !contrastOk}>
               {pending ? "Ukládám…" : "Uložit vzhled"}

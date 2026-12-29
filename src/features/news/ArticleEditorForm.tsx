@@ -8,7 +8,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
 import { DynamicEditor } from "@/features/editor/DynamicEditor";
 import { BlockNoteRenderer } from "@/features/editor/BlockNoteRenderer";
-import { TagInput } from "@/features/taxonomy/TagInput";
+import { EditorImportButton } from "@/features/editor/EditorImportButton";
+import { TagPicker } from "@/features/taxonomy/TagPicker";
 import { AudiencePicker } from "@/features/taxonomy/AudiencePicker";
 import { EMPTY_BLOCKNOTE_BODY, parseBlockNoteBody, type BlockNoteBlock } from "@/lib/blocknote-content";
 
@@ -181,12 +182,20 @@ export function ArticleEditorForm({
           ))}
         </select>
       </label>
-      <TagInput value={tags} onChange={setTags} />
+      <TagPicker value={tags} onChange={setTags} />
       <AudiencePicker value={groupIds} onChange={setGroupIds} />
       <div>
         <div className="mb-2 flex items-center justify-between gap-2">
           <p className="text-[length:14px] font-medium">Obsah</p>
-          <div className="flex gap-1">
+          <div className="flex flex-wrap items-start gap-1">
+            <EditorImportButton
+              currentBody={body}
+              onImported={(blocks) => {
+                setBody(blocks);
+                setEditorKey((current) => current + 1);
+                setMode("edit");
+              }}
+            />
             <Button
               type="button"
               size="sm"

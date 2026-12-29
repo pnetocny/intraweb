@@ -355,40 +355,45 @@ export async function seedDemoContent(input: {
     categoryId: string;
     body: BlockNoteBlock[];
     tagIds: string[];
+    coverPath: string;
     mandatory?: boolean;
     audience?: Array<{ category: GroupCategory; code: string }>;
   }> = [
     {
       slug: "predstaveni-novych-kolegu",
       title: "Představení nových kolegů",
-      perex: "V lednu k nám nastoupili noví kolegové. Seznamte se s nimi.",
+      perex: "V lednu k nám nastoupili noví kolegové. Seznamte se s nimi a s tím, kam v týmech patří.",
       categoryId: hr.id,
       body: articleNovacciBody,
       tagIds: [tags.novacci.id, tags.hr.id],
+      coverPath: mediaNovacci,
     },
     {
       slug: "reportaz-firemni-akce",
       title: "Reportáž z firemní akce",
-      perex: "Fotogalerie a shrnutí prosincového firemního večera.",
+      perex: "Fotogalerie a shrnutí prosincového firemního večera, včetně poděkování organizátorům.",
       categoryId: akce.id,
       body: articleEventBody,
       tagIds: [tags.eventy.id, tags.fotogalerie.id],
+      coverPath: mediaEvent1,
     },
     {
       slug: "pozvanka-teambuilding",
       title: "Pozvánka na teambuilding",
-      perex: "Pokyny k dopravě, srazu a programu nadcházejícího teambuildingu.",
+      perex: "Pokyny k dopravě, srazu a programu nadcházejícího teambuildingu. Účast potvrďte svému TL.",
       categoryId: akce.id,
       body: articleTeamBody,
       tagIds: [tags.eventy.id],
+      coverPath: mediaEvent3,
     },
     {
       slug: "aktualizace-smernice-bozp",
       title: "Aktualizace směrnice BOZP",
-      perex: "Povinná zpráva k nové směrnici a odkaz na vnitřní předpis.",
+      perex: "Povinná zpráva k nové směrnici práce na dálku a odkaz na vnitřní předpis v knihovně dokumentů.",
       categoryId: bozp.id,
       body: articleDirectiveBody,
       tagIds: [tags.smernice.id],
+      coverPath: mediaC4,
       mandatory: true,
     },
   ];
@@ -403,6 +408,7 @@ export async function seedDemoContent(input: {
         status: "PUBLISHED",
         categoryId: item.categoryId,
         isMandatory: item.mandatory ?? false,
+        coverPath: item.coverPath,
         publishedAt: new Date("2026-12-01T08:00:00.000Z"),
         deletedAt: null,
       },
@@ -414,6 +420,7 @@ export async function seedDemoContent(input: {
         status: "PUBLISHED",
         categoryId: item.categoryId,
         authorId,
+        coverPath: item.coverPath,
         isMandatory: item.mandatory ?? false,
         version: 1,
         publishedAt: new Date("2026-12-01T08:00:00.000Z"),
@@ -441,7 +448,11 @@ export async function seedDemoContent(input: {
     ];
     await prisma.article.update({
       where: { id: c4.id },
-      data: { body: c4Body as Prisma.InputJsonValue, perex: "C4 — DID a Zlín, Za Dvorem" },
+      data: {
+        body: c4Body as Prisma.InputJsonValue,
+        perex: "Povinná ukázková zpráva pro divizi DID a lokaci Zlín, Za Dvorem.",
+        coverPath: mediaC4,
+      },
     });
     const mediaResult = await validateAndAttachBodyMedia({
       user: admin,

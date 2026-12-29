@@ -3,7 +3,28 @@ import { isRecord, readJsonBody } from "@/lib/json-body";
 import { isErrorResponse, requireModule, requireUser } from "@/lib/require-user";
 import { requireEditorAction } from "@/lib/require-editor";
 import { hasEditorPermission } from "@/lib/permissions";
-import { softDeleteDocument, updateDocument } from "@/features/documents/document-service";
+import { getManagedDocument, softDeleteDocument, updateDocument } from "@/features/documents/document-service";
+
+export async function GET(req: Request, context: { params: Promise<{ id: string }> }) {
+  const user = await requireUser(req);
+  if (isErrorResponse(user)) {
+    return user;
+  }
+  const moduleCheck = await requireModule("documents");
+  if (isErrorResponse(moduleCheck)) {
+    return moduleCheck;
+  }
+  const permission = requireEditorAction(user, "documents", "canView");
+  if (isErrorResponse(permission)) {
+    return permission;
+  }
+  const { id } = await context.params;
+  const document = await getManagedDocument(user, id);
+  if (!document) {
+    return apiError("NOT_FOUND");
+  }
+  return apiSuccess({ data: document });
+}
 
 function stringArray(value: unknown): string[] | undefined {
   if (value === undefined) {
@@ -43,16 +64,32 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
     }
   }
 
+  if (
+    (body.status === "DRAFT" || body.status === "ARCHIVED" || body.status === "PUBLISHED") &&
+    user.role !== "ADMIN" &&
+    !hasEditorPermission(user, "documents", "canEdit")
+  ) {
+    return apiError("FORBIDDEN");
+  }
+
   const updated = await updateDocument({
     user,
     id,
     title: typeof body.title === "string" ? body.title : undefined,
     description: typeof body.description === "string" ? body.description : undefined,
+    categoryId: typeof body.categoryId === "string" ? body.categoryId : undefined,
+    tags: stringArray(body.tags),
     status: body.status === "DRAFT" || body.status === "PUBLISHED" || body.status === "ARCHIVED" ? body.status : undefined,
     groupIds: stringArray(body.groupIds),
   });
   if (!updated.ok) {
-    return apiError("NOT_FOUND");
+    if (updated.issue === "not_found") {
+      return apiError("NOT_FOUND");
+    }
+    if (updated.issue === "max_tags") {
+      return apiError("VALIDATION_ERROR", { details: [{ field: "tags", issue: "max_tags" }] });
+    }
+    return apiError("VALIDATION_ERROR", { details: [{ field: "document", issue: updated.issue }] });
   }
   const { storagePath: _storagePath, ...publicDocument } = updated.document;
   void _storagePath;

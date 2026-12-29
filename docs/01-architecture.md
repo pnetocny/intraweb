@@ -127,7 +127,9 @@ PostgreSQL 16, rozšíření `vector`. Časy v UTC, zobrazení v `Europe/Prague`
 ### 5.1 Identita a oprávnění
 
 **User**
-`id`, `email` (unikátní), `name`, `role` (`ADMIN` \| `EDITOR` \| `USER`), `isActive`, `adObjectId` (nullable), `lastLoginAt`, `createdAt`, `updatedAt`.
+`id`, `email` (unikátní), `name`, `lastName` (nullable), `firstName` (nullable), `team` (nullable), `jobTitle` (nullable), `phone` (nullable), `managerId` (nullable, self-relace `manager` / `subordinates`, `onDelete: SetNull`), `image` (nullable, portrét; fallback iniciály), `role` (`ADMIN` \| `EDITOR` \| `USER`), `isActive`, `themePreference` (`light` \| `dark` \| `default`), `inAppNotificationsEnabled` (výchozí `true`), `adObjectId` (nullable), `lastLoginAt`, `createdAt`, `updatedAt`.
+Zobrazené jméno v adresáři je `Příjmení a jméno` z `lastName` + `firstName`, jinak `name`. Uživatel nemůže být sám sobě nadřízeným. Posledního aktivního `ADMIN` nelze deaktivovat ani snížit roli.
+`ModuleConfig.settings.directoryView` u modulu `people` je `table` \| `cards` (výchozí zobrazení `/lide`; uživatel si pohled přepne v URL `zobrazeni` nebo `localStorage`).
 
 **Account / Session / VerificationToken**
 Standard NextAuth v5 (Prisma adapter).
@@ -149,7 +151,10 @@ Unikát: `(userId, moduleKey)`. Platí jen pro roli `EDITOR`.
 **ModuleConfig** — viz §4.
 
 **SiteSettings** (singleton `id = 1`)
-`siteName`, `logoPath`, `faviconPath`, `defaultLocale` (`cs`), `timezone` (`Europe/Prague`), `appearance` (JSON tokenů, pokud admin přepíše brand), `updatedAt`, `updatedById`.
+`siteName`, `logoPath`, `faviconPath`, `defaultLocale` (`cs`), `timezone` (`Europe/Prague`), `appearance` (JSON tokenů a `defaultTheme`: `light` \| `dark` \| `system`), `updatedAt`, `updatedById`.
+
+**QuickLink**
+`id`, `scope` (`GLOBAL` \| `USER`), `userId` (nullable, povinné u `USER`), `title`, `url` (validace `isSafeLinkUrl`), `icon` (allowlist Lucide), `isForced` (jen `GLOBAL`; uživatel skryje jen nevynucené), `sortOrder`. Cílení GLOBAL odkazů přes `ContentAudience` typ `QUICK_LINK`. Skrytí nevynuceného firemního odkazu: `QuickLinkDismissal`.
 
 **DashboardLayout**
 `id`, `scope` (`GLOBAL` \| `ROLE` \| `USER`), `userId` (nullable), `role` (nullable), `widgets` (JSON pole `{ widgetKey, x, y, w, h, enabled }`), `updatedAt`.
@@ -177,14 +182,14 @@ Při podstatné úpravě publikovaného povinného článku se `version` zvýš�
 
 **ArticleTag** — `articleId`, `tagId`.
 
-**ContentAudience** (cílení skupin, společné pro článek, dokument, merch, widget)
-`id`, `entityType` (`ARTICLE` \| `DOCUMENT` \| `PAGE` \| `FORM` \| `MERCH_PRODUCT` \| `DASHBOARD_WIDGET`), `entityId`, `groupId`.
+**ContentAudience** (cílení skupin, společné pro článek, dokument, merch, widget, rychlý odkaz)
+`id`, `entityType` (`ARTICLE` \| `DOCUMENT` \| `PAGE` \| `FORM` \| `MERCH_PRODUCT` \| `DASHBOARD_WIDGET` \| `QUICK_LINK`), `entityId`, `groupId`.
 Vyhodnocení: `docs/04-rbac-abac-matrix.md`. Žádný řádek v kategorii = kategorie neomezuje.
 
 **ReadReceipt**
 `id`, `userId`, `articleId`, `articleVersion`, `readAt`, `userAgent`, `ipHash`.
 Unikát: `(userId, articleId, articleVersion)`. Záznam vzniká až po potvrzení povinného modalu, ne při pouhém zobrazení náhledu.
-Povinný modal se znovu ukáže, pokud pro aktuální `Article.version` neexistuje receipt daného uživatele.
+Povinný modal se znovu ukáže, pokud pro aktuální `Article.version` neexistuje receipt daného uživatele. Odložení po 10 s receipt nezapisuje; banner zůstává a modal se vrátí po admin intervalu.
 
 **Document**
 `id`, `title`, `description`, `categoryId`, `fileName`, `mimeType`, `byteSize`, `storagePath`, `checksumSha256`, `status`, `uploadedById`, `createdAt`, `updatedAt`, `deletedAt`.
@@ -216,8 +221,8 @@ Právě jeden zdroj: dokument nebo článek. Index pgvector (HNSW nebo IVFFlat) 
 Sklad a volitelný obrázek varianty žijí na `MerchProductVariant`. Obrázky leží v `UPLOAD_DIR`, servírují se přes `/api/v1/merch/products/[id]/image`.
 
 **MerchProductVariant**
-`id`, `productId`, `sku` (unikátní), `size` (nullable), `color` (nullable), `stock` (>= 0), `imagePath`, `isActive`.
-Unikátní kombinace `(productId, COALESCE(size,''), COALESCE(color,''))`. Produkt bez velikosti a barvy má právě jednu výchozí variantu.
+`id`, `productId`, `sku` (unikátní), `size` (nullable, UI a API při zápisu vyžadují vyplněnou velikost nebo objem, např. `XS`–`XXL`, `UNI`, `350 ml`), `color` (nullable, UI a API při zápisu vyžadují vyplněnou barvu, včetně `bez barvy / uni`), `stock` (>= 0), `imagePath`, `isActive`.
+Unikátní kombinace `(productId, COALESCE(size,''), COALESCE(color,''))`. U každého produktu i varianty lze vždy zadat barvu i velikost / objem; katalog používá popisky „Barva“ a „Velikost / objem“.
 
 **MerchCreditLedger**
 `id`, `userId`, `delta`, `reason`, `orderId` (nullable), `createdAt`, `createdById`.

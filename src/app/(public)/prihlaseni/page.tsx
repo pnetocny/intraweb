@@ -5,7 +5,8 @@ import { isDevAuthEnabled } from "@/lib/auth-mode";
 import { DEV_IDENTITIES } from "@/lib/dev-identities";
 import { signIn } from "@/lib/auth";
 import { getCurrentUserFromCookies } from "@/lib/session-user";
-import { getSiteAppearance, DEFAULT_LOGO_PATH } from "@/lib/appearance";
+import { getSiteAppearance } from "@/lib/appearance";
+import { ThemeLogo } from "@/components/layout/ThemeLogo";
 import { Button } from "@/components/ui/button";
 import { LoadingState } from "@/components/shared/LoadingState";
 import { Badge } from "@/components/ui/badge";
@@ -17,13 +18,10 @@ async function SignInContent() {
     redirect("/");
   }
   const [devEnabled, appearance] = [isDevAuthEnabled(), await getSiteAppearance()];
-  const logoSrc = appearance.logoPath ?? DEFAULT_LOGO_PATH;
-
   return (
     <main className="mx-auto flex w-full max-w-[var(--article-max)] flex-1 flex-col justify-center px-6 py-16">
       <div className="mb-6 flex items-center gap-3">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={logoSrc} alt={appearance.siteName} className="h-8 w-auto" />
+        <ThemeLogo siteName={appearance.siteName} className="h-8 w-auto" />
       </div>
       <p className="text-[length:12px] font-medium leading-4 tracking-wide text-[var(--text-muted)]">Přihlášení</p>
       <h1 className="mt-2 text-[length:28px] font-[650] leading-9 text-[var(--text-primary)]">{appearance.siteName}</h1>

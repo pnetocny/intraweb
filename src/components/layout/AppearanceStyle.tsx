@@ -5,8 +5,9 @@ export function AppearanceStyle({ tokens }: { tokens: AppearanceTokens | null })
   if (!style) {
     return null;
   }
-  const css = `:root{${Object.entries(style)
+  const declarations = Object.entries(style)
     .map(([key, value]) => `${key}:${value};`)
-    .join("")}}`;
+    .join("");
+  const css = `html:not([data-theme="dark"]){${declarations}}`;
   return <style dangerouslySetInnerHTML={{ __html: css }} />;
 }

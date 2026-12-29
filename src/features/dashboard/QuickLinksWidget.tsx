@@ -1,22 +1,16 @@
-import { FileSpreadsheet, FileText, FileType, Link2 } from "lucide-react";
+import { ChevronRight } from "lucide-react";
+import { QuickLinkIcon } from "@/features/dashboard/QuickLinkIcon";
 
 export type QuickLinkItem = {
   id: string;
   title: string;
-  mimeType: string;
+  url: string;
+  icon: string;
+  scope: "GLOBAL" | "USER";
 };
 
-function iconForMime(mimeType: string) {
-  if (mimeType.includes("sheet") || mimeType.includes("excel") || mimeType === "text/csv") {
-    return FileSpreadsheet;
-  }
-  if (mimeType.includes("word") || mimeType.includes("officedocument.wordprocessing")) {
-    return FileType;
-  }
-  if (mimeType === "application/pdf" || mimeType.startsWith("text/")) {
-    return FileText;
-  }
-  return Link2;
+function isExternal(url: string): boolean {
+  return url.startsWith("http://") || url.startsWith("https://") || url.startsWith("mailto:");
 }
 
 export function QuickLinksWidget({ links }: { links: QuickLinkItem[] }) {
@@ -24,23 +18,28 @@ export function QuickLinksWidget({ links }: { links: QuickLinkItem[] }) {
     <div>
       <h2 className="text-[length:18px] font-semibold leading-[26px] text-[var(--text-primary)]">Rychlé odkazy</h2>
       {links.length === 0 ? (
-        <p className="mt-3 text-[length:14px] leading-5 text-[var(--text-muted)]">Zatím tu nejsou žádné dokumenty k rychlému otevření.</p>
+        <p className="mt-3 text-[length:14px] leading-5 text-[var(--text-muted)]">Zatím tu nejsou žádné rychlé odkazy.</p>
       ) : (
-        <ul className="mt-3 grid grid-cols-2 gap-2">
-          {links.map((document) => {
-            const Icon = iconForMime(document.mimeType);
-            return (
-              <li key={document.id}>
-                <a
-                  href={`/api/v1/documents/${document.id}/download`}
-                  className="flex h-full min-h-20 flex-col items-start gap-2 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-3 hover:bg-[var(--surface-muted)] focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-[var(--focus-ring)]"
-                >
-                  <Icon className="size-5 text-[var(--brand-primary)]" aria-hidden />
-                  <span className="text-[length:14px] font-semibold leading-5 text-[var(--text-primary)]">{document.title}</span>
-                </a>
-              </li>
-            );
-          })}
+        <ul className="mt-3 flex flex-col divide-y divide-[var(--border)]">
+          {links.map((link) => (
+            <li key={link.id}>
+              <a
+                href={link.url}
+                title={link.title}
+                {...(isExternal(link.url) ? { target: "_blank", rel: "noopener noreferrer" } : {})}
+                className="flex items-center gap-3 py-2 hover:bg-[var(--surface-muted)] focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-[var(--focus-ring)]"
+              >
+                <QuickLinkIcon name={link.icon} className="size-4 shrink-0 text-[var(--brand-primary)]" />
+                <span className="min-w-0 flex-1 truncate text-[length:14px] font-medium leading-5 text-[var(--text-primary)]">
+                  {link.title}
+                </span>
+                <span className="shrink-0 rounded-full bg-[var(--surface-muted)] px-2 py-0.5 text-[length:11px] font-medium leading-4 text-[var(--text-muted)]">
+                  {link.scope === "GLOBAL" ? "Firemní" : "Osobní"}
+                </span>
+                <ChevronRight className="size-4 shrink-0 text-[var(--text-muted)]" aria-hidden />
+              </a>
+            </li>
+          ))}
         </ul>
       )}
     </div>

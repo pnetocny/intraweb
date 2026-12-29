@@ -1,16 +1,25 @@
 export const instant = false;
 
-import { ShellPage } from "@/components/shared/ShellPage";
+import { PageHeader } from "@/components/shared/PageHeader";
+import { UsersAdmin } from "@/features/admin/UsersAdmin";
+import { listManagedUsers } from "@/features/admin/users-service";
 import { requireSettingsAdmin } from "@/lib/portal-access";
 
 export default async function UsersSettingsPage() {
   await requireSettingsAdmin();
+  const data = await listManagedUsers();
   return (
-    <ShellPage
-      title="Uživatelé a skupiny"
-      description="Správa účtů a skupin position, division a location."
-      emptyTitle="Žádné další účty k úpravě"
-      emptyDescription="V tomto přehledu zatím nejsou připravené žádné další záznamy k editaci."
-    />
+    <div>
+      <PageHeader
+        title="Uživatelé a skupiny"
+        description="Úprava firemních údajů, nadřízeného a skupin Divize, Lokace a Role."
+      />
+      <UsersAdmin
+        users={data.users}
+        groups={data.groups}
+        managers={data.managers}
+        adGroupsLocked={data.adGroupsLocked}
+      />
+    </div>
   );
 }

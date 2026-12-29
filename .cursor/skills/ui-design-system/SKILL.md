@@ -28,7 +28,7 @@ POVINNÉ:
 - Sémantické tokeny `--brand-*`, `--surface`, `--surface-muted`, `--text-*`, `--border`, `--status-*`.
 - Viditelný focus ring a textová chyba formuláře (nejen barva).
 - Plovoucí AI tlačítko jen při zapnutém modulu `chatbot`.
-- Povinné čtení jako nepřeskočitelný modal.
+- Povinné čtení: modal s 10s pojistkou, poté „Připomenout později“ bez ReadReceipt; stálý horní banner do potvrzení.
 
 ZAKÁZÁNO:
 

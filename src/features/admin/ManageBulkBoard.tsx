@@ -1,0 +1,265 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { EmptyState } from "@/components/shared/EmptyState";
+
+export type ManageBulkItem = {
+  id: string;
+  title: string;
+  meta: string;
+  href?: string;
+  downloadHref?: string;
+};
+
+export function ManageBulkBoard({
+  module,
+  entityType,
+  trash,
+  items,
+  canEdit,
+  canDelete,
+  isAdmin,
+}: {
+  module: "articles" | "documents";
+  entityType: "ARTICLE" | "DOCUMENT";
+  trash: boolean;
+  items: ManageBulkItem[];
+  canEdit: boolean;
+  canDelete: boolean;
+  isAdmin: boolean;
+}) {
+  const router = useRouter();
+  const [selected, setSelected] = useState<string[]>([]);
+  const [tag, setTag] = useState("");
+  const [pending, setPending] = useState(false);
+  const [summary, setSummary] = useState<string | null>(null);
+  const [purgeIds, setPurgeIds] = useState<string[] | null>(null);
+
+  const allSelected = items.length > 0 && selected.length === items.length;
+  const selectedCount = selected.length;
+  const bulkUrl = module === "articles" ? "/api/v1/articles/bulk" : "/api/v1/documents/bulk";
+
+  const selectedSet = useMemo(() => new Set(selected), [selected]);
+
+  async function runBulk(action: "archive" | "trash" | "restore" | "addTag" | "removeTag") {
+    if (selected.length === 0) {
+      return;
+    }
+    setPending(true);
+    setSummary(null);
+    try {
+      const response = await fetch(bulkUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ids: selected, action, tag }),
+      });
+      const payload = (await response.json()) as {
+        data?: { updated: number; skipped: number; errors: Array<{ id: string; issue: string }> };
+        error?: { message: string };
+      };
+      if (!response.ok || !payload.data) {
+        setSummary(payload.error?.message ?? "Hromadná akce se nezdařila.");
+        return;
+      }
+      const skippedTags = payload.data.errors.filter((item) => item.issue === "max_tags").length;
+      setSummary(
+        `Upraveno ${payload.data.updated}, přeskočeno ${payload.data.skipped}${
+          skippedTags > 0 ? ` (limit 5 štítků u ${skippedTags} položek)` : ""
+        }.`,
+      );
+      setSelected([]);
+      router.refresh();
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function restoreOne(id: string) {
+    setPending(true);
+    try {
+      await fetch("/api/v1/admin/trash", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ entityType, id, action: "restore" }),
+      });
+      router.refresh();
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function purgeSelected() {
+    if (!purgeIds || purgeIds.length === 0) {
+      return;
+    }
+    setPending(true);
+    try {
+      const response = await fetch("/api/v1/admin/trash", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body:
+          purgeIds.length === 1
+            ? JSON.stringify({ entityType, id: purgeIds[0], action: "purge" })
+            : JSON.stringify({ entityType, ids: purgeIds, action: "purge" }),
+      });
+      if (!response.ok) {
+        const payload = (await response.json()) as { error?: { message: string } };
+        setSummary(payload.error?.message ?? "Trvalé smazání se nezdařilo.");
+      } else if (purgeIds.length > 1) {
+        const payload = (await response.json()) as { data?: { purged: number; skipped: number } };
+        setSummary(`Trvale smazáno ${payload.data?.purged ?? 0}, přeskočeno ${payload.data?.skipped ?? 0}.`);
+        setSelected([]);
+      }
+      setPurgeIds(null);
+      router.refresh();
+    } finally {
+      setPending(false);
+    }
+  }
+
+  if (items.length === 0) {
+    return (
+      <EmptyState
+        title={trash ? "Koš je prázdný" : "Žádné položky"}
+        description={trash ? "V koši teď nic není." : "Zatím tu nejsou žádné položky ke správě."}
+      />
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-3">
+      {selectedCount > 0 ? (
+        <div className="sticky top-[calc(var(--topbar-height)+8px)] z-10 flex flex-col gap-2 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface-raised)] p-3">
+          <p className="text-[length:14px] font-semibold text-[var(--text-primary)]">Vybráno {selectedCount}</p>
+          <div className="flex flex-wrap gap-2">
+            {!trash && canEdit ? (
+              <Button type="button" size="sm" variant="outline" disabled={pending} onClick={() => void runBulk("archive")}>
+                Archivovat
+              </Button>
+            ) : null}
+            {!trash && canDelete ? (
+              <Button type="button" size="sm" variant="outline" disabled={pending} onClick={() => void runBulk("trash")}>
+                Přesunout do koše
+              </Button>
+            ) : null}
+            {trash && canDelete ? (
+              <Button type="button" size="sm" variant="outline" disabled={pending} onClick={() => void runBulk("restore")}>
+                Obnovit
+              </Button>
+            ) : null}
+            {trash && isAdmin ? (
+              <Button type="button" size="sm" variant="destructive" disabled={pending} onClick={() => setPurgeIds(selected)}>
+                Trvale smazat
+              </Button>
+            ) : null}
+            {!trash && canEdit ? (
+              <>
+                <Input
+                  value={tag}
+                  onChange={(event) => setTag(event.target.value)}
+                  placeholder="Štítek"
+                  className="w-40"
+                />
+                <Button type="button" size="sm" variant="outline" disabled={pending} onClick={() => void runBulk("addTag")}>
+                  Přidat štítek
+                </Button>
+                <Button type="button" size="sm" variant="outline" disabled={pending} onClick={() => void runBulk("removeTag")}>
+                  Odebrat štítek
+                </Button>
+              </>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
+      {summary ? <p className="text-[length:14px] text-[var(--text-muted)]">{summary}</p> : null}
+      <label className="flex items-center gap-2 text-[length:14px]">
+        <Checkbox
+          checked={allSelected}
+          onChange={(event) => setSelected(event.target.checked ? items.map((item) => item.id) : [])}
+        />
+        Vybrat vše na stránce
+      </label>
+      <ul className="flex flex-col gap-2">
+        {items.map((item) => (
+          <li key={item.id} className="flex min-w-0 items-start gap-3 rounded-[var(--radius)] border border-[var(--border)] px-4 py-3">
+            <Checkbox
+              checked={selectedSet.has(item.id)}
+              onChange={(event) =>
+                setSelected((current) =>
+                  event.target.checked ? [...current, item.id] : current.filter((id) => id !== item.id),
+                )
+              }
+            />
+            <div className="min-w-0 flex-1">
+              {item.href && !trash ? (
+                <Link href={item.href} className="font-semibold text-[var(--text-primary)] hover:underline">
+                  {item.title}
+                </Link>
+              ) : (
+                <p className="font-semibold text-[var(--text-primary)]">{item.title}</p>
+              )}
+              <p className="truncate text-[length:12px] text-[var(--text-muted)]">{item.meta}</p>
+              {item.downloadHref && !trash ? (
+                <a
+                  href={item.downloadHref}
+                  className="text-[length:14px] text-[var(--brand-primary)] underline-offset-4 hover:underline"
+                >
+                  Stáhnout náhled
+                </a>
+              ) : null}
+            </div>
+            {trash ? (
+              <div className="flex shrink-0 flex-wrap gap-2">
+                {canDelete ? (
+                  <Button type="button" size="sm" variant="outline" disabled={pending} onClick={() => void restoreOne(item.id)}>
+                    Obnovit
+                  </Button>
+                ) : null}
+                {isAdmin ? (
+                  <Button type="button" size="sm" variant="destructive" disabled={pending} onClick={() => setPurgeIds([item.id])}>
+                    Trvale smazat
+                  </Button>
+                ) : null}
+              </div>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+      <Dialog open={purgeIds !== null} onOpenChange={(open) => (!open ? setPurgeIds(null) : undefined)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>
+              {purgeIds && purgeIds.length > 1 ? `Trvale smazat ${purgeIds.length} položek?` : "Trvale smazat položku?"}
+            </DialogTitle>
+            <DialogDescription>
+              {purgeIds && purgeIds.length > 1
+                ? `Tato akce je nevratná. Vybraných ${purgeIds.length} položek zmizí z koše včetně vazeb a souborů v úložišti.`
+                : "Tato akce je nevratná. Položka zmizí z koše včetně vazeb a souboru v úložišti."}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setPurgeIds(null)}>
+              Zrušit
+            </Button>
+            <Button type="button" variant="destructive" disabled={pending} onClick={() => void purgeSelected()}>
+              Trvale smazat
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}

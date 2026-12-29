@@ -8,6 +8,7 @@ import {
   DEFAULT_SITE_NAME,
   type AppearanceTokens,
 } from "@/lib/appearance-tokens";
+import { readDefaultTheme } from "@/lib/theme";
 
 export {
   BRAND_FOREGROUND,
@@ -23,6 +24,7 @@ export type SiteAppearance = {
   logoPath: string | null;
   faviconPath: string | null;
   tokens: AppearanceTokens | null;
+  defaultTheme: "light" | "dark" | "system";
 };
 
 function readToken(value: unknown, fallback: string): string {
@@ -64,6 +66,7 @@ export async function getSiteAppearance(): Promise<SiteAppearance> {
     logoPath: settings?.logoPath ?? DEFAULT_LOGO_PATH,
     faviconPath: settings?.faviconPath ?? DEFAULT_FAVICON_PATH,
     tokens: parseAppearance(settings?.appearance ?? null),
+    defaultTheme: readDefaultTheme(settings?.appearance ?? null),
   };
 }
 

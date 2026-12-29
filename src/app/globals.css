@@ -2,6 +2,8 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *, .dark, .dark *));
+
 /*
   Sémantické tokeny 1:1 z brand/tokens.css.
   Layout tokeny doplněné z docs/02-design-system.md.
@@ -35,6 +37,9 @@
 
   --prose-highlight-primary: #e8eef6;
   --prose-highlight-accent: #e6f3f5;
+
+  --badge-danger: #991b1b;
+  --badge-danger-foreground: #ffffff;
 
   --topbar-height: 56px;
   --sidebar-width: 240px;
@@ -76,6 +81,41 @@
   --sidebar-ring: var(--focus-ring);
 }
 
+[data-theme="dark"],
+.dark {
+  color-scheme: dark;
+
+  --brand-primary: #9eb6d9;
+  --brand-primary-foreground: #0c1420;
+  --brand-secondary: #b7c6de;
+  --brand-secondary-foreground: #0c1420;
+  --brand-accent: #7dccd6;
+  --brand-accent-foreground: #062026;
+
+  --surface: #12161c;
+  --surface-muted: #1b222c;
+  --surface-raised: #1a212b;
+  --text-primary: #f4f7fa;
+  --text-muted: #c5ced6;
+  --border: #3d4856;
+  --focus-ring: #9eb6d9;
+
+  --status-success: #86efac;
+  --status-success-bg: #14532d;
+  --status-warning: #fde68a;
+  --status-warning-bg: #78350f;
+  --status-danger: #fecaca;
+  --status-danger-bg: #7f1d1d;
+  --status-info: #bfdbfe;
+  --status-info-bg: #1e3a8a;
+
+  --prose-highlight-primary: #243044;
+  --prose-highlight-accent: #1a3338;
+
+  --badge-danger: #991b1b;
+  --badge-danger-foreground: #ffffff;
+}
+
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -101,6 +141,8 @@
   --color-status-info-bg: var(--status-info-bg);
   --color-prose-highlight-primary: var(--prose-highlight-primary);
   --color-prose-highlight-accent: var(--prose-highlight-accent);
+  --color-badge-danger: var(--badge-danger);
+  --color-badge-danger-foreground: var(--badge-danger-foreground);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
   --color-secondary: var(--secondary);
@@ -668,4 +710,42 @@ body {
   line-height: 28px;
   color: var(--text-primary);
   background: var(--surface);
+}
+
+.intraweb-logo-light {
+  display: inline;
+}
+.intraweb-logo-dark {
+  display: none;
+}
+[data-theme="dark"] .intraweb-logo-light,
+.dark .intraweb-logo-light {
+  display: none;
+}
+[data-theme="dark"] .intraweb-logo-dark,
+.dark .intraweb-logo-dark {
+  display: inline;
+}
+
+[data-theme="dark"] .bn-container,
+.dark .bn-container,
+[data-theme="dark"] .bn-editor,
+.dark .bn-editor {
+  --bn-colors-editor-text: var(--text-primary);
+  --bn-colors-editor-background: var(--surface);
+  --bn-colors-menu-text: var(--text-primary);
+  --bn-colors-menu-background: var(--surface-raised);
+  --bn-colors-tooltip-text: var(--text-primary);
+  --bn-colors-tooltip-background: var(--surface-muted);
+  --bn-colors-hovered-text: var(--text-primary);
+  --bn-colors-hovered-background: var(--surface-muted);
+  --bn-colors-selected-text: var(--text-primary);
+  --bn-colors-selected-background: var(--prose-highlight-primary);
+  --bn-colors-disabled-text: var(--text-muted);
+  --bn-colors-disabled-background: var(--surface-muted);
+  --bn-colors-shadow: var(--border);
+  --bn-colors-border: var(--border);
+  --bn-colors-side-menu: var(--text-muted);
+  background: var(--surface);
+  color: var(--text-primary);
 }

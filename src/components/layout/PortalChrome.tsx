@@ -7,31 +7,41 @@ import { Sidebar } from "@/components/layout/Sidebar";
 import { BottomBar } from "@/components/layout/BottomBar";
 import { CommandSearch } from "@/components/layout/CommandSearch";
 import { ChatbotFab } from "@/components/layout/ChatbotFab";
+import { SectionBreadcrumb } from "@/components/layout/SectionBreadcrumb";
+import { ThemeRuntime } from "@/components/layout/ThemeRuntime";
+import { MandatoryReadExperience, type PendingMandatoryArticle } from "@/features/news/MandatoryReadGate";
+import type { ThemePreference } from "@/lib/theme";
 
 export function PortalChrome({
   children,
   siteName,
-  logoPath,
   userName,
   userEmail,
   userRole,
+  userId,
   navItems,
   bottomPrimary,
   moreNavItems,
   chatbotEnabled,
   devAuthEnabled,
+  themePreference,
+  reminderMinutes,
+  pendingMandatory,
 }: {
   children: ReactNode;
   siteName: string;
-  logoPath: string | null;
   userName: string;
   userEmail: string;
   userRole: string;
+  userId: string;
   navItems: NavItem[];
   bottomPrimary: BottomBarItem[];
   moreNavItems: NavItem[];
   chatbotEnabled: boolean;
   devAuthEnabled: boolean;
+  themePreference: ThemePreference;
+  reminderMinutes: number;
+  pendingMandatory: PendingMandatoryArticle[];
 }) {
   const [collapsed, setCollapsed] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -49,21 +59,26 @@ export function PortalChrome({
 
   return (
     <div className="flex min-h-full flex-1 flex-col bg-[var(--surface)]">
+      <ThemeRuntime serverPreference={themePreference} />
       <TopBar
         siteName={siteName}
-        logoPath={logoPath}
         userName={userName}
         userEmail={userEmail}
         userRole={userRole}
         navItems={navItems}
         devAuthEnabled={devAuthEnabled}
+        themePreference={themePreference}
         onOpenSearch={() => setSearchOpen(true)}
       />
-      <div className="flex flex-1 pt-[var(--topbar-height)]">
-        <Sidebar items={navItems} collapsed={sidebarCollapsed} onToggle={() => setCollapsed((value) => !value)} />
-        <main className="mx-auto w-full max-w-[var(--content-max)] flex-1 px-4 py-6 pb-[calc(var(--bottombar-height)+24px)] md:pb-6">
-          {children}
-        </main>
+      <div className="flex flex-1 flex-col pt-[var(--topbar-height)]">
+        <MandatoryReadExperience userId={userId} reminderMinutes={reminderMinutes} articles={pendingMandatory} />
+        <div className="flex flex-1">
+          <Sidebar items={navItems} collapsed={sidebarCollapsed} onToggle={() => setCollapsed((value) => !value)} />
+          <main className="mx-auto min-w-0 w-full max-w-[var(--content-max)] flex-1 overflow-x-hidden px-4 py-6 pb-[calc(var(--bottombar-height)+24px)] md:pb-6">
+            <SectionBreadcrumb />
+            {children}
+          </main>
+        </div>
       </div>
       <BottomBar primary={bottomPrimary} moreItems={moreNavItems} />
       {chatbotEnabled ? <ChatbotFab /> : null}

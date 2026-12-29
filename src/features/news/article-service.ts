@@ -9,7 +9,7 @@ import { slugifyTitle } from "@/lib/slug";
 import { nextArticleVersion } from "@/lib/read-receipts";
 import { writeAuditLog } from "@/lib/audit";
 import { notifyMandatoryNewsSafe } from "@/lib/adapters/slack";
-import { removeArticleIndexSafe, syncArticleIndexSafe } from "@/lib/rag/lifecycle";
+import { syncArticleIndexSafe } from "@/lib/rag/lifecycle";
 import type { CurrentUser } from "@/lib/current-user";
 import type { Prisma } from "@/generated/prisma/client";
 import { isUuid } from "@/lib/uuid";
@@ -91,9 +91,9 @@ export async function getReaderArticleBySlug(user: CurrentUser, slug: string) {
   return article;
 }
 
-export async function listManagedArticles(user: CurrentUser) {
+export async function listManagedArticles(user: CurrentUser, options?: { trash?: boolean }) {
   const articles = await prisma.article.findMany({
-    where: { deletedAt: null },
+    where: options?.trash ? { deletedAt: { not: null } } : { deletedAt: null },
     orderBy: { updatedAt: "desc" },
     include: {
       category: true,
@@ -320,14 +320,7 @@ export async function updateArticle(input: {
 }
 
 export async function softDeleteArticle(user: CurrentUser, id: string) {
-  const existing = await getManagedArticle(user, id);
-  if (!existing) {
-    return false;
-  }
-  await prisma.article.update({
-    where: { id },
-    data: { deletedAt: new Date() },
-  });
-  await removeArticleIndexSafe(id);
-  return true;
+  const { moveContentToTrash } = await import("@/features/admin/trash-service");
+  const result = await moveContentToTrash({ user, entityType: "ARTICLE", id });
+  return result.ok;
 }

@@ -1,0 +1,36 @@
+import { apiError, apiSuccess } from "@/lib/api-error";
+import { isErrorResponse, requireUser } from "@/lib/require-user";
+import { isUuid } from "@/lib/uuid";
+import { setQuickLinkHidden } from "@/features/dashboard/quick-link-service";
+
+export async function POST(req: Request, context: { params: Promise<{ id: string }> }) {
+  const user = await requireUser(req);
+  if (isErrorResponse(user)) {
+    return user;
+  }
+  const { id } = await context.params;
+  if (!isUuid(id)) {
+    return apiError("NOT_FOUND");
+  }
+  const result = await setQuickLinkHidden(user, id, true);
+  if (!result.ok) {
+    return apiError(result.code === "VALIDATION_ERROR" ? "VALIDATION_ERROR" : "NOT_FOUND");
+  }
+  return apiSuccess({ data: { id, hidden: true } });
+}
+
+export async function DELETE(req: Request, context: { params: Promise<{ id: string }> }) {
+  const user = await requireUser(req);
+  if (isErrorResponse(user)) {
+    return user;
+  }
+  const { id } = await context.params;
+  if (!isUuid(id)) {
+    return apiError("NOT_FOUND");
+  }
+  const result = await setQuickLinkHidden(user, id, false);
+  if (!result.ok) {
+    return apiError(result.code === "VALIDATION_ERROR" ? "VALIDATION_ERROR" : "NOT_FOUND");
+  }
+  return apiSuccess({ data: { id, hidden: false } });
+}

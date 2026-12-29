@@ -16,19 +16,17 @@ Kategorie ani štítek nikdy nenahrazují oprávnění. Článek v kategorii IT 
 
 ## 2. Strom navigace
 
-Zobrazené položky = zapnutý modul ∧ právo uživatele. Správa je druhá úroveň u příslušného modulu, nebo samostatná větev Nastavení pro `ADMIN`.
+Zobrazené položky = zapnutý modul ∧ právo uživatele. Správa obsahu je druhá úroveň u příslušného modulu, nebo samostatná větev Nastavení aplikace pro `ADMIN`. Položky s podpoložkami se sbalují šipkou; stav se ukládá a aktivní větev se otevře.
 
 ```
 Domů                          [dashboard]
-Aktuality                     [news]
-  Přehled
-  Povinné k přečtení
+Aktuality                     [news]        # filtr [Povinné] na /aktuality?povinne=1; /aktuality/povinne přesměruje
+Stránky                       # klik na Stránky = /stranky; podpoložky = publikované stránky v audience → /stranky/[slug]
 Dokumenty                     [documents]
   Knihovna
   Formuláře
-Stránky                       # statické stránky, detail /stranky/[slug]; v menu jen publikované v audience
 Lidé                          [people]
-  Adresář
+  Adresář                       # /lide; výchozí pohled tabulka | karty z ModuleConfig.settings.directoryView
   Organizace
 Docházka                      [attendance]
 Kalendář                      [calendar]
@@ -37,27 +35,30 @@ Merch                         [merch]
   Moje objednávky
 AI Chatbot                    [chatbot]     # plovoucí tlačítko; celá stránka /asistent
 Hledat                        # Ctrl+K, není modul
-Notifikace                    # zvonek
+Notifikace                    # zvonek, bublina nepřečtených
 Profil
   Moje údaje
+  Nastavení nástěnky          # /?nastenka=1
+  Motiv
   Odhlásit
 Přihlášení                    # /prihlaseni, mimo autentizovaný strom
-Správa                        # EDITOR dle práv, ADMIN vše
+Správa obsahu                 # EDITOR dle práv, ADMIN vše
   Aktuality
   Dokumenty
   Lidé
   Merch
   Docházka (sync)
   Kalendář (zdroje)
-Nastavení                     # jen ADMIN
+Nastavení aplikace            # jen ADMIN
   Moduly
   Uživatelé a skupiny
   Oprávnění editorů
   Vzhled
+  Rychlé odkazy
   Integrace
   Audit
   Štítky (slučování jen ADMIN)
-  Povinné čtení (přehled + CSV jen ADMIN)
+  Povinné čtení (přehled + CSV jen ADMIN, interval připomenutí)
 ```
 
 Pravidla stromu:
@@ -106,7 +107,7 @@ Widget se vykreslí jen když: modul widgetu je zapnutý ∧ uživatel má práv
 |---|---|---|
 | `mandatory-reads` | nepřečtené povinné články | modul `news` |
 | `latest-news` | poslední aktuality v audience | modul `news` |
-| `quick-links` | dokumenty / formuláře označené jako rychlé | modul `documents` |
+| `quick-links` | firemní `QuickLink` (GLOBAL) v audience + osobní odkazy uživatele; řádky ikona + název | modul `documents` |
 
 ### Volitelné
 

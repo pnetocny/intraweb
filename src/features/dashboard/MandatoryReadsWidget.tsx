@@ -14,7 +14,7 @@ export function MandatoryReadsEmptyStrip() {
     <p className="flex items-center gap-2 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface-muted)] px-3 py-2 text-[length:14px] leading-5 text-[var(--text-muted)]">
       <ClipboardList className="size-4 shrink-0" aria-hidden />
       <span>Nemáte žádné nepřečtené povinné zprávy.</span>
-      <Link href="/aktuality/povinne" className="ml-auto shrink-0 font-semibold text-[var(--brand-primary)] underline-offset-4 hover:underline">
+      <Link href="/aktuality?povinne=1" className="ml-auto shrink-0 font-semibold text-[var(--brand-primary)] underline-offset-4 hover:underline">
         Přehled
       </Link>
     </p>

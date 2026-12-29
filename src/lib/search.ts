@@ -261,19 +261,22 @@ export async function searchPortal(input: {
           ? {
               OR: [
                 { name: { contains: query, mode: "insensitive" } },
+                { lastName: { contains: query, mode: "insensitive" } },
+                { firstName: { contains: query, mode: "insensitive" } },
                 { email: { contains: query, mode: "insensitive" } },
+                { team: { contains: query, mode: "insensitive" } },
               ],
             }
           : {}),
       },
       orderBy: { name: "asc" },
       take: query ? 8 : 4,
-      select: { id: true, name: true, email: true },
+      select: { id: true, name: true, lastName: true, firstName: true, email: true },
     });
     for (const person of people) {
       hits.push({
         id: `person-${person.id}`,
-        label: person.name,
+        label: person.lastName && person.firstName ? `${person.lastName} ${person.firstName}` : person.name,
         href: `/lide?q=${encodeURIComponent(person.email)}`,
         group: "Lidé",
       });

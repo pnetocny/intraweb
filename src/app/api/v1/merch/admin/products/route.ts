@@ -49,6 +49,8 @@ export async function POST(req: Request) {
     isActive: body.isActive !== false,
     groupIds: stringArray(body.groupIds),
     defaultStock: typeof body.defaultStock === "number" ? body.defaultStock : 0,
+    defaultSize: typeof body.defaultSize === "string" ? body.defaultSize : undefined,
+    defaultColor: typeof body.defaultColor === "string" ? body.defaultColor : undefined,
   });
   if (!created.ok) {
     return created.issue === "forbidden" ? apiError("FORBIDDEN") : apiError("VALIDATION_ERROR");

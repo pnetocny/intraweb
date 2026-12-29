@@ -115,7 +115,7 @@ Dokud `package.json` neexistuje (tato základna), ověřuje se existence a form�
 **Akceptace:**
 - Max 5 štítků, slug bez diakritiky, duplicita se sloučí na existující slug.
 - Slučování globálních štítků smí jen `ADMIN`.
-- Povinný modal nelze přeskočit. Po zvýšení `Article.version` se modal ukáže znovu.
+- Povinný modal: prvních 10 s nelze odložit; poté `Připomenout později` zavře modal bez zápisu `ReadReceipt`. Stálý horní banner zůstává, dokud zpráva není potvrzená. Po zvýšení `Article.version` se modal ukáže znovu. Interval opakování nastavuje jen `ADMIN`.
 - T1 vidí C4, T3 nevidí C4.
 - Příloha mimo audience nebo bez session se nestáhne; soubor není dostupný z `public/`.
 - Statické stránky `/stranky/[slug]` a jednoduché BlockNote formuláře fungují včetně audience.

@@ -2,7 +2,6 @@
 
 import { Suspense, useState, type ReactNode } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { LayoutDashboard } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import {
@@ -22,6 +21,7 @@ import {
   type WidgetKey,
 } from "@/lib/dashboard-widgets";
 import { MandatoryReadsEmptyStrip } from "@/features/dashboard/MandatoryReadsWidget";
+import { QuickLinksManager, type QuickLinkManageData } from "@/features/dashboard/QuickLinksManager";
 
 const COL_SPAN: Record<number, string> = {
   3: "md:col-span-3",
@@ -46,6 +46,7 @@ export function DashboardBoard(props: {
   visibleKeys: WidgetKey[];
   cards: Partial<Record<WidgetKey, ReactNode>>;
   showMandatoryEmptyStrip: boolean;
+  quickLinksManage: QuickLinkManageData;
 }) {
   return (
     <Suspense fallback={<DashboardBoardFallback />}>
@@ -67,11 +68,13 @@ function DashboardBoardInner({
   visibleKeys,
   cards,
   showMandatoryEmptyStrip,
+  quickLinksManage,
 }: {
   initialWidgets: DashboardWidget[];
   visibleKeys: WidgetKey[];
   cards: Partial<Record<WidgetKey, ReactNode>>;
   showMandatoryEmptyStrip: boolean;
+  quickLinksManage: QuickLinkManageData;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -132,10 +135,6 @@ function DashboardBoardInner({
             Aktuality, povinné zprávy a rychlé odkazy na jednom místě.
           </p>
         </div>
-        <Button type="button" variant="outline" onClick={() => setEditorOpen(true)}>
-          <LayoutDashboard className="size-4" aria-hidden />
-          Upravit nástěnku
-        </Button>
       </header>
       {showMandatoryEmptyStrip ? <MandatoryReadsEmptyStrip /> : null}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-12">
@@ -203,6 +202,7 @@ function DashboardBoardInner({
           </ul>
           {saving ? <p className="px-4 pb-4 text-[length:12px] text-[var(--text-muted)]">Ukládám rozložení…</p> : null}
           {error ? <p className="px-4 pb-4 text-[length:14px] text-[var(--status-danger)]">{error}</p> : null}
+          <QuickLinksManager initial={quickLinksManage} />
         </SheetContent>
       </Sheet>
     </div>

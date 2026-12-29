@@ -17,10 +17,16 @@ import {
 import {
   extractTableCellInline,
   isTableContent,
+  inlinePlainText,
   parseBlockNoteBody,
   type BlockNoteBlock,
   type BlockNoteInline,
 } from "@/lib/blocknote-content";
+import { nextHeadingAnchorId } from "@/features/pages/page-outline";
+
+type HeadingAnchorState = {
+  used: Map<string, number>;
+};
 
 function joinClasses(...classes: Array<string | false | null | undefined>): string | undefined {
   const joined = classes.filter(Boolean).join(" ").trim();
@@ -131,7 +137,7 @@ function CalloutIcon({ variant }: { variant: CalloutVariant }) {
   return <Info className="size-4 shrink-0" aria-hidden />;
 }
 
-function renderBlockList(blocks: BlockNoteBlock[], keyPrefix: string): ReactNode[] {
+function renderBlockList(blocks: BlockNoteBlock[], keyPrefix: string, headingState: HeadingAnchorState): ReactNode[] {
   const output: ReactNode[] = [];
   let index = 0;
 
@@ -163,7 +169,7 @@ function renderBlockList(blocks: BlockNoteBlock[], keyPrefix: string): ReactNode
         return (
           <li key={itemKey} className={itemClass}>
             {renderInline(item.content, itemKey)}
-            {item.children && item.children.length > 0 ? renderBlockList(item.children, `${itemKey}-ch`) : null}
+            {item.children && item.children.length > 0 ? renderBlockList(item.children, `${itemKey}-ch`, headingState) : null}
           </li>
         );
       });
@@ -171,17 +177,17 @@ function renderBlockList(blocks: BlockNoteBlock[], keyPrefix: string): ReactNode
       continue;
     }
 
-    output.push(renderSingleBlock(block, `${keyPrefix}-${index}`));
+    output.push(renderSingleBlock(block, `${keyPrefix}-${index}`, headingState));
     index += 1;
   }
 
   return output;
 }
 
-function renderSingleBlock(block: BlockNoteBlock, fallbackKey: string): ReactNode {
+function renderSingleBlock(block: BlockNoteBlock, fallbackKey: string, headingState: HeadingAnchorState): ReactNode {
   const key = block.id ?? fallbackKey;
   const children =
-    block.children && block.children.length > 0 ? renderBlockList(block.children, `${key}-ch`) : null;
+    block.children && block.children.length > 0 ? renderBlockList(block.children, `${key}-ch`, headingState) : null;
   const props = block.props ?? {};
   const blockClasses = joinClasses(
     proseAlignClass(props.textAlignment),
@@ -192,6 +198,12 @@ function renderSingleBlock(block: BlockNoteBlock, fallbackKey: string): ReactNod
   if (block.type === "heading") {
     const levelRaw = typeof props.level === "number" ? props.level : 2;
     const inline = renderInline(block.content, key);
+    const headingText = inlinePlainText(block.content).trim();
+    const headingId =
+      (levelRaw === 2 || levelRaw === 3) && headingText
+        ? nextHeadingAnchorId(headingText, headingState.used)
+        : undefined;
+    const headingClass = joinClasses(blockClasses, headingId ? "scroll-mt-[calc(var(--topbar-height)+1rem)]" : null);
     if (levelRaw === 1) {
       return (
         <h1 key={key} className={blockClasses}>
@@ -201,14 +213,14 @@ function renderSingleBlock(block: BlockNoteBlock, fallbackKey: string): ReactNod
     }
     if (levelRaw === 2) {
       return (
-        <h2 key={key} className={blockClasses}>
+        <h2 key={key} id={headingId} className={headingClass}>
           {inline}
         </h2>
       );
     }
     if (levelRaw === 3) {
       return (
-        <h3 key={key} className={blockClasses}>
+        <h3 key={key} id={headingId} className={headingClass}>
           {inline}
         </h3>
       );
@@ -392,5 +404,5 @@ export function BlockNoteRenderer({ body }: { body: unknown }) {
   if (blocks.length === 0) {
     return <p className="text-[length:16px] leading-6 text-[var(--text-muted)]">Obsah zatím není vyplněný.</p>;
   }
-  return <div className="intraweb-prose">{renderBlockList(blocks, "root")}</div>;
+  return <div className="intraweb-prose">{renderBlockList(blocks, "root", { used: new Map() })}</div>;
 }

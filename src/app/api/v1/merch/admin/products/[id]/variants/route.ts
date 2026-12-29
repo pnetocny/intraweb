@@ -39,8 +39,8 @@ export async function POST(req: Request, context: { params: Promise<{ id: string
     productId: id,
     variantId: typeof body.variantId === "string" ? body.variantId : undefined,
     sku: typeof body.sku === "string" ? body.sku : "",
-    size: typeof body.size === "string" ? body.size : null,
-    color: typeof body.color === "string" ? body.color : null,
+    size: typeof body.size === "string" ? body.size : "",
+    color: typeof body.color === "string" ? body.color : "",
     stock: typeof body.stock === "number" ? body.stock : Number.NaN,
     isActive: typeof body.isActive === "boolean" ? body.isActive : undefined,
   });

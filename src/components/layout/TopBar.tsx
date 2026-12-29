@@ -1,9 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Bell, Search, UserRound } from "lucide-react";
+import { LayoutDashboard, LogOut, Monitor, Moon, Search, Sun, UserRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -17,44 +16,34 @@ import {
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { MobileNav } from "@/components/layout/MobileNav";
 import { DevIdentitySwitcher } from "@/components/layout/DevIdentitySwitcher";
+import { NotificationBell } from "@/components/layout/NotificationBell";
+import { ThemeLogo } from "@/components/layout/ThemeLogo";
 import { signOutAction } from "@/features/auth/auth-actions";
 import { DASHBOARD_EDITOR_HREF } from "@/lib/dashboard-editor";
+import { saveThemePreference } from "@/lib/theme-client";
+import type { ThemePreference } from "@/lib/theme";
 import type { NavItem } from "@/lib/navigation";
 
 export function TopBar({
   siteName,
-  logoPath,
   userName,
   userEmail,
   userRole,
   navItems,
   devAuthEnabled,
+  themePreference,
   onOpenSearch,
 }: {
   siteName: string;
-  logoPath: string | null;
   userName: string;
   userEmail: string;
   userRole: string;
   navItems: NavItem[];
   devAuthEnabled: boolean;
+  themePreference: ThemePreference;
   onOpenSearch: () => void;
 }) {
   const pathname = usePathname();
-  const [notifications, setNotifications] = useState<Array<{ id: string; title: string; body: string; href: string | null }>>(
-    [],
-  );
-
-  useEffect(() => {
-    void fetch("/api/v1/notifications")
-      .then((response) => response.json())
-      .then((body: { data?: Array<{ id: string; title: string; body: string; href: string | null }> }) => {
-        setNotifications(body.data ?? []);
-      })
-      .catch(() => {
-        setNotifications([]);
-      });
-  }, [pathname]);
 
   const initials = userName
     .split(" ")
@@ -62,6 +51,10 @@ export function TopBar({
     .slice(0, 2)
     .map((part) => part[0]?.toUpperCase() ?? "")
     .join("");
+
+  async function chooseTheme(preference: ThemePreference) {
+    await saveThemePreference(preference);
+  }
 
   return (
     <header className="fixed inset-x-0 top-0 z-40 flex h-[var(--topbar-height)] items-center gap-3 border-b border-[var(--border)] bg-[var(--surface)] px-3 md:px-4">
@@ -71,17 +64,10 @@ export function TopBar({
         className="flex shrink-0 items-center gap-2.5 text-[length:16px] font-[650] leading-6 text-[var(--brand-primary)]"
         aria-label={siteName}
       >
-        {logoPath ? (
-          <>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={logoPath} alt={siteName} className="h-5 w-auto" />
-            <span className="hidden border-l border-[var(--border)] pl-2.5 text-[length:14px] font-semibold text-[var(--text-muted)] sm:inline">
-              Intranet
-            </span>
-          </>
-        ) : (
-          siteName
-        )}
+        <ThemeLogo siteName={siteName} className="h-5 w-auto" />
+        <span className="hidden border-l border-[var(--border)] pl-2.5 text-[length:14px] font-semibold text-[var(--text-muted)] sm:inline">
+          Intranet
+        </span>
       </Link>
       <button
         type="button"
@@ -102,34 +88,7 @@ export function TopBar({
       >
         <Search className="size-5" aria-hidden />
       </Button>
-      <DropdownMenu>
-        <DropdownMenuTrigger
-          render={<Button type="button" variant="ghost" size="icon" aria-label="Notifikace" />}
-        >
-          <Bell className="size-5" aria-hidden />
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-72">
-          <DropdownMenuGroup>
-            <DropdownMenuLabel>Notifikace</DropdownMenuLabel>
-          </DropdownMenuGroup>
-          <DropdownMenuSeparator />
-          {notifications.length === 0 ? (
-            <p className="px-2 py-3 text-[length:14px] leading-5 text-[var(--text-muted)]">Nemáte žádné notifikace.</p>
-          ) : (
-            notifications.map((notification) => (
-              <DropdownMenuItem
-                key={notification.id}
-                render={notification.href ? <Link href={notification.href} /> : undefined}
-              >
-                <span className="flex flex-col">
-                  <span>{notification.title}</span>
-                  <span className="text-[length:12px] text-[var(--text-muted)]">{notification.body}</span>
-                </span>
-              </DropdownMenuItem>
-            ))
-          )}
-        </DropdownMenuContent>
-      </DropdownMenu>
+      <NotificationBell />
       <DropdownMenu>
         <DropdownMenuTrigger render={<Button type="button" variant="ghost" size="icon" aria-label="Profil" />}>
           <Avatar size="sm">
@@ -153,13 +112,40 @@ export function TopBar({
             </div>
           ) : null}
           <DropdownMenuSeparator />
-          <DropdownMenuItem render={<Link href="/profil" />}>Moje údaje</DropdownMenuItem>
-          <DropdownMenuItem render={<Link href={DASHBOARD_EDITOR_HREF} />}>Nastavení nástěnky</DropdownMenuItem>
+          <DropdownMenuItem render={<Link href="/profil" />}>
+            <UserRound className="size-4" aria-hidden />
+            Moje údaje
+          </DropdownMenuItem>
+          <DropdownMenuItem render={<Link href={DASHBOARD_EDITOR_HREF} />}>
+            <LayoutDashboard className="size-4" aria-hidden />
+            Nastavení nástěnky
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuGroup>
+            <DropdownMenuLabel>Motiv</DropdownMenuLabel>
+          </DropdownMenuGroup>
+          <DropdownMenuItem onClick={() => void chooseTheme("light")}>
+            <Sun className="size-4" aria-hidden />
+            Světlý
+            {themePreference === "light" ? <span className="ml-auto text-[length:12px] text-[var(--text-muted)]">aktivní</span> : null}
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={() => void chooseTheme("dark")}>
+            <Moon className="size-4" aria-hidden />
+            Tmavý
+            {themePreference === "dark" ? <span className="ml-auto text-[length:12px] text-[var(--text-muted)]">aktivní</span> : null}
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={() => void chooseTheme("default")}>
+            <Monitor className="size-4" aria-hidden />
+            Podle výchozího
+            {themePreference === "default" ? <span className="ml-auto text-[length:12px] text-[var(--text-muted)]">aktivní</span> : null}
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
           <DropdownMenuItem
             onClick={() => {
               void signOutAction();
             }}
           >
+            <LogOut className="size-4" aria-hidden />
             Odhlásit
           </DropdownMenuItem>
         </DropdownMenuContent>

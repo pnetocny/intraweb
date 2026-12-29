@@ -5,6 +5,7 @@ import { requireEditorAction } from "@/lib/require-editor";
 import { hasEditorPermission } from "@/lib/permissions";
 import { prisma } from "@/lib/db";
 import { getReaderFormBySlug, updateForm } from "@/features/forms/form-service";
+import { moveContentToTrash } from "@/features/admin/trash-service";
 import { isUuid } from "@/lib/uuid";
 
 function stringArray(value: unknown): string[] | undefined {
@@ -80,4 +81,25 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
     return updated.issue === "not_found" ? apiError("NOT_FOUND") : apiError("VALIDATION_ERROR");
   }
   return apiSuccess({ data: updated.form });
+}
+
+export async function DELETE(req: Request, context: { params: Promise<{ id: string }> }) {
+  const user = await requireUser(req);
+  if (isErrorResponse(user)) {
+    return user;
+  }
+  const moduleCheck = await requireModule("documents");
+  if (isErrorResponse(moduleCheck)) {
+    return moduleCheck;
+  }
+  const permission = requireEditorAction(user, "documents", "canDelete");
+  if (isErrorResponse(permission)) {
+    return permission;
+  }
+  const { id } = await context.params;
+  const deleted = await moveContentToTrash({ user, entityType: "FORM", id });
+  if (!deleted.ok) {
+    return deleted.issue === "forbidden" ? apiError("FORBIDDEN") : apiError("NOT_FOUND");
+  }
+  return apiSuccess({ data: { id } });
 }

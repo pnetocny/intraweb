@@ -1,10 +1,11 @@
 import { apiError, apiSuccess } from "@/lib/api-error";
 import { isRecord, readJsonBody } from "@/lib/json-body";
-import { isErrorResponse, requireUser } from "@/lib/require-user";
+import { isErrorResponse, requireModule, requireUser } from "@/lib/require-user";
 import { requireEditorAction } from "@/lib/require-editor";
 import { hasEditorPermission } from "@/lib/permissions";
 import { prisma } from "@/lib/db";
 import { getReaderPageBySlug, updatePage } from "@/features/pages/page-service";
+import { moveContentToTrash } from "@/features/admin/trash-service";
 import { isUuid } from "@/lib/uuid";
 
 function stringArray(value: unknown): string[] | undefined {
@@ -68,4 +69,25 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
     return updated.issue === "not_found" ? apiError("NOT_FOUND") : apiError("VALIDATION_ERROR");
   }
   return apiSuccess({ data: updated.page });
+}
+
+export async function DELETE(req: Request, context: { params: Promise<{ id: string }> }) {
+  const user = await requireUser(req);
+  if (isErrorResponse(user)) {
+    return user;
+  }
+  const moduleCheck = await requireModule("news");
+  if (isErrorResponse(moduleCheck)) {
+    return moduleCheck;
+  }
+  const permission = requireEditorAction(user, "news", "canDelete");
+  if (isErrorResponse(permission)) {
+    return permission;
+  }
+  const { id } = await context.params;
+  const deleted = await moveContentToTrash({ user, entityType: "PAGE", id });
+  if (!deleted.ok) {
+    return deleted.issue === "forbidden" ? apiError("FORBIDDEN") : apiError("NOT_FOUND");
+  }
+  return apiSuccess({ data: { id } });
 }

@@ -1,0 +1,217 @@
+"use client";
+
+import { X } from "lucide-react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { buildSearchQuery } from "@/lib/content-query";
+
+export type FilterOption = {
+  value: string;
+  label: string;
+};
+
+export function ContentFilterBar({
+  searchPlaceholder,
+  categories,
+  tags,
+  extraSelects,
+  showViewToggle = false,
+  showMandatoryToggle = false,
+}: {
+  searchPlaceholder?: string;
+  categories?: FilterOption[];
+  tags: FilterOption[];
+  extraSelects?: Array<{ name: string; label: string; options: FilterOption[] }>;
+  showViewToggle?: boolean;
+  showMandatoryToggle?: boolean;
+}) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const selectedTags = searchParams.getAll("tag");
+  const query = searchParams.get("q") ?? "";
+  const view = searchParams.get("zobrazeni") === "seznam" ? "seznam" : "karty";
+
+  function currentParams(overrides: Record<string, string | string[] | undefined> = {}) {
+    const next: Record<string, string | string[] | undefined> = {
+      q: searchParams.get("q") ?? undefined,
+      kategorie: searchParams.get("kategorie") ?? undefined,
+      typ: searchParams.get("typ") ?? undefined,
+      divize: searchParams.get("divize") ?? undefined,
+      lokace: searchParams.get("lokace") ?? undefined,
+      role: searchParams.get("role") ?? undefined,
+      tym: searchParams.get("tym") ?? undefined,
+      nadrizeny: searchParams.get("nadrizeny") ?? undefined,
+      zobrazeni: searchParams.get("zobrazeni") ?? undefined,
+      povinne: searchParams.get("povinne") ?? undefined,
+      tag: selectedTags,
+      ...overrides,
+    };
+    return next;
+  }
+
+  function push(overrides: Record<string, string | string[] | undefined>) {
+    router.push(`${pathname}${buildSearchQuery(currentParams(overrides))}`);
+  }
+
+  const hasFilters =
+    Boolean(query) ||
+    Boolean(searchParams.get("kategorie")) ||
+    Boolean(searchParams.get("typ")) ||
+    Boolean(searchParams.get("divize")) ||
+    Boolean(searchParams.get("lokace")) ||
+    Boolean(searchParams.get("role")) ||
+    Boolean(searchParams.get("tym")) ||
+    Boolean(searchParams.get("nadrizeny")) ||
+    selectedTags.length > 0;
+
+  const mandatoryActive = searchParams.get("povinne") === "1";
+
+  return (
+    <div className="mb-6 flex flex-col gap-3 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface-raised)] p-3 sm:p-4">
+      {showMandatoryToggle ? (
+        <div className="flex flex-wrap gap-2">
+          <Button
+            type="button"
+            size="sm"
+            variant={mandatoryActive ? "default" : "outline"}
+            aria-pressed={mandatoryActive}
+            className={
+              mandatoryActive
+                ? undefined
+                : "border-[var(--status-warning)] bg-[var(--status-warning-bg)] text-[var(--status-warning)]"
+            }
+            onClick={() => push({ povinne: mandatoryActive ? undefined : "1" })}
+          >
+            Povinné
+          </Button>
+        </div>
+      ) : null}
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-end">
+        {searchPlaceholder ? (
+          <label className="flex min-w-0 flex-1 flex-col gap-1 text-[length:12px] font-medium leading-4 text-[var(--text-muted)]">
+            Hledat
+            <Input
+              key={query}
+              defaultValue={query}
+              placeholder={searchPlaceholder}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  event.preventDefault();
+                  push({ q: event.currentTarget.value.trim() || undefined });
+                }
+              }}
+              onBlur={(event) => {
+                const next = event.currentTarget.value.trim();
+                if (next !== query) {
+                  push({ q: next || undefined });
+                }
+              }}
+            />
+          </label>
+        ) : null}
+        {categories && categories.length > 0 ? (
+          <label className="flex min-w-0 flex-col gap-1 text-[length:12px] font-medium leading-4 text-[var(--text-muted)] lg:w-48">
+            Kategorie
+            <select
+              className="h-8 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-2 text-[length:14px] text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-[var(--focus-ring)]"
+              value={searchParams.get("kategorie") ?? ""}
+              onChange={(event) => push({ kategorie: event.target.value || undefined })}
+            >
+              <option value="">Všechny kategorie</option>
+              {categories.map((category) => (
+                <option key={category.value} value={category.value}>
+                  {category.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
+        {extraSelects?.map((select) => (
+          <label
+            key={select.name}
+            className="flex min-w-0 flex-col gap-1 text-[length:12px] font-medium leading-4 text-[var(--text-muted)] lg:w-48"
+          >
+            {select.label}
+            <select
+              className="h-8 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-2 text-[length:14px] text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-[var(--focus-ring)]"
+              value={searchParams.get(select.name) ?? ""}
+              onChange={(event) => push({ [select.name]: event.target.value || undefined })}
+            >
+              <option value="">Vše</option>
+              {select.options.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        ))}
+        {showViewToggle ? (
+          <div className="flex gap-2">
+            <Button type="button" size="sm" variant={view === "karty" ? "default" : "outline"} onClick={() => push({ zobrazeni: undefined })}>
+              Karty
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant={view === "seznam" ? "default" : "outline"}
+              onClick={() => push({ zobrazeni: "seznam" })}
+            >
+              Seznam
+            </Button>
+          </div>
+        ) : null}
+      </div>
+      {tags.length > 0 ? (
+        <div className="flex flex-wrap gap-2">
+          {tags.map((tag) => {
+            const active = selectedTags.includes(tag.value);
+            return (
+              <Button
+                key={tag.value}
+                type="button"
+                size="sm"
+                variant={active ? "default" : "outline"}
+                onClick={() => {
+                  const next = active ? selectedTags.filter((item) => item !== tag.value) : [...selectedTags, tag.value];
+                  push({ tag: next });
+                }}
+              >
+                {tag.label}
+              </Button>
+            );
+          })}
+        </div>
+      ) : null}
+      {hasFilters ? (
+        <div className="flex flex-wrap items-center gap-2">
+          {selectedTags.map((slug) => {
+            const tag = tags.find((item) => item.value === slug);
+            return (
+              <button
+                key={slug}
+                type="button"
+                className="inline-flex items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--surface-muted)] px-2 py-1 text-[length:12px] text-[var(--text-primary)]"
+                onClick={() => push({ tag: selectedTags.filter((item) => item !== slug) })}
+              >
+                {tag?.label ?? slug}
+                <X className="size-3" aria-hidden />
+                <span className="sr-only">Odebrat štítek</span>
+              </button>
+            );
+          })}
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            onClick={() => router.push(mandatoryActive ? `${pathname}?povinne=1` : pathname)}
+          >
+            Zrušit filtry
+          </Button>
+        </div>
+      ) : null}
+    </div>
+  );
+}

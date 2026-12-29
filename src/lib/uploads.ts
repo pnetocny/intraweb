@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 export const ALLOWED_UPLOADS = {
@@ -144,6 +144,19 @@ export async function readStoredFile(storagePath: string): Promise<Buffer | null
     return await readFile(/* turbopackIgnore: true */ resolved);
   } catch {
     return null;
+  }
+}
+
+export async function deleteStoredFile(storagePath: string): Promise<boolean> {
+  const resolved = resolveStoredFilePath(storagePath);
+  if (!resolved) {
+    return false;
+  }
+  try {
+    await unlink(/* turbopackIgnore: true */ resolved);
+    return true;
+  } catch {
+    return false;
   }
 }
 

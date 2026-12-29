@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
-import { TagInput } from "@/features/taxonomy/TagInput";
+import { TagPicker } from "@/features/taxonomy/TagPicker";
 import { AudiencePicker } from "@/features/taxonomy/AudiencePicker";
 
 type CategoryOption = { id: string; name: string };
@@ -105,7 +105,7 @@ export function DocumentUploadForm({ canPublish }: { canPublish: boolean }) {
           ))}
         </select>
       </label>
-      <TagInput value={tags} onChange={setTags} />
+      <TagPicker value={tags} onChange={setTags} />
       <AudiencePicker value={groupIds} onChange={setGroupIds} />
       <label className="flex items-center gap-2 text-[length:14px]">
         <Checkbox checked={isQuickLink} onChange={(event) => setIsQuickLink(event.target.checked)} />
