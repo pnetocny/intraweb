@@ -2,11 +2,12 @@ import { prisma } from "@/lib/db";
 import { toCsv } from "@/lib/csv";
 import { formatPragueDateTime } from "@/lib/prague-time";
 
-export async function buildPayrollCsv(): Promise<string> {
+export async function buildPayrollCsv(options?: { includeArchived?: boolean }): Promise<string> {
   const orders = await prisma.merchOrder.findMany({
     where: {
       status: { in: ["CONFIRMED", "FULFILLED"] },
       cashTopUpCzk: { gt: 0 },
+      ...(options?.includeArchived ? {} : { archivedAt: null }),
     },
     orderBy: { createdAt: "asc" },
     include: {

@@ -4,7 +4,7 @@ import { isErrorResponse, requireModule, requireUser } from "@/lib/require-user"
 import { requireEditorAction } from "@/lib/require-editor";
 import { hasEditorPermission } from "@/lib/permissions";
 import { prisma } from "@/lib/db";
-import { getReaderFormBySlug, updateForm } from "@/features/forms/form-service";
+import { getManagedForm, getReaderFormBySlug, updateForm } from "@/features/forms/form-service";
 import { moveContentToTrash } from "@/features/admin/trash-service";
 import { isUuid } from "@/lib/uuid";
 
@@ -34,6 +34,14 @@ export async function GET(req: Request, context: { params: Promise<{ id: string 
   if (!form) {
     return apiError("NOT_FOUND");
   }
+  const url = new URL(req.url);
+  if (url.searchParams.get("view") === "adminPreview") {
+    const managed = await getManagedForm(user, form.id);
+    if (!managed) {
+      return apiError("NOT_FOUND");
+    }
+    return apiSuccess({ data: managed });
+  }
   const visible = await getReaderFormBySlug(user, form.slug);
   if (!visible) {
     return apiError("NOT_FOUND");
@@ -50,7 +58,7 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
   if (isErrorResponse(moduleCheck)) {
     return moduleCheck;
   }
-  const permission = requireEditorAction(user, "documents", "canEdit");
+  const permission = requireEditorAction(user, "forms", "canEdit");
   if (isErrorResponse(permission)) {
     return permission;
   }
@@ -65,7 +73,7 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
   if (
     body.status === "PUBLISHED" &&
     user.role !== "ADMIN" &&
-    !hasEditorPermission(user, "documents", "canPublish")
+    !hasEditorPermission(user, "forms", "canPublish")
   ) {
     return apiError("FORBIDDEN");
   }
@@ -76,6 +84,7 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
     body: body.body,
     groupIds: stringArray(body.groupIds),
     status: body.status === "DRAFT" || body.status === "PUBLISHED" || body.status === "ARCHIVED" ? body.status : undefined,
+    workflowConfig: body.workflowConfig,
   });
   if (!updated.ok) {
     return updated.issue === "not_found" ? apiError("NOT_FOUND") : apiError("VALIDATION_ERROR");
@@ -92,7 +101,7 @@ export async function DELETE(req: Request, context: { params: Promise<{ id: stri
   if (isErrorResponse(moduleCheck)) {
     return moduleCheck;
   }
-  const permission = requireEditorAction(user, "documents", "canDelete");
+  const permission = requireEditorAction(user, "forms", "canDelete");
   if (isErrorResponse(permission)) {
     return permission;
   }

@@ -8,6 +8,9 @@ import {
   isProseTextColor,
 } from "@/lib/prose-tokens";
 import { isUuid } from "@/lib/uuid";
+import { parseFormFields, type FormFieldDefinition } from "@/features/forms/form-schema";
+
+export type { FormFieldDefinition, FormFieldType } from "@/features/forms/form-schema";
 
 export type BlockNoteInline =
   | { type: "text"; text: string; styles?: Record<string, unknown> }
@@ -373,16 +376,6 @@ export function blockNotePlainText(body: unknown): string {
   return parts.join(" ").trim();
 }
 
-export type FormFieldType = "text" | "checkbox" | "select";
-
-export type FormFieldDefinition = {
-  id: string;
-  type: FormFieldType;
-  label: string;
-  required: boolean;
-  options: string[];
-};
-
 export type FormBody = {
   blocks: BlockNoteBlock[];
   fields: FormFieldDefinition[];
@@ -393,27 +386,9 @@ export function parseFormBody(value: unknown): FormBody | null {
     return null;
   }
   const blocks = parseBlockNoteBody(value.blocks);
-  if (!blocks || !Array.isArray(value.fields)) {
+  const fields = parseFormFields(value.fields);
+  if (!blocks || !fields) {
     return null;
-  }
-  const fields: FormFieldDefinition[] = [];
-  for (const field of value.fields) {
-    if (!isRecord(field) || typeof field.id !== "string" || typeof field.label !== "string") {
-      return null;
-    }
-    if (field.type !== "text" && field.type !== "checkbox" && field.type !== "select") {
-      return null;
-    }
-    const options = Array.isArray(field.options)
-      ? field.options.filter((option): option is string => typeof option === "string")
-      : [];
-    fields.push({
-      id: field.id,
-      type: field.type,
-      label: field.label,
-      required: field.required === true,
-      options,
-    });
   }
   return { blocks, fields };
 }

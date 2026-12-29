@@ -5,6 +5,7 @@ import { isModuleEnabled } from "@/lib/modules";
 import type { CurrentUser } from "@/lib/current-user";
 import { merchImageMimeType, readMerchImage } from "@/features/merch/merch-uploads";
 import { sortMerchVariants } from "@/features/merch/merch-pricing";
+import { isReaderVisibleMerchProduct } from "@/features/merch/merch-status";
 
 export type MerchVariantPublic = {
   id: string;
@@ -27,6 +28,8 @@ export type MerchProductPublic = {
   variants: MerchVariantPublic[];
 };
 
+const READER_PRODUCT_WHERE = { status: "ACTIVE" as const, deletedAt: null };
+
 function imageUrl(productId: string, variantId?: string | null, hasImage?: boolean): string | null {
   if (!hasImage) {
     return null;
@@ -41,7 +44,8 @@ function toPublicProduct(product: {
   slug: string;
   description: string;
   creditPrice: number;
-  isActive: boolean;
+  status: string;
+  deletedAt: Date | null;
   imagePath: string | null;
   variants: Array<{
     id: string;
@@ -59,7 +63,7 @@ function toPublicProduct(product: {
     slug: product.slug,
     description: product.description,
     creditPrice: product.creditPrice,
-    isActive: product.isActive,
+    isActive: isReaderVisibleMerchProduct(product),
     imageUrl: imageUrl(product.id, null, Boolean(product.imagePath)),
     variants: sortMerchVariants(product.variants).map((variant) => ({
       id: variant.id,
@@ -78,7 +82,7 @@ export async function listReaderMerchProducts(user: CurrentUser): Promise<MerchP
     return [];
   }
   const products = await prisma.merchProduct.findMany({
-    where: { isActive: true },
+    where: READER_PRODUCT_WHERE,
     orderBy: { name: "asc" },
     include: {
       variants: {
@@ -109,7 +113,7 @@ export async function getReaderMerchProductBySlug(
     return null;
   }
   const product = await prisma.merchProduct.findFirst({
-    where: { slug, isActive: true },
+    where: { slug, ...READER_PRODUCT_WHERE },
     include: {
       variants: {
         where: { isActive: true },
@@ -137,7 +141,7 @@ export async function getReaderMerchProductBySlug(
 
 export async function getReaderMerchProductById(user: CurrentUser, id: string) {
   const product = await prisma.merchProduct.findFirst({
-    where: { id, isActive: true },
+    where: { id, ...READER_PRODUCT_WHERE },
     select: { slug: true },
   });
   if (!product) {
@@ -151,7 +155,7 @@ export async function canReaderAccessMerchProduct(user: CurrentUser, productId: 
     return false;
   }
   const product = await prisma.merchProduct.findFirst({
-    where: { id: productId, isActive: true },
+    where: { id: productId, ...READER_PRODUCT_WHERE },
     select: { id: true },
   });
   if (!product) {
@@ -185,7 +189,7 @@ export async function getMerchProductImage(input: {
     if (!allowed) {
       return null;
     }
-  } else if (!product.isActive && input.user.role !== "ADMIN" && input.user.role !== "EDITOR") {
+  } else if (input.user.role !== "ADMIN" && input.user.role !== "EDITOR") {
     return null;
   }
 

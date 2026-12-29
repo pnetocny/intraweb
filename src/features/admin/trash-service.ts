@@ -18,8 +18,17 @@ type TrashRecord = {
   storagePath?: string;
 };
 
-function moduleKeyFor(entityType: TrashEntityType): "news" | "documents" {
-  return entityType === "DOCUMENT" || entityType === "FORM" ? "documents" : "news";
+function moduleKeyFor(entityType: TrashEntityType): "news" | "documents" | "pages" | "forms" {
+  if (entityType === "DOCUMENT") {
+    return "documents";
+  }
+  if (entityType === "FORM") {
+    return "forms";
+  }
+  if (entityType === "PAGE") {
+    return "pages";
+  }
+  return "news";
 }
 
 async function loadTrashRecord(entityType: TrashEntityType, id: string): Promise<TrashRecord | null> {

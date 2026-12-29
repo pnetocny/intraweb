@@ -1,60 +1,103 @@
 export const instant = false;
 
 import Link from "next/link";
+import { Suspense } from "react";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { requireManagementAccess } from "@/lib/portal-access";
 import { listManagedDocuments } from "@/features/documents/document-service";
-import { listManagedForms } from "@/features/forms/form-service";
 import { hasEditorPermission } from "@/lib/permissions";
-import { documentDownloadHref, firstSearchParam } from "@/lib/content-query";
+import { documentDownloadHref, documentFileKind } from "@/lib/content-query";
 import { countManagedTrash } from "@/features/admin/trash-service";
 import { canExportManagedContent } from "@/features/admin/content-csv";
-import { ManageTrashTabs } from "@/features/admin/ManageTrashTabs";
+import { ManageStatusTabs } from "@/features/admin/ManageStatusTabs";
 import { ManageBulkBoard } from "@/features/admin/ManageBulkBoard";
-import { ManageSimpleTrashList } from "@/features/admin/ManageSimpleTrashList";
 import { DocumentBatchUpload } from "@/features/documents/DocumentBatchUpload";
 import { DocumentManageBoard } from "@/features/documents/DocumentManageBoard";
+import { ContentFilterBar } from "@/features/taxonomy/ContentFilterBar";
+import {
+  countManageTabs,
+  filterManagedByTab,
+  MANAGE_SORT_OPTIONS,
+  matchesQuery,
+  parseManageListQuery,
+  sortManagedItems,
+} from "@/features/admin/manage-list";
+import { prisma } from "@/lib/db";
+
+const FILE_TYPES = ["PDF", "DOCX", "XLSX", "TXT"] as const;
 
 export default async function ManageDocumentsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ kos?: string | string[] }>;
+  searchParams: Promise<{
+    stav?: string | string[];
+    kos?: string | string[];
+    q?: string | string[];
+    kategorie?: string | string[];
+    tag?: string | string[];
+    typ?: string | string[];
+    razeni?: string | string[];
+  }>;
 }) {
   const user = await requireManagementAccess("documents");
-  const params = await searchParams;
-  const trash = firstSearchParam(params.kos) === "1";
-  const [documents, forms, documentTrashCount, formTrashCount] = await Promise.all([
-    listManagedDocuments(user, { trash }),
-    listManagedForms(user, { trash }),
+  const query = parseManageListQuery(await searchParams);
+  const [active, trashItems, trashCount, categories, tags] = await Promise.all([
+    listManagedDocuments(user),
+    query.trash ? listManagedDocuments(user, { trash: true }) : Promise.resolve([]),
     countManagedTrash({ user, entityType: "DOCUMENT" }),
-    countManagedTrash({ user, entityType: "FORM" }),
+    prisma.category.findMany({ orderBy: { sortOrder: "asc" }, select: { slug: true, name: true } }),
+    prisma.tag.findMany({
+      where: { documents: { some: {} } },
+      orderBy: { name: "asc" },
+      select: { slug: true, name: true },
+    }),
   ]);
+  const source = query.trash ? trashItems : active;
+  const filtered = sortManagedItems(
+    filterManagedByTab(source, query.trash ? "vse" : query.tab).filter((document) => {
+      if (query.categorySlug && document.category.slug !== query.categorySlug) {
+        return false;
+      }
+      if (query.tagSlugs.length > 0 && !query.tagSlugs.every((slug) => document.tags.some((row) => row.tag.slug === slug))) {
+        return false;
+      }
+      if (query.fileType && documentFileKind(document.mimeType, document.fileName) !== query.fileType) {
+        return false;
+      }
+      return matchesQuery(`${document.title} ${document.fileName} ${document.description ?? ""}`, query.query);
+    }),
+    query.sort,
+  );
   const canCreate = user.role === "ADMIN" || hasEditorPermission(user, "documents", "canCreate");
   const canEdit = user.role === "ADMIN" || hasEditorPermission(user, "documents", "canEdit");
   const canDelete = user.role === "ADMIN" || hasEditorPermission(user, "documents", "canDelete");
   const canPublish = user.role === "ADMIN" || hasEditorPermission(user, "documents", "canPublish");
   const canExport = canExportManagedContent(user, "documents");
-  const exportHref = trash ? "/api/v1/documents/export?kos=1" : "/api/v1/documents/export";
+  const exportHref = query.trash ? "/api/v1/documents/export?kos=1" : "/api/v1/documents/export";
 
   return (
     <div>
-      <PageHeader title="Správa dokumentů" description="Nahrávání příloh a správa formulářů." />
-      <ManageTrashTabs
-        activeHref="/sprava/dokumenty"
-        trashHref="/sprava/dokumenty?kos=1"
-        trash={trash}
-        trashCount={documentTrashCount + formTrashCount}
-      />
+      <PageHeader title="Správa dokumentů" description="Nahrávání příloh, stavy dokumentů a koš." />
+      <ManageStatusTabs baseHref="/sprava/dokumenty" active={query.tab} counts={countManageTabs(active, trashCount)} />
+      <Suspense fallback={null}>
+        <ContentFilterBar
+          searchPlaceholder="Hledat v dokumentech"
+          categories={categories.map((category) => ({ value: category.slug, label: category.name }))}
+          tags={tags.map((tag) => ({ value: tag.slug, label: tag.name }))}
+          extraSelects={[
+            { name: "typ", label: "Typ souboru", options: FILE_TYPES.map((item) => ({ value: item, label: item })) },
+            { name: "razeni", label: "Řazení", options: MANAGE_SORT_OPTIONS },
+          ]}
+        />
+      </Suspense>
       <div className="mb-4 flex flex-wrap gap-3">
-        {canCreate && !trash ? (
-          <>
-            <Link href="/sprava/dokumenty/nahrat" className="text-[length:14px] font-semibold text-[var(--brand-primary)] underline-offset-4 hover:underline">
-              Nahrát dokument
-            </Link>
-            <Link href="/sprava/dokumenty/formular" className="text-[length:14px] font-semibold text-[var(--brand-primary)] underline-offset-4 hover:underline">
-              Nový formulář
-            </Link>
-          </>
+        {canCreate && !query.trash ? (
+          <Link
+            href="/sprava/dokumenty/nahrat"
+            className="text-[length:14px] font-semibold text-[var(--brand-primary)] underline-offset-4 hover:underline"
+          >
+            Nahrát dokument
+          </Link>
         ) : null}
         {canExport ? (
           <a href={exportHref} className="text-[length:14px] font-semibold text-[var(--brand-primary)] underline-offset-4 hover:underline">
@@ -62,19 +105,21 @@ export default async function ManageDocumentsPage({
           </a>
         ) : null}
       </div>
-      {canCreate && !trash ? <DocumentBatchUpload canPublish={canPublish} /> : null}
-      {trash ? (
+      {canCreate && !query.trash ? <DocumentBatchUpload canPublish={canPublish} /> : null}
+      {query.trash ? (
         <ManageBulkBoard
           module="documents"
           entityType="DOCUMENT"
-          trash={trash}
+          trash={query.trash}
           canEdit={canEdit}
           canDelete={canDelete}
           isAdmin={user.role === "ADMIN"}
-          items={documents.map((document) => ({
+          items={filtered.map((document) => ({
             id: document.id,
             title: document.title,
-            meta: `${document.status} · ${document.fileName}`,
+            meta: document.fileName,
+            status: document.status,
+            deleted: true,
             downloadHref: documentDownloadHref(document.id, { disposition: "attachment", adminPreview: true }),
           }))}
         />
@@ -83,7 +128,7 @@ export default async function ManageDocumentsPage({
           canEdit={canEdit}
           canDelete={canDelete}
           canPublish={canPublish}
-          items={documents.map((document) => ({
+          items={filtered.map((document) => ({
             id: document.id,
             title: document.title,
             fileName: document.fileName,
@@ -93,20 +138,6 @@ export default async function ManageDocumentsPage({
           }))}
         />
       )}
-      <h2 className="mb-3 mt-8 text-[length:18px] font-semibold">Formuláře</h2>
-      <ManageSimpleTrashList
-        entityType="FORM"
-        trash={trash}
-        canDelete={canDelete}
-        isAdmin={user.role === "ADMIN"}
-        emptyTitle={trash ? "Koš formulářů je prázdný" : "Žádné formuláře"}
-        emptyDescription={trash ? "V koši teď nejsou žádné formuláře." : "Zatím tu nejsou žádné formuláře ke správě."}
-        items={forms.map((form) => ({
-          id: form.id,
-          title: form.title,
-          status: form.status,
-        }))}
-      />
     </div>
   );
 }

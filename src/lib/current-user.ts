@@ -83,6 +83,8 @@ async function loadCurrentUser(userId: string): Promise<CurrentUser | null> {
       canPublish: permission.canPublish,
       canDelete: permission.canDelete,
       canManage: permission.canManage,
+      canMarkMandatory: permission.canMarkMandatory,
+      canViewReceipts: permission.canViewReceipts,
     })),
   };
 }

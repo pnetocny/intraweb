@@ -82,10 +82,10 @@ describe("CSV export ReadReceipt", () => {
       ],
     });
     expect(csv.startsWith("\uFEFF")).toBe(true);
-    expect(csv).toContain("Článek;Verze;Jméno;E-mail;Skupiny;Stav;Potvrzeno");
+    expect(csv).toContain("Článek;Verze;Jméno;E-mail;Divize;Pobočka;Stav;Potvrzeno");
     expect(csv).toContain("C4 — DID a Zlín");
-    expect(csv).toContain("Zlín");
-    expect(csv).toContain("—");
+    expect(csv).toContain("ZLIN_ZA_DVOREM");
+    expect(csv).toContain("Potvrzeno");
     expect(csv).toContain(formatPragueDateTime(new Date("2026-01-15T08:00:00.000Z")));
     expect(csv).not.toContain("2026-01-15T08:00:00.000Z");
   });

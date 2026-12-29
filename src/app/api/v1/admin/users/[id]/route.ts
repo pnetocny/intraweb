@@ -31,6 +31,7 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
     role: body.role,
     isActive: body.isActive,
     groupIds: body.groupIds,
+    editorPermissions: body.editorPermissions,
   });
   if (!updated.ok) {
     if (updated.code === "NOT_FOUND") {

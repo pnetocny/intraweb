@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LayoutDashboard, LogOut, Monitor, Moon, Search, Sun, UserRound } from "lucide-react";
+import { Bot, LayoutDashboard, LogOut, Monitor, Moon, Search, Sun, UserRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -33,6 +33,7 @@ export function TopBar({
   devAuthEnabled,
   themePreference,
   onOpenSearch,
+  chatbotEnabled = false,
 }: {
   siteName: string;
   userName: string;
@@ -42,6 +43,7 @@ export function TopBar({
   devAuthEnabled: boolean;
   themePreference: ThemePreference;
   onOpenSearch: () => void;
+  chatbotEnabled?: boolean;
 }) {
   const pathname = usePathname();
 
@@ -88,6 +90,19 @@ export function TopBar({
       >
         <Search className="size-5" aria-hidden />
       </Button>
+      {chatbotEnabled ? (
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          className="md:hidden"
+          aria-label="Otevřít AI chatbota"
+          nativeButton={false}
+          render={<Link href="/asistent" />}
+        >
+          <Bot className="size-5" aria-hidden />
+        </Button>
+      ) : null}
       <NotificationBell />
       <DropdownMenu>
         <DropdownMenuTrigger render={<Button type="button" variant="ghost" size="icon" aria-label="Profil" />}>

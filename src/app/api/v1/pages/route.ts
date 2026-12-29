@@ -18,7 +18,7 @@ export async function GET(req: Request) {
   }
   const url = new URL(req.url);
   if (url.searchParams.get("view") === "adminPreview") {
-    const permission = requireEditorAction(user, "news", "canView");
+    const permission = requireEditorAction(user, "pages", "canView");
     if (isErrorResponse(permission)) {
       return permission;
     }
@@ -32,7 +32,7 @@ export async function POST(req: Request) {
   if (isErrorResponse(user)) {
     return user;
   }
-  const permission = requireEditorAction(user, "news", "canCreate");
+  const permission = requireEditorAction(user, "pages", "canCreate");
   if (isErrorResponse(permission)) {
     return permission;
   }

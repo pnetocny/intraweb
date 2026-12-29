@@ -69,12 +69,13 @@ export function PortalChrome({
         devAuthEnabled={devAuthEnabled}
         themePreference={themePreference}
         onOpenSearch={() => setSearchOpen(true)}
+        chatbotEnabled={chatbotEnabled}
       />
       <div className="flex flex-1 flex-col pt-[var(--topbar-height)]">
         <MandatoryReadExperience userId={userId} reminderMinutes={reminderMinutes} articles={pendingMandatory} />
         <div className="flex flex-1">
           <Sidebar items={navItems} collapsed={sidebarCollapsed} onToggle={() => setCollapsed((value) => !value)} />
-          <main className="mx-auto min-w-0 w-full max-w-[var(--content-max)] flex-1 overflow-x-hidden px-4 py-6 pb-[calc(var(--bottombar-height)+24px)] md:pb-6">
+          <main className="mx-auto min-w-0 w-full max-w-[var(--content-max)] flex-1 overflow-x-hidden px-4 py-6 pb-[calc(var(--bottombar-height)+24px)] md:pb-24">
             <SectionBreadcrumb />
             {children}
           </main>

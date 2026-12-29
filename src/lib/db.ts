@@ -1,7 +1,7 @@
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@/generated/prisma/client";
 
-const PRISMA_CACHE_KEY = "20261229140000_people_directory";
+const PRISMA_CACHE_KEY = "20261229190000_merch_lifecycle";
 
 const globalForPrisma = globalThis as unknown as {
   prisma?: PrismaClient;

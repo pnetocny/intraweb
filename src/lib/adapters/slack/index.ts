@@ -15,8 +15,14 @@ export type MerchOrderPayload = {
   itemSummary: string;
 };
 
+export type FormSubmissionPayload = {
+  title: string;
+  url: string;
+  anonymous: boolean;
+};
+
 export type SlackMockEvent = {
-  kind: "mandatory-news" | "merch-order";
+  kind: "mandatory-news" | "merch-order" | "form-submission";
   text: string;
   createdAt: string;
 };
@@ -24,6 +30,7 @@ export type SlackMockEvent = {
 export interface SlackAdapter {
   notifyMandatoryNews(payload: MandatoryNewsPayload): Promise<void>;
   notifyMerchOrder(payload: MerchOrderPayload): Promise<void>;
+  notifyFormSubmission(payload: FormSubmissionPayload): Promise<void>;
 }
 
 const mockEvents: SlackMockEvent[] = [];
@@ -83,6 +90,13 @@ function merchOrderText(payload: MerchOrderPayload): string {
   return `Nová objednávka merche ${orderId}\n${name}: ${items}`;
 }
 
+export function formSubmissionText(payload: FormSubmissionPayload): string {
+  const title = escapeSlackMrkdwn(payload.title.trim() || "Formulář");
+  const url = escapeSlackMrkdwn(intranetUrl(payload.url));
+  const mode = payload.anonymous ? "Anonymní průzkum" : "Podepsaná žádost";
+  return `Nová odpověď na formulář: *${title}*\n${mode}\n${url}`;
+}
+
 async function postWebhook(webhookUrl: string, text: string): Promise<void> {
   const response = await fetch(webhookUrl, {
     method: "POST",
@@ -95,22 +109,30 @@ async function postWebhook(webhookUrl: string, text: string): Promise<void> {
   }
 }
 
-function requireLiveWebhook(kind: "mandatory" | "merch"): string {
+function requireLiveWebhook(kind: "mandatory" | "merch" | "form"): string {
   const url =
     kind === "mandatory"
       ? process.env.SLACK_WEBHOOK_MANDATORY_NEWS?.trim() ?? ""
-      : process.env.SLACK_WEBHOOK_MERCH_ORDER?.trim() ?? "";
+      : kind === "merch"
+        ? process.env.SLACK_WEBHOOK_MERCH_ORDER?.trim() ?? ""
+        : process.env.SLACK_WEBHOOK_FORM_SUBMISSION?.trim() ?? "";
   if (!url) {
     throw new Error(
       kind === "mandatory"
         ? "SLACK_MODE=live vyžaduje SLACK_WEBHOOK_MANDATORY_NEWS."
-        : "SLACK_MODE=live vyžaduje SLACK_WEBHOOK_MERCH_ORDER.",
+        : kind === "merch"
+          ? "SLACK_MODE=live vyžaduje SLACK_WEBHOOK_MERCH_ORDER."
+          : "SLACK_MODE=live vyžaduje SLACK_WEBHOOK_FORM_SUBMISSION.",
     );
   }
   return url;
 }
 
-async function deliver(kind: SlackMockEvent["kind"], text: string, webhookKind: "mandatory" | "merch"): Promise<void> {
+async function deliver(
+  kind: SlackMockEvent["kind"],
+  text: string,
+  webhookKind: "mandatory" | "merch" | "form",
+): Promise<void> {
   const mode = getSlackMode();
   if (mode === "mock") {
     mockEvents.push({ kind, text, createdAt: new Date().toISOString() });
@@ -127,6 +149,9 @@ export const slackAdapter: SlackAdapter = {
   },
   async notifyMerchOrder(payload) {
     await deliver("merch-order", merchOrderText(payload), "merch");
+  },
+  async notifyFormSubmission(payload) {
+    await deliver("form-submission", formSubmissionText(payload), "form");
   },
 };
 
@@ -172,5 +197,15 @@ export async function notifyMerchOrderSafe(
 ): Promise<void> {
   await notifySafely("SLACK_MERCH_ORDER_FAILED", "MerchOrder", payload.orderId, actorId, () =>
     slackAdapter.notifyMerchOrder(payload),
+  );
+}
+
+export async function notifyFormSubmissionSafe(
+  payload: FormSubmissionPayload,
+  actorId: string | null,
+  formId: string,
+): Promise<void> {
+  await notifySafely("SLACK_FORM_SUBMISSION_FAILED", "FormDefinition", formId, actorId, () =>
+    slackAdapter.notifyFormSubmission(payload),
   );
 }

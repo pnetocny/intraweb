@@ -2,9 +2,8 @@ import { apiError, apiSuccess } from "@/lib/api-error";
 import { prisma } from "@/lib/db";
 import { isRecord, readJsonBody } from "@/lib/json-body";
 import { isErrorResponse, requireUser } from "@/lib/require-user";
-import { requireAdmin } from "@/lib/require-editor";
 import { createGlobalTag } from "@/lib/tag-store";
-import { canManageGlobalTags } from "@/lib/tags";
+import { canCreateManagedTag } from "@/lib/permissions";
 
 export async function GET(req: Request) {
   const user = await requireUser(req);
@@ -35,12 +34,8 @@ export async function POST(req: Request) {
   if (isErrorResponse(user)) {
     return user;
   }
-  if (!canManageGlobalTags(user.role)) {
+  if (!canCreateManagedTag(user)) {
     return apiError("FORBIDDEN");
-  }
-  const admin = requireAdmin(user);
-  if (isErrorResponse(admin)) {
-    return admin;
   }
 
   const body = await readJsonBody(req);

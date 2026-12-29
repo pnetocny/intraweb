@@ -1,7 +1,8 @@
-import { apiSuccess } from "@/lib/api-error";
+import { apiError, apiSuccess } from "@/lib/api-error";
 import { isErrorResponse, requireUser } from "@/lib/require-user";
 import { requireAdmin } from "@/lib/require-editor";
-import { loadMandatoryReadReport } from "@/features/admin/read-receipt-report";
+import { listMandatoryReadSummaries, loadMandatoryReadDetail } from "@/features/admin/read-receipt-report";
+import { isUuid } from "@/lib/uuid";
 
 export async function GET(req: Request) {
   const user = await requireUser(req);
@@ -14,25 +15,21 @@ export async function GET(req: Request) {
   }
 
   const url = new URL(req.url);
-  const articleId = url.searchParams.get("articleId") ?? undefined;
-  const group = url.searchParams.get("group") ?? "";
-  const report = await loadMandatoryReadReport(articleId);
-  const users = group
-    ? report.users.filter((item) =>
-        item.groups.some((membership) => `${membership.group.category}:${membership.group.code}` === group),
-      )
-    : report.users;
+  const articleId = url.searchParams.get("articleId");
+  if (articleId) {
+    if (!isUuid(articleId)) {
+      return apiError("NOT_FOUND");
+    }
+    const detail = await loadMandatoryReadDetail(user, articleId);
+    if (!detail.ok) {
+      return apiError(detail.code);
+    }
+    return apiSuccess({ data: detail.data });
+  }
 
-  return apiSuccess({
-    data: {
-      articles: report.articles,
-      users: users.map((item) => ({
-        id: item.id,
-        name: item.name,
-        email: item.email,
-        groups: item.groups.map((membership) => membership.group),
-      })),
-      receipts: report.receipts,
-    },
-  });
+  const list = await listMandatoryReadSummaries(user);
+  if (!list.ok) {
+    return apiError(list.code);
+  }
+  return apiSuccess({ data: list.data });
 }

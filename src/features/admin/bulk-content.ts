@@ -10,8 +10,8 @@ import { moveContentToTrash, restoreContentFromTrash } from "@/features/admin/tr
 import type { CurrentUser } from "@/lib/current-user";
 import { isUuid } from "@/lib/uuid";
 
-export type BulkModule = "articles" | "documents";
-export type BulkAction = "archive" | "trash" | "restore" | "addTag" | "removeTag";
+export type BulkModule = "articles" | "documents" | "pages";
+export type BulkAction = "archive" | "trash" | "restore" | "addTag" | "removeTag" | "publish" | "draft";
 
 export type BulkItemError = {
   id: string;
@@ -24,12 +24,34 @@ export type BulkResult = {
   errors: BulkItemError[];
 };
 
-function moduleKey(module: BulkModule): "news" | "documents" {
-  return module === "articles" ? "news" : "documents";
+function moduleKey(module: BulkModule): "news" | "documents" | "pages" {
+  if (module === "articles") {
+    return "news";
+  }
+  if (module === "pages") {
+    return "pages";
+  }
+  return "documents";
 }
 
-function requiredAction(action: BulkAction): "canEdit" | "canDelete" {
-  return action === "trash" || action === "restore" ? "canDelete" : "canEdit";
+function requiredAction(action: BulkAction): "canEdit" | "canDelete" | "canPublish" {
+  if (action === "trash" || action === "restore") {
+    return "canDelete";
+  }
+  if (action === "publish") {
+    return "canPublish";
+  }
+  return "canEdit";
+}
+
+function trashEntity(module: BulkModule): "ARTICLE" | "DOCUMENT" | "PAGE" {
+  if (module === "articles") {
+    return "ARTICLE";
+  }
+  if (module === "pages") {
+    return "PAGE";
+  }
+  return "DOCUMENT";
 }
 
 export async function runBulkContentAction(input: {
@@ -51,6 +73,14 @@ export async function runBulkContentAction(input: {
   }
 
   const tagName = input.tag?.trim() ?? "";
+  if (input.module === "pages" && (input.action === "addTag" || input.action === "removeTag")) {
+    return {
+      updated: 0,
+      skipped: uniqueIds.length,
+      errors: uniqueIds.map((id) => ({ id, issue: "unsupported" })),
+    };
+  }
+
   if ((input.action === "addTag" || input.action === "removeTag") && !normalizeTagSlug(tagName)) {
     return {
       updated: 0,
@@ -78,7 +108,7 @@ export async function runBulkContentAction(input: {
   await writeAuditLog({
     actorId: input.user.id,
     action: "CONTENT_BULK",
-    entityType: input.module === "articles" ? "Article" : "Document",
+    entityType: input.module === "articles" ? "Article" : input.module === "pages" ? "Page" : "Document",
     payload: {
       bulkAction: input.action,
       tag: tagName || null,
@@ -101,7 +131,7 @@ async function applyBulkItem(input: {
   if (input.action === "trash") {
     const moved = await moveContentToTrash({
       user: input.user,
-      entityType: input.module === "articles" ? "ARTICLE" : "DOCUMENT",
+      entityType: trashEntity(input.module),
       id: input.id,
     });
     return moved.ok ? "updated" : moved.issue;
@@ -109,10 +139,68 @@ async function applyBulkItem(input: {
   if (input.action === "restore") {
     const restored = await restoreContentFromTrash({
       user: input.user,
-      entityType: input.module === "articles" ? "ARTICLE" : "DOCUMENT",
+      entityType: trashEntity(input.module),
       id: input.id,
     });
     return restored.ok ? "updated" : restored.issue;
+  }
+
+  if (input.module === "pages") {
+    const page = await prisma.page.findFirst({
+      where: { id: input.id, deletedAt: null },
+    });
+    if (!page) {
+      return "not_found";
+    }
+    const audiences = await loadAudienceMap("PAGE", [page.id]);
+    if (
+      !canPreviewContent({
+        user: input.user,
+        targetGroups: audiences.get(page.id) ?? [],
+        moduleEnabled: true,
+        status: page.status,
+        moduleKey: "pages",
+      })
+    ) {
+      return "not_found";
+    }
+    if (input.action === "archive") {
+      if (page.status === "ARCHIVED") {
+        return "already_archived";
+      }
+      await prisma.page.update({ where: { id: page.id }, data: { status: "ARCHIVED" } });
+      await writeAuditLog({
+        actorId: input.user.id,
+        action: "PAGE_ARCHIVE",
+        entityType: "Page",
+        entityId: page.id,
+      });
+      return "updated";
+    }
+    if (input.action === "publish") {
+      await prisma.page.update({
+        where: { id: page.id },
+        data: { status: "PUBLISHED", publishedAt: page.publishedAt ?? new Date() },
+      });
+      await writeAuditLog({
+        actorId: input.user.id,
+        action: "PAGE_PUBLISH",
+        entityType: "Page",
+        entityId: page.id,
+      });
+      return "updated";
+    }
+    if (input.action === "draft") {
+      await prisma.page.update({ where: { id: page.id }, data: { status: "DRAFT" } });
+      await writeAuditLog({
+        actorId: input.user.id,
+        action: "PAGE_DRAFT",
+        entityType: "Page",
+        entityId: page.id,
+      });
+      return "updated";
+    }
+    return "unsupported";
   }
 
   if (input.module === "articles") {
@@ -149,6 +237,9 @@ async function applyBulkItem(input: {
       });
       return "updated";
     }
+    if (input.action !== "addTag" && input.action !== "removeTag") {
+      return "unsupported";
+    }
     return applyArticleTag(article.id, article.tags.map((row) => row.tag), input.action, input.tag, input.user.id);
   }
 
@@ -184,6 +275,9 @@ async function applyBulkItem(input: {
       entityId: document.id,
     });
     return "updated";
+  }
+  if (input.action !== "addTag" && input.action !== "removeTag") {
+    return "unsupported";
   }
   return applyDocumentTag(document.id, document.tags.map((row) => row.tag), input.action, input.tag, input.user.id);
 }

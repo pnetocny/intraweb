@@ -20,12 +20,14 @@ export async function GET(req: Request) {
   if (isErrorResponse(admin)) {
     return admin;
   }
-  const csv = await buildPayrollCsv();
+  const url = new URL(req.url);
+  const includeArchived = url.searchParams.get("archivovane") === "1";
+  const csv = await buildPayrollCsv({ includeArchived });
   await writeAuditLog({
     actorId: user.id,
     action: "MERCH_PAYROLL_EXPORT",
     entityType: "MerchOrder",
-    payload: { format: "csv" },
+    payload: { format: "csv", includeArchived },
   });
   return new Response(Buffer.from(csv, "utf8"), {
     status: 200,

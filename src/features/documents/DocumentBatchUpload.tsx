@@ -105,6 +105,7 @@ export function DocumentBatchUpload({ canPublish }: { canPublish: boolean }) {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState(false);
+  const [open, setOpen] = useState(false);
 
   const uploadable = useMemo(() => queue.filter((item) => item.issue === null), [queue]);
 
@@ -217,7 +218,14 @@ export function DocumentBatchUpload({ canPublish }: { canPublish: boolean }) {
 
   return (
     <section className="mb-8 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface-raised)] p-4">
-      <h2 className="text-[length:18px] font-semibold text-[var(--text-primary)]">Hromadné nahrání</h2>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-[length:18px] font-semibold text-[var(--text-primary)]">Hromadné nahrání</h2>
+        <Button type="button" variant="outline" onClick={() => setOpen((value) => !value)}>
+          {open ? "Sbalit hromadné nahrání" : "+ Hromadně nahrát soubory"}
+        </Button>
+      </div>
+      {open ? (
+        <>
       <p className="mt-1 text-[length:14px] text-[var(--text-muted)]">
         Přetáhněte až {MAX_BATCH_FILES} souborů PDF, DOCX, XLSX nebo TXT. Nahrávání probíhá po dvou souborech.
       </p>
@@ -343,6 +351,8 @@ export function DocumentBatchUpload({ canPublish }: { canPublish: boolean }) {
             </li>
           ))}
         </ul>
+      ) : null}
+        </>
       ) : null}
     </section>
   );

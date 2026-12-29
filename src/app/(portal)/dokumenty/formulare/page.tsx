@@ -1,35 +1,5 @@
-export const instant = false;
+import { redirect } from "next/navigation";
 
-import Link from "next/link";
-import { EmptyState } from "@/components/shared/EmptyState";
-import { PageHeader } from "@/components/shared/PageHeader";
-import { requireEnabledModule, requirePortalUser } from "@/lib/portal-access";
-import { listReaderForms } from "@/features/forms/form-service";
-
-export default async function FormsPage() {
-  const user = await requirePortalUser();
-  await requireEnabledModule("documents");
-  const forms = await listReaderForms(user);
-
-  return (
-    <div>
-      <PageHeader title="Formuláře" description="Jednoduché formuláře intrawebu." />
-      {forms.length === 0 ? (
-        <EmptyState title="Žádné formuláře" description="Zatím tu nejsou žádné formuláře k vyplnění." />
-      ) : (
-        <ul className="flex flex-col gap-3">
-          {forms.map((form) => (
-            <li key={form.id}>
-              <Link
-                href={`/formulare/${form.slug}`}
-                className="block rounded-[var(--radius)] border border-[var(--border)] px-4 py-3 hover:bg-[var(--surface-muted)]"
-              >
-                {form.title}
-              </Link>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
-  );
+export default function LegacyFormsPage() {
+  redirect("/formulare");
 }

@@ -15,6 +15,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { EmptyState } from "@/components/shared/EmptyState";
+import { ContentStatusBadge } from "@/features/admin/ContentStatusBadge";
 
 export type ManageBulkItem = {
   id: string;
@@ -22,6 +23,9 @@ export type ManageBulkItem = {
   meta: string;
   href?: string;
   downloadHref?: string;
+  status?: string;
+  deleted?: boolean;
+  mandatoryLabel?: string;
 };
 
 export function ManageBulkBoard({
@@ -31,14 +35,16 @@ export function ManageBulkBoard({
   items,
   canEdit,
   canDelete,
+  canPublish = false,
   isAdmin,
 }: {
-  module: "articles" | "documents";
-  entityType: "ARTICLE" | "DOCUMENT";
+  module: "articles" | "documents" | "pages";
+  entityType: "ARTICLE" | "DOCUMENT" | "PAGE";
   trash: boolean;
   items: ManageBulkItem[];
   canEdit: boolean;
   canDelete: boolean;
+  canPublish?: boolean;
   isAdmin: boolean;
 }) {
   const router = useRouter();
@@ -50,7 +56,8 @@ export function ManageBulkBoard({
 
   const allSelected = items.length > 0 && selected.length === items.length;
   const selectedCount = selected.length;
-  const bulkUrl = module === "articles" ? "/api/v1/articles/bulk" : "/api/v1/documents/bulk";
+  const bulkUrl =
+    module === "articles" ? "/api/v1/articles/bulk" : module === "pages" ? "/api/v1/pages/bulk" : "/api/v1/documents/bulk";
 
   const selectedSet = useMemo(() => new Set(selected), [selected]);
 
@@ -95,6 +102,50 @@ export function ManageBulkBoard({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ entityType, id, action: "restore" }),
       });
+      router.refresh();
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function trashOne(id: string) {
+    setPending(true);
+    setSummary(null);
+    try {
+      const response = await fetch(bulkUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ids: [id], action: "trash" }),
+      });
+      if (!response.ok) {
+        const payload = (await response.json()) as { error?: { message: string } };
+        setSummary(payload.error?.message ?? "Přesun do koše se nezdařil.");
+        return;
+      }
+      router.refresh();
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function changePageStatus(id: string, status: "DRAFT" | "PUBLISHED" | "ARCHIVED") {
+    if (status === "PUBLISHED" && !canPublish) {
+      setSummary("K publikování stránky nemáte oprávnění.");
+      return;
+    }
+    setPending(true);
+    setSummary(null);
+    try {
+      const response = await fetch(`/api/v1/pages/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status }),
+      });
+      if (!response.ok) {
+        const payload = (await response.json()) as { error?: { message: string } };
+        setSummary(payload.error?.message ?? "Změna stavu se nezdařila.");
+        return;
+      }
       router.refresh();
     } finally {
       setPending(false);
@@ -165,7 +216,7 @@ export function ManageBulkBoard({
                 Trvale smazat
               </Button>
             ) : null}
-            {!trash && canEdit ? (
+            {!trash && canEdit && module !== "pages" ? (
               <>
                 <Input
                   value={tag}
@@ -211,6 +262,14 @@ export function ManageBulkBoard({
               ) : (
                 <p className="font-semibold text-[var(--text-primary)]">{item.title}</p>
               )}
+              <div className="mt-1 flex flex-wrap items-center gap-2">
+                {item.status ? <ContentStatusBadge status={item.status} deleted={item.deleted === true || trash} /> : null}
+                {item.mandatoryLabel ? (
+                  <span className="inline-flex h-6 items-center rounded-full bg-[var(--status-warning-bg)] px-2 text-[length:12px] font-semibold leading-4 text-[var(--status-warning)]">
+                    {item.mandatoryLabel}
+                  </span>
+                ) : null}
+              </div>
               <p className="truncate text-[length:12px] text-[var(--text-muted)]">{item.meta}</p>
               {item.downloadHref && !trash ? (
                 <a
@@ -234,7 +293,56 @@ export function ManageBulkBoard({
                   </Button>
                 ) : null}
               </div>
-            ) : null}
+            ) : (
+              <div className="flex shrink-0 flex-wrap gap-2">
+                {item.href && canEdit ? (
+                  <Link
+                    href={item.href}
+                    className="inline-flex h-7 items-center rounded-[var(--radius)] border border-[var(--border)] px-2.5 text-[length:13px] font-semibold text-[var(--text-primary)] hover:bg-[var(--surface-muted)]"
+                  >
+                    Upravit
+                  </Link>
+                ) : null}
+                {module === "pages" && canEdit ? (
+                  <>
+                    {canPublish ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={pending || item.status === "PUBLISHED"}
+                        onClick={() => void changePageStatus(item.id, "PUBLISHED")}
+                      >
+                        Publikovat
+                      </Button>
+                    ) : null}
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={pending || item.status === "DRAFT"}
+                      onClick={() => void changePageStatus(item.id, "DRAFT")}
+                    >
+                      Koncept
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={pending || item.status === "ARCHIVED"}
+                      onClick={() => void changePageStatus(item.id, "ARCHIVED")}
+                    >
+                      Archivovat
+                    </Button>
+                  </>
+                ) : null}
+                {canDelete ? (
+                  <Button type="button" size="sm" variant="outline" disabled={pending} onClick={() => void trashOne(item.id)}>
+                    Do koše
+                  </Button>
+                ) : null}
+              </div>
+            )}
           </li>
         ))}
       </ul>

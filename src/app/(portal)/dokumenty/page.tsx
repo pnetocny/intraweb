@@ -1,5 +1,6 @@
 export const instant = false;
 
+import Link from "next/link";
 import { Suspense } from "react";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { PageHeader } from "@/components/shared/PageHeader";
@@ -61,7 +62,17 @@ export default async function DocumentsPage({
       <PageHeader
         title="Dokumenty"
         description="Knihovna směrnic, šablon a provozních podkladů. Stažení probíhá přes autorizované API."
-        actions={canManage ? <DocumentsManageLink /> : undefined}
+        actions={
+          <div className="flex flex-wrap gap-3">
+            <Link
+              href="/formulare"
+              className="text-[length:14px] font-semibold text-[var(--brand-primary)] underline-offset-4 hover:underline"
+            >
+              Formuláře
+            </Link>
+            {canManage ? <DocumentsManageLink /> : null}
+          </div>
+        }
       />
       <Suspense fallback={null}>
         <ContentFilterBar

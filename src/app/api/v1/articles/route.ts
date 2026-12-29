@@ -3,7 +3,7 @@ import { isRecord, readJsonBody } from "@/lib/json-body";
 import { isErrorResponse, requireModule, requireUser } from "@/lib/require-user";
 import { requireEditorAction } from "@/lib/require-editor";
 import { createArticle, listManagedArticles, listReaderArticles } from "@/features/news/article-service";
-import { hasEditorPermission } from "@/lib/permissions";
+import { canMarkMandatoryArticle } from "@/lib/permissions";
 
 function stringArray(value: unknown): string[] {
   if (!Array.isArray(value)) {
@@ -65,7 +65,7 @@ export async function POST(req: Request) {
   }
 
   const isMandatory = body.isMandatory === true;
-  if (isMandatory && !hasEditorPermission(user, "news", "canPublish") && user.role !== "ADMIN") {
+  if (isMandatory && !canMarkMandatoryArticle(user)) {
     return apiError("FORBIDDEN");
   }
 

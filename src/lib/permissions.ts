@@ -10,7 +10,9 @@ export type EditorAction =
   | "canEdit"
   | "canPublish"
   | "canDelete"
-  | "canManage";
+  | "canManage"
+  | "canMarkMandatory"
+  | "canViewReceipts";
 
 export type AccessGroup = {
   category: GroupCategory;
@@ -31,6 +33,8 @@ export type AccessUser = {
     canPublish: boolean;
     canDelete: boolean;
     canManage: boolean;
+    canMarkMandatory?: boolean;
+    canViewReceipts?: boolean;
   }>;
 };
 
@@ -120,6 +124,100 @@ export function hasEditorPermission(
 
 export function canPublishArticle(user: AccessUser | null | undefined, moduleKey = "news"): boolean {
   return hasEditorPermission(user, moduleKey, "canPublish");
+}
+
+export function canMarkMandatoryArticle(user: AccessUser | null | undefined): boolean {
+  return hasEditorPermission(user, "news", "canPublish") || hasEditorPermission(user, "news", "canMarkMandatory");
+}
+
+export function canManageCategories(user: AccessUser | null | undefined): boolean {
+  if (!user || user.isActive !== true) {
+    return false;
+  }
+  if (user.role === "ADMIN") {
+    return true;
+  }
+  return (
+    hasEditorPermission(user, "news", "canManage") ||
+    hasEditorPermission(user, "documents", "canManage") ||
+    hasEditorPermission(user, "pages", "canManage")
+  );
+}
+
+export function canViewManagedTags(user: AccessUser | null | undefined): boolean {
+  if (!user || user.isActive !== true) {
+    return false;
+  }
+  if (user.role === "ADMIN") {
+    return true;
+  }
+  if (user.role !== "EDITOR") {
+    return false;
+  }
+  return Boolean(
+    user.editorPermissions?.some(
+      (permission) => permission.canView || permission.canCreate || permission.canEdit || permission.canManage,
+    ),
+  );
+}
+
+export function canCreateManagedTag(user: AccessUser | null | undefined): boolean {
+  if (!user || user.isActive !== true) {
+    return false;
+  }
+  if (user.role === "ADMIN") {
+    return true;
+  }
+  return (
+    hasEditorPermission(user, "news", "canCreate") ||
+    hasEditorPermission(user, "news", "canEdit") ||
+    hasEditorPermission(user, "documents", "canCreate") ||
+    hasEditorPermission(user, "documents", "canEdit") ||
+    hasEditorPermission(user, "pages", "canCreate") ||
+    hasEditorPermission(user, "pages", "canEdit")
+  );
+}
+
+export function canManageAllMandatoryReads(user: AccessUser | null | undefined): boolean {
+  if (!user || user.isActive !== true) {
+    return false;
+  }
+  if (user.role === "ADMIN") {
+    return true;
+  }
+  return (
+    hasEditorPermission(user, "news", "canManage") || hasEditorPermission(user, "news", "canViewReceipts")
+  );
+}
+
+export function canViewMandatoryReadArticle(
+  user: AccessUser | null | undefined,
+  article: { authorId: string },
+): boolean {
+  if (!user || user.isActive !== true) {
+    return false;
+  }
+  if (canManageAllMandatoryReads(user)) {
+    return true;
+  }
+  return user.role === "EDITOR" && article.authorId === user.id;
+}
+
+export function canOpenMandatoryReadOverview(
+  user: AccessUser | null | undefined,
+  authoredPublishedMandatory: boolean,
+): boolean {
+  if (!user || user.isActive !== true) {
+    return false;
+  }
+  if (canManageAllMandatoryReads(user)) {
+    return true;
+  }
+  return user.role === "EDITOR" && authoredPublishedMandatory;
+}
+
+export function canViewMandatoryReadReport(user: AccessUser | null | undefined): boolean {
+  return canManageAllMandatoryReads(user);
 }
 
 export type MerchOrderConsentInput = {

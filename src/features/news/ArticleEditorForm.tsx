@@ -12,15 +12,18 @@ import { EditorImportButton } from "@/features/editor/EditorImportButton";
 import { TagPicker } from "@/features/taxonomy/TagPicker";
 import { AudiencePicker } from "@/features/taxonomy/AudiencePicker";
 import { EMPTY_BLOCKNOTE_BODY, parseBlockNoteBody, type BlockNoteBlock } from "@/lib/blocknote-content";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
 type CategoryOption = { id: string; name: string };
 
 export function ArticleEditorForm({
   articleId,
   canPublish,
+  canMarkMandatory = canPublish,
 }: {
   articleId?: string;
   canPublish: boolean;
+  canMarkMandatory?: boolean;
 }) {
   const router = useRouter();
   const [title, setTitle] = useState("");
@@ -105,7 +108,7 @@ export function ArticleEditorForm({
         groupIds,
         body,
         isMandatory,
-        requireNewConfirmation,
+        requireNewConfirmation: isMandatory && requireNewConfirmation,
         status: targetStatus,
       };
       const response = await fetch(articleId ? `/api/v1/articles/${articleId}` : "/api/v1/articles", {
@@ -163,6 +166,52 @@ export function ArticleEditorForm({
         Název *
         <Input value={title} onChange={(event) => setTitle(event.target.value)} required />
       </label>
+      {canMarkMandatory ? (
+        <div className="flex flex-col gap-3 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface-raised)] p-3">
+          <p className="text-[length:14px] font-semibold text-[var(--text-primary)]">Nastavení článku</p>
+          <label className="flex items-center gap-2 text-[length:14px]">
+            <Checkbox checked={isMandatory} onChange={(event) => setIsMandatory(event.target.checked)} />
+            Povinné čtení
+          </label>
+          {articleId && isMandatory ? (
+            <div className="flex flex-col gap-1">
+              <label className="flex items-center gap-2 text-[length:14px]">
+                <Checkbox
+                  checked={requireNewConfirmation}
+                  onChange={(event) => setRequireNewConfirmation(event.target.checked)}
+                />
+                Vyžadovat nové potvrzení
+                <Tooltip>
+                  <TooltipTrigger
+                    render={
+                      <button
+                        type="button"
+                        className="rounded-full border border-[var(--border)] px-1.5 text-[length:12px] text-[var(--text-muted)]"
+                        aria-label="Nápověda k novému potvrzení"
+                      />
+                    }
+                  >
+                    ?
+                  </TooltipTrigger>
+                  <TooltipContent>
+                    Zvýší verzi zprávy (např. z v1 na v2) a vyžádá si nové potvrzení od všech příjemců. Nezaškrtávejte
+                    při drobných opravách překlepů.
+                  </TooltipContent>
+                </Tooltip>
+              </label>
+              <p className="text-[length:12px] leading-4 text-[var(--text-muted)]">
+                Zvýší verzi zprávy (např. z v1 na v2) a vyžádá si nové potvrzení od všech příjemců. Nezaškrtávejte při
+                drobných opravách překlepů.
+              </p>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+      {!canPublish ? (
+        <p className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface-muted)] px-3 py-2 text-[length:14px] text-[var(--text-primary)]">
+          Vaše oprávnění umožňuje ukládat pouze koncepty — publikaci provede správce nebo vydavatel.
+        </p>
+      ) : null}
       <label className="flex flex-col gap-1 text-[length:14px] font-medium">
         Perex
         <Textarea value={perex} onChange={(event) => setPerex(event.target.value)} />
@@ -235,21 +284,6 @@ export function ArticleEditorForm({
           </div>
         )}
       </div>
-      {canPublish ? (
-        <label className="flex items-center gap-2 text-[length:14px]">
-          <Checkbox checked={isMandatory} onChange={(event) => setIsMandatory(event.target.checked)} />
-          Povinné čtení
-        </label>
-      ) : null}
-      {articleId && canPublish ? (
-        <label className="flex items-center gap-2 text-[length:14px]">
-          <Checkbox
-            checked={requireNewConfirmation}
-            onChange={(event) => setRequireNewConfirmation(event.target.checked)}
-          />
-          Vyžadovat nové potvrzení
-        </label>
-      ) : null}
       {error ? <p className="text-[length:14px] text-[var(--status-danger)]">{error}</p> : null}
       <div className="flex flex-wrap gap-2">
         <Button type="submit" disabled={pending}>

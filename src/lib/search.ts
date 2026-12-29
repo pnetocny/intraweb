@@ -7,6 +7,7 @@ import type { ModuleKey } from "@/lib/module-keys";
 import { loadAudienceMap } from "@/lib/audience";
 import { filterReaderContent } from "@/lib/content-access";
 import { tagFilterSearchParams } from "@/lib/tag-query";
+import { hasAuthoredPublishedMandatoryArticle } from "@/features/admin/read-receipt-report";
 
 export type SearchHit = {
   id: string;
@@ -28,7 +29,9 @@ export async function searchPortal(input: {
   enabledModules: ModuleKey[];
 }): Promise<SearchHit[]> {
   const query = input.query.trim();
-  const navHits = buildSearchNavItems(input.user, input.enabledModules).filter((item) =>
+  const authoredMandatoryRead =
+    input.user.role === "EDITOR" ? await hasAuthoredPublishedMandatoryArticle(input.user.id) : false;
+  const navHits = buildSearchNavItems(input.user, input.enabledModules, [], { authoredMandatoryRead }).filter((item) =>
     matchesQuery(item.label, query),
   );
 
@@ -185,7 +188,8 @@ export async function searchPortal(input: {
   if (await isModuleEnabled("merch")) {
     const products = await prisma.merchProduct.findMany({
       where: {
-        isActive: true,
+        status: "ACTIVE",
+        deletedAt: null,
         ...(query
           ? {
               OR: [

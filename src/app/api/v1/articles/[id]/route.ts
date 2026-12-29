@@ -4,7 +4,7 @@ import { isErrorResponse, requireModule, requireUser } from "@/lib/require-user"
 import { requireEditorAction } from "@/lib/require-editor";
 import { getManagedArticle, getReaderArticleBySlug, softDeleteArticle, updateArticle } from "@/features/news/article-service";
 import { prisma } from "@/lib/db";
-import { hasEditorPermission } from "@/lib/permissions";
+import { canMarkMandatoryArticle, hasEditorPermission } from "@/lib/permissions";
 import { isUuid } from "@/lib/uuid";
 
 function stringArray(value: unknown): string[] | undefined {
@@ -75,8 +75,13 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
     return apiError("VALIDATION_ERROR");
   }
 
-  if (body.status === "PUBLISHED" || body.isMandatory === true || body.requireNewConfirmation === true) {
+  if (body.status === "PUBLISHED") {
     if (user.role !== "ADMIN" && !hasEditorPermission(user, "news", "canPublish")) {
+      return apiError("FORBIDDEN");
+    }
+  }
+  if (typeof body.isMandatory === "boolean" || body.requireNewConfirmation === true) {
+    if (!canMarkMandatoryArticle(user)) {
       return apiError("FORBIDDEN");
     }
   }

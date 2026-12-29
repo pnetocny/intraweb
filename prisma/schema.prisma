@@ -36,6 +36,13 @@ enum ArticleStatus {
   ARCHIVED
 }
 
+enum FormWorkflowStatus {
+  NEW
+  IN_PROGRESS
+  RESOLVED
+  REJECTED
+}
+
 enum ContentEntityType {
   ARTICLE
   DOCUMENT
@@ -56,6 +63,12 @@ enum MerchOrderStatus {
   CONFIRMED
   FULFILLED
   CANCELLED
+}
+
+enum MerchProductStatus {
+  ACTIVE
+  DRAFT
+  ARCHIVED
 }
 
 model User {
@@ -91,7 +104,8 @@ model User {
   uploadedMedia      MediaAsset[]           @relation("MediaUploader")
   authoredPages      Page[]                 @relation("PageAuthor")
   authoredForms      FormDefinition[]       @relation("FormAuthor")
-  formSubmissions    FormSubmission[]
+  formSubmissions    FormSubmission[]       @relation("FormSubmitter")
+  assignedFormSubmissions FormSubmission[]  @relation("FormSubmissionAssignee")
   readReceipts       ReadReceipt[]
   merchLedger        MerchCreditLedger[]    @relation("LedgerUser")
   merchLedgerCreated MerchCreditLedger[]    @relation("LedgerCreatedBy")
@@ -171,12 +185,14 @@ model EditorPermission {
   id         String  @id @default(uuid()) @db.Uuid
   userId     String  @db.Uuid
   moduleKey  String
-  canView    Boolean @default(false)
-  canCreate  Boolean @default(false)
-  canEdit    Boolean @default(false)
-  canPublish Boolean @default(false)
-  canDelete  Boolean @default(false)
-  canManage  Boolean @default(false)
+  canView           Boolean @default(false)
+  canCreate         Boolean @default(false)
+  canEdit           Boolean @default(false)
+  canPublish        Boolean @default(false)
+  canDelete         Boolean @default(false)
+  canManage         Boolean @default(false)
+  canMarkMandatory  Boolean @default(false)
+  canViewReceipts   Boolean @default(false)
   user       User    @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([userId, moduleKey])
@@ -221,6 +237,7 @@ model Category {
   slug        String     @unique
   name        String
   description String?
+  colorToken  String     @default("primary")
   sortOrder   Int
   isActive    Boolean    @default(true)
   articles    Article[]
@@ -339,27 +356,37 @@ model Page {
 }
 
 model FormDefinition {
-  id        String        @id @default(uuid()) @db.Uuid
-  title     String
-  slug      String        @unique
-  body      Json
-  status    ArticleStatus @default(DRAFT)
-  authorId  String        @db.Uuid
-  createdAt DateTime      @default(now())
-  updatedAt DateTime      @updatedAt
-  deletedAt DateTime?
-  author    User          @relation("FormAuthor", fields: [authorId], references: [id])
-  submissions FormSubmission[]
+  id             String        @id @default(uuid()) @db.Uuid
+  title          String
+  slug           String        @unique
+  body           Json
+  workflowConfig Json          @default("{\"isAnonymous\":false,\"allowMultipleSubmissions\":true,\"confirmationMessage\":\"Formulář byl odeslán.\",\"notifyUserIds\":[],\"notifySlack\":false}")
+  status         ArticleStatus @default(DRAFT)
+  authorId       String        @db.Uuid
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+  deletedAt      DateTime?
+  author         User          @relation("FormAuthor", fields: [authorId], references: [id])
+  submissions    FormSubmission[]
 }
 
 model FormSubmission {
-  id        String         @id @default(uuid()) @db.Uuid
-  formId    String         @db.Uuid
-  userId    String         @db.Uuid
-  payload   Json
-  createdAt DateTime       @default(now())
-  form      FormDefinition @relation(fields: [formId], references: [id], onDelete: Cascade)
-  user      User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id             String              @id @default(uuid()) @db.Uuid
+  formId         String              @db.Uuid
+  userId         String              @db.Uuid
+  payload        Json
+  workflowStatus FormWorkflowStatus  @default(NEW)
+  assignedToId   String?             @db.Uuid
+  internalNote   String?
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+  form           FormDefinition      @relation(fields: [formId], references: [id], onDelete: Cascade)
+  user           User                @relation("FormSubmitter", fields: [userId], references: [id], onDelete: Cascade)
+  assignedTo     User?               @relation("FormSubmissionAssignee", fields: [assignedToId], references: [id], onDelete: SetNull)
+
+  @@index([formId, createdAt])
+  @@index([formId, userId])
+  @@index([assignedToId])
 }
 
 model DocumentChunk {
@@ -380,17 +407,20 @@ model DocumentChunk {
 }
 
 model MerchProduct {
-  id          String   @id @default(uuid()) @db.Uuid
+  id          String             @id @default(uuid()) @db.Uuid
   name        String
-  slug        String   @unique
+  slug        String             @unique
   description String
   creditPrice Int
   imagePath   String?
-  isActive    Boolean  @default(true)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  status      MerchProductStatus @default(DRAFT)
+  deletedAt   DateTime?
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
   variants    MerchProductVariant[]
   orderItems  MerchOrderItem[]
+
+  @@index([status, deletedAt])
 }
 
 model MerchProductVariant {
@@ -435,6 +465,7 @@ model MerchOrder {
   payrollDeductionConsentTextVersion String?
   cancelledAt                        DateTime?
   cancelledReason                    String?
+  archivedAt                         DateTime?
   createdAt                          DateTime         @default(now())
   updatedAt                          DateTime         @updatedAt
   user                               User             @relation(fields: [userId], references: [id], onDelete: Cascade)

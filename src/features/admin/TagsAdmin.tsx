@@ -23,7 +23,15 @@ type TagRow = {
   _count: { articles: number; documents: number };
 };
 
-export function TagsAdmin({ tags }: { tags: TagRow[] }) {
+export function TagsAdmin({
+  tags,
+  canCreate = true,
+  canManage = true,
+}: {
+  tags: TagRow[];
+  canCreate?: boolean;
+  canManage?: boolean;
+}) {
   const router = useRouter();
   const [createName, setCreateName] = useState("");
   const [renameId, setRenameId] = useState<string | null>(null);
@@ -127,6 +135,7 @@ export function TagsAdmin({ tags }: { tags: TagRow[] }) {
 
   return (
     <div className="flex flex-col gap-6">
+      {canCreate ? (
       <form
         className="flex flex-col gap-2 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface-raised)] p-4"
         onSubmit={(event) => {
@@ -148,6 +157,7 @@ export function TagsAdmin({ tags }: { tags: TagRow[] }) {
           Náhled slugu: {createSlug || "zadejte název"}
         </p>
       </form>
+      ) : null}
 
       {tags.length === 0 ? (
         <p className="text-[length:14px] text-[var(--text-muted)]">Zatím nejsou založené žádné globální štítky.</p>
@@ -173,6 +183,7 @@ export function TagsAdmin({ tags }: { tags: TagRow[] }) {
                   <td className="px-3 py-2">{tag._count.documents}</td>
                   <td className="px-3 py-2">{formatPragueDateTime(new Date(tag.createdAt))}</td>
                   <td className="px-3 py-2">
+                    {canManage ? (
                     <div className="flex flex-wrap gap-2">
                       <Button
                         type="button"
@@ -189,6 +200,9 @@ export function TagsAdmin({ tags }: { tags: TagRow[] }) {
                         Smazat
                       </Button>
                     </div>
+                    ) : (
+                      <span className="text-[var(--text-muted)]">Jen přehled</span>
+                    )}
                   </td>
                 </tr>
               ))}
@@ -221,7 +235,7 @@ export function TagsAdmin({ tags }: { tags: TagRow[] }) {
         </form>
       ) : null}
 
-      {tags.length >= 2 ? (
+      {canManage && tags.length >= 2 ? (
         <div className="flex flex-wrap items-end gap-2">
           <label className="flex flex-col gap-1 text-[length:14px]">
             Sloučit štítek

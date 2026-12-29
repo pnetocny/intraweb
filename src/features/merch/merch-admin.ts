@@ -17,6 +17,7 @@ import {
   saveMerchImage,
   validateMerchImage,
 } from "@/features/merch/merch-uploads";
+import { isMerchProductStatus, type MerchProductStatus } from "@/features/merch/merch-status";
 
 export function canManageMerchCatalog(user: CurrentUser): boolean {
   return user.role === "ADMIN" || hasEditorPermission(user, "merch", "canManage");
@@ -46,7 +47,11 @@ async function uniqueProductSlug(base: string, excludeId?: string): Promise<stri
 export async function listManagedMerchProducts() {
   const products = await prisma.merchProduct.findMany({
     orderBy: { name: "asc" },
-    include: { variants: true },
+    include: {
+      variants: {
+        include: { _count: { select: { orderItems: true } } },
+      },
+    },
   });
   const audiences = await loadAudienceMap(
     "MERCH_PRODUCT",
@@ -54,9 +59,13 @@ export async function listManagedMerchProducts() {
   );
   return products.map((product) => ({
     ...product,
-    variants: sortMerchVariants(product.variants),
+    variants: sortMerchVariants(product.variants).map((variant) => ({
+      ...variant,
+      orderCount: variant._count.orderItems,
+    })),
     groupIds: [] as string[],
     audience: audiences.get(product.id) ?? [],
+    stockTotal: product.variants.reduce((sum, variant) => sum + variant.stock, 0),
   }));
 }
 
@@ -65,6 +74,7 @@ export async function createMerchProduct(input: {
   name: string;
   description: string;
   creditPrice: number;
+  status?: MerchProductStatus;
   isActive?: boolean;
   groupIds?: string[];
   defaultStock?: number;
@@ -90,6 +100,8 @@ export async function createMerchProduct(input: {
   if (!size || !color) {
     return { ok: false as const, issue: "variant_labels_required" };
   }
+  const status: MerchProductStatus =
+    input.status ?? (input.isActive === false ? "DRAFT" : input.isActive === true ? "ACTIVE" : "DRAFT");
   const slug = await uniqueProductSlug(name);
   const product = await prisma.merchProduct.create({
     data: {
@@ -97,7 +109,7 @@ export async function createMerchProduct(input: {
       slug,
       description: input.description.trim(),
       creditPrice: input.creditPrice,
-      isActive: input.isActive !== false,
+      status,
       variants: {
         create: {
           sku: `${slug.toUpperCase().replace(/-/g, "_")}-DEFAULT`,
@@ -118,7 +130,7 @@ export async function createMerchProduct(input: {
     action: "MERCH_PRODUCT_CREATE",
     entityType: "MerchProduct",
     entityId: product.id,
-    payload: { slug: product.slug },
+    payload: { slug: product.slug, status: product.status },
   });
   return { ok: true as const, product };
 }
@@ -129,6 +141,7 @@ export async function updateMerchProduct(input: {
   name?: string;
   description?: string;
   creditPrice?: number;
+  status?: MerchProductStatus;
   isActive?: boolean;
   groupIds?: string[];
 }) {
@@ -142,13 +155,19 @@ export async function updateMerchProduct(input: {
   if (input.creditPrice !== undefined && (!Number.isInteger(input.creditPrice) || input.creditPrice < 0)) {
     return { ok: false as const, issue: "invalid_price" };
   }
+  if (input.status !== undefined && !isMerchProductStatus(input.status)) {
+    return { ok: false as const, issue: "invalid_status" };
+  }
+  const nextStatus =
+    input.status ??
+    (input.isActive === true ? "ACTIVE" : input.isActive === false ? "DRAFT" : product.status);
   const updated = await prisma.merchProduct.update({
     where: { id: product.id },
     data: {
       name: input.name?.trim() || product.name,
       description: input.description !== undefined ? input.description.trim() : product.description,
       creditPrice: input.creditPrice ?? product.creditPrice,
-      isActive: input.isActive ?? product.isActive,
+      status: nextStatus,
       slug: input.name && input.name.trim() !== product.name ? await uniqueProductSlug(input.name, product.id) : product.slug,
     },
     include: { variants: true },
@@ -161,9 +180,85 @@ export async function updateMerchProduct(input: {
     action: "MERCH_PRODUCT_UPDATE",
     entityType: "MerchProduct",
     entityId: product.id,
-    payload: { slug: updated.slug },
+    payload: { slug: updated.slug, status: updated.status },
   });
   return { ok: true as const, product: updated };
+}
+
+export async function trashMerchProduct(input: { actor: CurrentUser; id: string }) {
+  if (!canManageMerchCatalog(input.actor) || !isUuid(input.id)) {
+    return { ok: false as const, issue: "not_found" };
+  }
+  const product = await prisma.merchProduct.findUnique({ where: { id: input.id } });
+  if (!product || product.deletedAt) {
+    return { ok: false as const, issue: "not_found" };
+  }
+  const updated = await prisma.merchProduct.update({
+    where: { id: product.id },
+    data: { deletedAt: new Date() },
+  });
+  await writeAuditLog({
+    actorId: input.actor.id,
+    action: "MERCH_PRODUCT_TRASH",
+    entityType: "MerchProduct",
+    entityId: product.id,
+    payload: { slug: product.slug, status: product.status },
+  });
+  return { ok: true as const, product: updated };
+}
+
+export async function restoreMerchProduct(input: { actor: CurrentUser; id: string }) {
+  if (!canManageMerchCatalog(input.actor) || !isUuid(input.id)) {
+    return { ok: false as const, issue: "not_found" };
+  }
+  const product = await prisma.merchProduct.findUnique({ where: { id: input.id } });
+  if (!product || !product.deletedAt) {
+    return { ok: false as const, issue: "not_found" };
+  }
+  const updated = await prisma.merchProduct.update({
+    where: { id: product.id },
+    data: { deletedAt: null },
+  });
+  await writeAuditLog({
+    actorId: input.actor.id,
+    action: "MERCH_PRODUCT_RESTORE",
+    entityType: "MerchProduct",
+    entityId: product.id,
+    payload: { slug: product.slug, status: product.status },
+  });
+  return { ok: true as const, product: updated };
+}
+
+export async function permanentlyDeleteMerchProduct(input: { actor: CurrentUser; id: string }) {
+  if (input.actor.role !== "ADMIN" || !isUuid(input.id)) {
+    return { ok: false as const, issue: input.actor.role !== "ADMIN" ? "forbidden" : "not_found" };
+  }
+  const product = await prisma.merchProduct.findUnique({
+    where: { id: input.id },
+    include: { _count: { select: { orderItems: true } } },
+  });
+  if (!product) {
+    return { ok: false as const, issue: "not_found" };
+  }
+  if (product._count.orderItems > 0) {
+    return {
+      ok: false as const,
+      issue: "has_orders",
+      message: "Produkt má historické objednávky, použijte Archivovat",
+    };
+  }
+  await prisma.contentAudience.deleteMany({
+    where: { entityType: "MERCH_PRODUCT", entityId: product.id },
+  });
+  await prisma.merchProduct.delete({ where: { id: product.id } });
+  await writeAuditLog({
+    actorId: input.actor.id,
+    action: "MERCH_PRODUCT_DELETE",
+    entityType: "MerchProduct",
+    entityId: product.id,
+    payload: { slug: product.slug },
+  });
+  return { ok: true as const };
 }
 
 export async function upsertMerchVariant(input: {
@@ -203,6 +298,10 @@ export async function upsertMerchVariant(input: {
   if (duplicate) {
     return { ok: false as const, issue: "duplicate_combination" };
   }
+  const skuOwner = await prisma.merchProductVariant.findUnique({ where: { sku } });
+  if (skuOwner && skuOwner.id !== input.variantId) {
+    return { ok: false as const, issue: "duplicate_sku" };
+  }
 
   if (input.variantId) {
     if (!isUuid(input.variantId)) {
@@ -222,6 +321,13 @@ export async function upsertMerchVariant(input: {
         isActive: input.isActive ?? existing.isActive,
       },
     });
+    await writeAuditLog({
+      actorId: input.actor.id,
+      action: "MERCH_VARIANT_UPDATE",
+      entityType: "MerchProductVariant",
+      entityId: variant.id,
+      payload: { productId: product.id, sku: variant.sku, stock: variant.stock, isActive: variant.isActive },
+    });
     return { ok: true as const, variant };
   }
 
@@ -235,7 +341,60 @@ export async function upsertMerchVariant(input: {
       isActive: input.isActive !== false,
     },
   });
+  await writeAuditLog({
+    actorId: input.actor.id,
+    action: "MERCH_VARIANT_CREATE",
+    entityType: "MerchProductVariant",
+    entityId: variant.id,
+    payload: { productId: product.id, sku: variant.sku },
+  });
   return { ok: true as const, variant };
+}
+
+export async function deleteMerchVariant(input: {
+  actor: CurrentUser;
+  productId: string;
+  variantId: string;
+}) {
+  if (!canManageMerchCatalog(input.actor) || !isUuid(input.productId) || !isUuid(input.variantId)) {
+    return { ok: false as const, issue: "not_found" };
+  }
+  const variant = await prisma.merchProductVariant.findFirst({
+    where: { id: input.variantId, productId: input.productId },
+    include: { _count: { select: { orderItems: true } } },
+  });
+  if (!variant) {
+    return { ok: false as const, issue: "not_found" };
+  }
+  if (variant._count.orderItems > 0) {
+    const deactivated = await prisma.merchProductVariant.update({
+      where: { id: variant.id },
+      data: { isActive: false, stock: 0 },
+    });
+    await writeAuditLog({
+      actorId: input.actor.id,
+      action: "MERCH_VARIANT_DEACTIVATE",
+      entityType: "MerchProductVariant",
+      entityId: variant.id,
+      payload: { productId: input.productId, sku: variant.sku, reason: "has_orders" },
+    });
+    return {
+      ok: true as const,
+      deleted: false as const,
+      variant: deactivated,
+      message:
+        "Varianta má historické objednávky, proto zůstává v historii. Byla skryta a sklad nastaven na 0.",
+    };
+  }
+  await prisma.merchProductVariant.delete({ where: { id: variant.id } });
+  await writeAuditLog({
+    actorId: input.actor.id,
+    action: "MERCH_VARIANT_DELETE",
+    entityType: "MerchProductVariant",
+    entityId: variant.id,
+    payload: { productId: input.productId, sku: variant.sku },
+  });
+  return { ok: true as const, deleted: true as const };
 }
 
 export async function generateMerchVariantMatrix(input: {
@@ -349,10 +508,24 @@ export async function saveMerchProductImage(input: {
       where: { id: variant.id },
       data: { imagePath: storagePath },
     });
+    await writeAuditLog({
+      actorId: input.actor.id,
+      action: "MERCH_VARIANT_IMAGE",
+      entityType: "MerchProductVariant",
+      entityId: variant.id,
+      payload: { productId: product.id },
+    });
   } else {
     await prisma.merchProduct.update({
       where: { id: product.id },
       data: { imagePath: storagePath },
+    });
+    await writeAuditLog({
+      actorId: input.actor.id,
+      action: "MERCH_PRODUCT_IMAGE",
+      entityType: "MerchProduct",
+      entityId: product.id,
+      payload: { slug: product.slug },
     });
   }
   return { ok: true as const, storagePath };

@@ -72,7 +72,7 @@ async function loadOrderableVariants(user: CurrentUser, items: MerchOrderLineInp
     return { ok: false as const, code: "NOT_FOUND" as const };
   }
   for (const variant of variants) {
-    if (!variant.isActive || !variant.product.isActive) {
+    if (!variant.isActive || variant.product.status !== "ACTIVE" || variant.product.deletedAt) {
       return { ok: false as const, code: "NOT_FOUND" as const };
     }
     const allowed = await canReaderAccessMerchProduct(user, variant.productId);
@@ -152,7 +152,7 @@ export async function placeMerchOrder(
       }
 
       for (const variant of variants) {
-        if (!variant.isActive || !variant.product.isActive) {
+        if (!variant.isActive || variant.product.status !== "ACTIVE" || variant.product.deletedAt) {
           return { ok: false as const, code: "NOT_FOUND" as const };
         }
         const allowed = await canReaderAccessMerchProduct(input.actor, variant.productId);
@@ -449,4 +449,93 @@ export async function changeMerchOrderStatus(input: {
   });
 
   return outcome;
+}
+
+export async function setMerchOrdersArchived(input: {
+  actor: CurrentUser;
+  orderIds: string[];
+  archived: boolean;
+}): Promise<
+  | { ok: true; updated: number }
+  | { ok: false; code: "NOT_FOUND" | "FORBIDDEN" | "VALIDATION_ERROR" | "MODULE_DISABLED"; message?: string }
+> {
+  if (!(await isModuleEnabled("merch"))) {
+    return { ok: false, code: "MODULE_DISABLED" };
+  }
+  if (!canManageMerchOrders(input.actor)) {
+    return { ok: false, code: "FORBIDDEN" };
+  }
+  const ids = [...new Set(input.orderIds.filter((id) => isUuid(id)))];
+  if (ids.length === 0) {
+    return { ok: false, code: "VALIDATION_ERROR", message: "Vyberte alespoň jednu objednávku." };
+  }
+  const orders = await prisma.merchOrder.findMany({
+    where: { id: { in: ids } },
+    select: { id: true, status: true, archivedAt: true },
+  });
+  if (orders.length !== ids.length) {
+    return { ok: false, code: "NOT_FOUND" };
+  }
+  if (input.archived) {
+    const blocked = orders.filter((order) => order.status !== "FULFILLED" && order.status !== "CANCELLED");
+    if (blocked.length > 0) {
+      return {
+        ok: false,
+        code: "VALIDATION_ERROR",
+        message: "Archivovat lze jen vyřízené nebo stornované objednávky. Nevyřízenou objednávku nejdřív vyřiďte nebo stornujte.",
+      };
+    }
+  }
+  const now = new Date();
+  await prisma.$transaction(async (tx) => {
+    for (const order of orders) {
+      await tx.merchOrder.update({
+        where: { id: order.id },
+        data: { archivedAt: input.archived ? now : null },
+      });
+      await tx.auditLog.create({
+        data: {
+          actorId: input.actor.id,
+          action: input.archived ? "MERCH_ORDER_ARCHIVE" : "MERCH_ORDER_UNARCHIVE",
+          entityType: "MerchOrder",
+          entityId: order.id,
+          payload: { archived: input.archived },
+        },
+      });
+    }
+  });
+  return { ok: true, updated: orders.length };
+}
+
+export async function archiveClosedMerchOrders(input: {
+  actor: CurrentUser;
+}): Promise<
+  | { ok: true; updated: number }
+  | { ok: false; code: "FORBIDDEN" | "MODULE_DISABLED" }
+> {
+  if (!(await isModuleEnabled("merch"))) {
+    return { ok: false, code: "MODULE_DISABLED" };
+  }
+  if (!canManageMerchOrders(input.actor)) {
+    return { ok: false, code: "FORBIDDEN" };
+  }
+  const orders = await prisma.merchOrder.findMany({
+    where: {
+      archivedAt: null,
+      status: { in: ["FULFILLED", "CANCELLED"] },
+    },
+    select: { id: true },
+  });
+  if (orders.length === 0) {
+    return { ok: true, updated: 0 };
+  }
+  const result = await setMerchOrdersArchived({
+    actor: input.actor,
+    orderIds: orders.map((order) => order.id),
+    archived: true,
+  });
+  if (!result.ok) {
+    return { ok: false, code: result.code === "MODULE_DISABLED" ? "MODULE_DISABLED" : "FORBIDDEN" };
+  }
+  return result;
 }

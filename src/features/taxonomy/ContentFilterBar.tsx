@@ -18,6 +18,7 @@ export function ContentFilterBar({
   extraSelects,
   showViewToggle = false,
   showMandatoryToggle = false,
+  mandatoryLabel = "Povinné",
 }: {
   searchPlaceholder?: string;
   categories?: FilterOption[];
@@ -25,6 +26,7 @@ export function ContentFilterBar({
   extraSelects?: Array<{ name: string; label: string; options: FilterOption[] }>;
   showViewToggle?: boolean;
   showMandatoryToggle?: boolean;
+  mandatoryLabel?: string;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -45,7 +47,13 @@ export function ContentFilterBar({
       nadrizeny: searchParams.get("nadrizeny") ?? undefined,
       zobrazeni: searchParams.get("zobrazeni") ?? undefined,
       povinne: searchParams.get("povinne") ?? undefined,
+      stav: searchParams.get("stav") ?? undefined,
+      zalozka: searchParams.get("zalozka") ?? undefined,
+      objednavky: searchParams.get("objednavky") ?? undefined,
+      doplatek: searchParams.get("doplatek") ?? undefined,
+      razeni: searchParams.get("razeni") ?? undefined,
       tag: selectedTags,
+      ...Object.fromEntries((extraSelects ?? []).map((select) => [select.name, searchParams.get(select.name) ?? undefined])),
       ...overrides,
     };
     return next;
@@ -64,30 +72,31 @@ export function ContentFilterBar({
     Boolean(searchParams.get("role")) ||
     Boolean(searchParams.get("tym")) ||
     Boolean(searchParams.get("nadrizeny")) ||
+    Boolean(searchParams.get("razeni")) ||
+    (extraSelects ?? []).some((select) => Boolean(searchParams.get(select.name))) ||
     selectedTags.length > 0;
 
   const mandatoryActive = searchParams.get("povinne") === "1";
 
+  const mandatoryButton = showMandatoryToggle ? (
+    <Button
+      type="button"
+      size="sm"
+      variant={mandatoryActive ? "default" : "outline"}
+      aria-pressed={mandatoryActive}
+      className={
+        mandatoryActive
+          ? undefined
+          : "border-[var(--status-warning)] bg-[var(--status-warning-bg)] text-[var(--status-warning)]"
+      }
+      onClick={() => push({ povinne: mandatoryActive ? undefined : "1" })}
+    >
+      {mandatoryLabel}
+    </Button>
+  ) : null;
+
   return (
     <div className="mb-6 flex flex-col gap-3 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface-raised)] p-3 sm:p-4">
-      {showMandatoryToggle ? (
-        <div className="flex flex-wrap gap-2">
-          <Button
-            type="button"
-            size="sm"
-            variant={mandatoryActive ? "default" : "outline"}
-            aria-pressed={mandatoryActive}
-            className={
-              mandatoryActive
-                ? undefined
-                : "border-[var(--status-warning)] bg-[var(--status-warning-bg)] text-[var(--status-warning)]"
-            }
-            onClick={() => push({ povinne: mandatoryActive ? undefined : "1" })}
-          >
-            Povinné
-          </Button>
-        </div>
-      ) : null}
       <div className="flex flex-col gap-3 lg:flex-row lg:items-end">
         {searchPlaceholder ? (
           <label className="flex min-w-0 flex-1 flex-col gap-1 text-[length:12px] font-medium leading-4 text-[var(--text-muted)]">
@@ -164,8 +173,9 @@ export function ContentFilterBar({
           </div>
         ) : null}
       </div>
-      {tags.length > 0 ? (
+      {showMandatoryToggle || tags.length > 0 ? (
         <div className="flex flex-wrap gap-2">
+          {mandatoryButton}
           {tags.map((tag) => {
             const active = selectedTags.includes(tag.value);
             return (

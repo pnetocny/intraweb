@@ -90,7 +90,7 @@ export function PageEditorForm({ pageId, canPublish }: { pageId?: string; canPub
           return;
         }
       }
-      router.push("/sprava/aktuality");
+      router.push("/sprava/stranky");
       router.refresh();
     } finally {
       setPending(false);

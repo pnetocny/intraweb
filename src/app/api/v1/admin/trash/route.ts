@@ -13,8 +13,27 @@ function isTrashEntityType(value: unknown): value is TrashEntityType {
   return value === "ARTICLE" || value === "DOCUMENT" || value === "PAGE" || value === "FORM";
 }
 
-function moduleFor(entityType: TrashEntityType): "news" | "documents" {
-  return entityType === "DOCUMENT" || entityType === "FORM" ? "documents" : "news";
+function moduleFor(entityType: TrashEntityType): "news" | "documents" | null {
+  if (entityType === "DOCUMENT" || entityType === "FORM") {
+    return "documents";
+  }
+  if (entityType === "PAGE") {
+    return null;
+  }
+  return "news";
+}
+
+function permissionModuleFor(entityType: TrashEntityType): "news" | "documents" | "pages" | "forms" {
+  if (entityType === "DOCUMENT") {
+    return "documents";
+  }
+  if (entityType === "FORM") {
+    return "forms";
+  }
+  if (entityType === "PAGE") {
+    return "pages";
+  }
+  return "news";
 }
 
 export async function POST(req: Request) {
@@ -39,13 +58,16 @@ export async function POST(req: Request) {
   if (body.action === "purge" && !singleId && ids.length === 0) {
     return apiError("VALIDATION_ERROR");
   }
-  const moduleCheck = await requireModule(moduleFor(body.entityType));
-  if (isErrorResponse(moduleCheck)) {
-    return moduleCheck;
+  const moduleKey = moduleFor(body.entityType);
+  if (moduleKey) {
+    const moduleCheck = await requireModule(moduleKey);
+    if (isErrorResponse(moduleCheck)) {
+      return moduleCheck;
+    }
   }
 
   if (body.action === "restore") {
-    const permission = requireEditorAction(user, moduleFor(body.entityType), "canDelete");
+    const permission = requireEditorAction(user, permissionModuleFor(body.entityType), "canDelete");
     if (isErrorResponse(permission)) {
       return permission;
     }

@@ -5,7 +5,7 @@ import { PageHeader } from "@/components/shared/PageHeader";
 import { requireManagementAccess } from "@/lib/portal-access";
 import { ArticleEditorForm } from "@/features/news/ArticleEditorForm";
 import { getManagedArticle } from "@/features/news/article-service";
-import { hasEditorPermission } from "@/lib/permissions";
+import { canMarkMandatoryArticle, hasEditorPermission } from "@/lib/permissions";
 
 export default async function EditArticlePage({ params }: { params: Promise<{ id: string }> }) {
   const user = await requireManagementAccess("news");
@@ -20,6 +20,7 @@ export default async function EditArticlePage({ params }: { params: Promise<{ id
       <ArticleEditorForm
         articleId={article.id}
         canPublish={user.role === "ADMIN" || hasEditorPermission(user, "news", "canPublish")}
+        canMarkMandatory={canMarkMandatoryArticle(user)}
       />
     </div>
   );

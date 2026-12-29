@@ -3,6 +3,7 @@ import { writeAuditLog } from "@/lib/audit";
 import { isErrorResponse, requireUser } from "@/lib/require-user";
 import { requireAdmin } from "@/lib/require-editor";
 import { buildReadReceiptCsv, loadMandatoryReadReport } from "@/features/admin/read-receipt-report";
+import { isUuid } from "@/lib/uuid";
 
 export async function GET(req: Request) {
   const user = await requireUser(req);
@@ -19,8 +20,11 @@ export async function GET(req: Request) {
 
   const url = new URL(req.url);
   const articleId = url.searchParams.get("articleId") ?? undefined;
+  if (articleId && !isUuid(articleId)) {
+    return apiError("NOT_FOUND");
+  }
   const report = await loadMandatoryReadReport(articleId);
-  const csv = buildReadReceiptCsv(report);
+  const csv = buildReadReceiptCsv({ articles: report.articles });
 
   await writeAuditLog({
     actorId: user.id,

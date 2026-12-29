@@ -5,6 +5,11 @@ import { isUuid } from "@/lib/uuid";
 import type { CurrentUser } from "@/lib/current-user";
 import type { Role } from "@/generated/prisma/client";
 import { compareDirectoryPeople, formatDirectoryName } from "@/lib/people-directory";
+import {
+  EDITOR_PERMISSION_MODULES,
+  isEditorPermissionModule,
+  type EditorPermissionModule,
+} from "@/lib/editor-modules";
 
 const ROLES: Role[] = ["ADMIN", "EDITOR", "USER"];
 
@@ -14,6 +19,18 @@ export type ManagedUserGroup = {
   code: string;
   name: string;
   source: "AD" | "LOCAL";
+};
+
+export type ManagedEditorPermission = {
+  moduleKey: EditorPermissionModule;
+  canView: boolean;
+  canCreate: boolean;
+  canEdit: boolean;
+  canPublish: boolean;
+  canDelete: boolean;
+  canManage: boolean;
+  canMarkMandatory: boolean;
+  canViewReceipts: boolean;
 };
 
 export type ManagedUserRow = {
@@ -30,7 +47,82 @@ export type ManagedUserRow = {
   role: Role;
   isActive: boolean;
   groups: ManagedUserGroup[];
+  editorPermissions: ManagedEditorPermission[];
 };
+
+function emptyPermission(moduleKey: EditorPermissionModule): ManagedEditorPermission {
+  return {
+    moduleKey,
+    canView: false,
+    canCreate: false,
+    canEdit: false,
+    canPublish: false,
+    canDelete: false,
+    canManage: false,
+    canMarkMandatory: false,
+    canViewReceipts: false,
+  };
+}
+
+function mapEditorPermissions(
+  rows: Array<{
+    moduleKey: string;
+    canView: boolean;
+    canCreate: boolean;
+    canEdit: boolean;
+    canPublish: boolean;
+    canDelete: boolean;
+    canManage: boolean;
+    canMarkMandatory: boolean;
+    canViewReceipts: boolean;
+  }>,
+): ManagedEditorPermission[] {
+  return EDITOR_PERMISSION_MODULES.map((moduleKey) => {
+    const row = rows.find((permission) => permission.moduleKey === moduleKey);
+    if (!row) {
+      return emptyPermission(moduleKey);
+    }
+    return {
+      moduleKey,
+      canView: row.canView,
+      canCreate: row.canCreate,
+      canEdit: row.canEdit,
+      canPublish: row.canPublish,
+      canDelete: row.canDelete,
+      canManage: row.canManage,
+      canMarkMandatory: row.canMarkMandatory,
+      canViewReceipts: row.canViewReceipts,
+    };
+  });
+}
+
+function parseEditorPermissions(value: unknown): ManagedEditorPermission[] | { issue: string } {
+  if (!Array.isArray(value)) {
+    return { issue: "invalid_permissions" };
+  }
+  const parsed: ManagedEditorPermission[] = [];
+  for (const item of value) {
+    if (!item || typeof item !== "object") {
+      return { issue: "invalid_permissions" };
+    }
+    const row = item as Record<string, unknown>;
+    if (typeof row.moduleKey !== "string" || !isEditorPermissionModule(row.moduleKey)) {
+      return { issue: "invalid_module" };
+    }
+    parsed.push({
+      moduleKey: row.moduleKey,
+      canView: row.canView === true,
+      canCreate: row.canCreate === true,
+      canEdit: row.canEdit === true,
+      canPublish: row.canPublish === true,
+      canDelete: row.canDelete === true,
+      canManage: row.canManage === true,
+      canMarkMandatory: row.moduleKey === "news" && row.canMarkMandatory === true,
+      canViewReceipts: row.moduleKey === "news" && row.canViewReceipts === true,
+    });
+  }
+  return parsed;
+}
 
 function optionalText(value: unknown, max: number): string | null | undefined {
   if (value === undefined) {
@@ -77,7 +169,7 @@ export async function listManagedUsers(): Promise<{
 }> {
   const [users, groups] = await Promise.all([
     prisma.user.findMany({
-      include: { groups: { include: { group: true } } },
+      include: { groups: { include: { group: true } }, editorPermissions: true },
     }),
     prisma.groupDefinition.findMany({
       where: { isActive: true },
@@ -97,6 +189,7 @@ export async function listManagedUsers(): Promise<{
       managerId: user.managerId,
       role: user.role,
       isActive: user.isActive,
+      editorPermissions: mapEditorPermissions(user.editorPermissions),
       groups: user.groups.map((membership) => ({
         id: membership.group.id,
         category: membership.group.category,
@@ -134,6 +227,7 @@ export async function updateManagedUser(input: {
   role?: unknown;
   isActive?: unknown;
   groupIds?: unknown;
+  editorPermissions?: unknown;
 }): Promise<
   | { ok: true; user: ManagedUserRow }
   | {
@@ -245,6 +339,15 @@ export async function updateManagedUser(input: {
     }
   }
 
+  let nextPermissions: ManagedEditorPermission[] | undefined;
+  if (input.editorPermissions !== undefined) {
+    const parsed = parseEditorPermissions(input.editorPermissions);
+    if ("issue" in parsed) {
+      return { ok: false, code: "VALIDATION_ERROR", issue: parsed.issue };
+    }
+    nextPermissions = parsed;
+  }
+
   await prisma.$transaction(async (tx) => {
     await tx.user.update({
       where: { id: existing.id },
@@ -267,6 +370,52 @@ export async function updateManagedUser(input: {
         });
       }
     }
+    if (nextRole !== "EDITOR") {
+      await tx.editorPermission.deleteMany({ where: { userId: existing.id } });
+    } else if (nextPermissions) {
+      for (const permission of nextPermissions) {
+        const hasAny =
+          permission.canView ||
+          permission.canCreate ||
+          permission.canEdit ||
+          permission.canPublish ||
+          permission.canDelete ||
+          permission.canManage ||
+          permission.canMarkMandatory ||
+          permission.canViewReceipts;
+        if (!hasAny) {
+          await tx.editorPermission.deleteMany({
+            where: { userId: existing.id, moduleKey: permission.moduleKey },
+          });
+          continue;
+        }
+        await tx.editorPermission.upsert({
+          where: { userId_moduleKey: { userId: existing.id, moduleKey: permission.moduleKey } },
+          update: {
+            canView: permission.canView,
+            canCreate: permission.canCreate,
+            canEdit: permission.canEdit,
+            canPublish: permission.canPublish,
+            canDelete: permission.canDelete,
+            canManage: permission.canManage,
+            canMarkMandatory: permission.canMarkMandatory,
+            canViewReceipts: permission.canViewReceipts,
+          },
+          create: {
+            userId: existing.id,
+            moduleKey: permission.moduleKey,
+            canView: permission.canView,
+            canCreate: permission.canCreate,
+            canEdit: permission.canEdit,
+            canPublish: permission.canPublish,
+            canDelete: permission.canDelete,
+            canManage: permission.canManage,
+            canMarkMandatory: permission.canMarkMandatory,
+            canViewReceipts: permission.canViewReceipts,
+          },
+        });
+      }
+    }
   });
 
   await writeAuditLog({
@@ -278,6 +427,7 @@ export async function updateManagedUser(input: {
       role: nextRole,
       isActive: nextActive,
       managerId: managerId === undefined ? existing.managerId : managerId,
+      editorPermissions: nextRole === "EDITOR" ? nextPermissions ?? null : [],
     },
   });
 

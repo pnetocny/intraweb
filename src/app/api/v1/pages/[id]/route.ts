@@ -1,6 +1,6 @@
 import { apiError, apiSuccess } from "@/lib/api-error";
 import { isRecord, readJsonBody } from "@/lib/json-body";
-import { isErrorResponse, requireModule, requireUser } from "@/lib/require-user";
+import { isErrorResponse, requireUser } from "@/lib/require-user";
 import { requireEditorAction } from "@/lib/require-editor";
 import { hasEditorPermission } from "@/lib/permissions";
 import { prisma } from "@/lib/db";
@@ -42,7 +42,7 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
   if (isErrorResponse(user)) {
     return user;
   }
-  const permission = requireEditorAction(user, "news", "canEdit");
+  const permission = requireEditorAction(user, "pages", "canEdit");
   if (isErrorResponse(permission)) {
     return permission;
   }
@@ -54,7 +54,7 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
   if (!isRecord(body)) {
     return apiError("VALIDATION_ERROR");
   }
-  if (body.status === "PUBLISHED" && user.role !== "ADMIN" && !hasEditorPermission(user, "news", "canPublish")) {
+  if (body.status === "PUBLISHED" && user.role !== "ADMIN" && !hasEditorPermission(user, "pages", "canPublish")) {
     return apiError("FORBIDDEN");
   }
   const updated = await updatePage({
@@ -76,11 +76,7 @@ export async function DELETE(req: Request, context: { params: Promise<{ id: stri
   if (isErrorResponse(user)) {
     return user;
   }
-  const moduleCheck = await requireModule("news");
-  if (isErrorResponse(moduleCheck)) {
-    return moduleCheck;
-  }
-  const permission = requireEditorAction(user, "news", "canDelete");
+  const permission = requireEditorAction(user, "pages", "canDelete");
   if (isErrorResponse(permission)) {
     return permission;
   }

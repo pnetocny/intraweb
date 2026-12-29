@@ -1,11 +1,6 @@
 import { prisma } from "@/lib/db";
 import { loadAudienceMap, replaceAudience } from "@/lib/audience";
-import {
-  emptyFormBody,
-  parseFormBody,
-  validateBlockNoteContent,
-  type FormBody,
-} from "@/lib/blocknote-content";
+import { emptyFormBody, parseFormBody, validateBlockNoteContent, type FormBody } from "@/lib/blocknote-content";
 import { validateAndAttachBodyMedia } from "@/features/media/media-service";
 import { canPreviewContent, canReadPublishedContent, filterReaderContent } from "@/lib/content-access";
 import { isModuleEnabled } from "@/lib/modules";
@@ -13,6 +8,32 @@ import { slugifyTitle } from "@/lib/slug";
 import type { CurrentUser } from "@/lib/current-user";
 import type { Prisma } from "@/generated/prisma/client";
 import { isUuid } from "@/lib/uuid";
+import { hasEditorPermission } from "@/lib/permissions";
+import {
+  DEFAULT_WORKFLOW_CONFIG,
+  formWorkflowConfigSchema,
+  parseFormFields,
+  parseWorkflowConfig,
+  validateSubmissionPayload,
+  type FormWorkflowConfig,
+} from "@/features/forms/form-schema";
+import { notifyFormSubmissionSafe } from "@/lib/adapters/slack";
+
+export function canViewFormResponses(user: CurrentUser, form: { authorId: string }): boolean {
+  if (!user.isActive) {
+    return false;
+  }
+  if (user.role === "ADMIN") {
+    return true;
+  }
+  if (user.role !== "EDITOR") {
+    return false;
+  }
+  if (form.authorId === user.id) {
+    return true;
+  }
+  return hasEditorPermission(user, "forms", "canView") || hasEditorPermission(user, "forms", "canManage");
+}
 
 export async function listReaderForms(user: CurrentUser) {
   if (!(await isModuleEnabled("documents"))) {
@@ -62,6 +83,7 @@ export async function listManagedForms(user: CurrentUser, options?: { trash?: bo
   const forms = await prisma.formDefinition.findMany({
     where: options?.trash ? { deletedAt: { not: null } } : { deletedAt: null },
     orderBy: { updatedAt: "desc" },
+    include: { _count: { select: { submissions: true } } },
   });
   const audiences = await loadAudienceMap(
     "FORM",
@@ -73,9 +95,41 @@ export async function listManagedForms(user: CurrentUser, options?: { trash?: bo
       targetGroups: audiences.get(form.id) ?? [],
       moduleEnabled: true,
       status: form.status,
-      moduleKey: "documents",
+      moduleKey: "forms",
     }),
   );
+}
+
+export async function getManagedForm(user: CurrentUser, id: string) {
+  if (!isUuid(id)) {
+    return null;
+  }
+  const form = await prisma.formDefinition.findFirst({
+    where: { id, deletedAt: null },
+    include: { _count: { select: { submissions: true } } },
+  });
+  if (!form) {
+    return null;
+  }
+  const [audiences, audienceRows] = await Promise.all([
+    loadAudienceMap("FORM", [form.id]),
+    prisma.contentAudience.findMany({
+      where: { entityType: "FORM", entityId: form.id },
+      select: { groupId: true },
+    }),
+  ]);
+  if (
+    !canPreviewContent({
+      user,
+      targetGroups: audiences.get(form.id) ?? [],
+      moduleEnabled: true,
+      status: form.status,
+      moduleKey: "forms",
+    })
+  ) {
+    return null;
+  }
+  return { ...form, groupIds: audienceRows.map((row) => row.groupId) };
 }
 
 async function uniqueFormSlug(base: string, excludeId?: string): Promise<string> {
@@ -92,11 +146,15 @@ async function uniqueFormSlug(base: string, excludeId?: string): Promise<string>
 }
 
 function normalizeFormBody(value: unknown): FormBody | null {
-  const parsed = parseFormBody(value);
-  if (parsed) {
-    return parsed;
+  return parseFormBody(value);
+}
+
+function normalizeWorkflow(value: unknown): FormWorkflowConfig | null {
+  if (value === undefined) {
+    return DEFAULT_WORKFLOW_CONFIG;
   }
-  return null;
+  const parsed = formWorkflowConfigSchema.safeParse(value);
+  return parsed.success ? parsed.data : null;
 }
 
 export async function createForm(input: {
@@ -104,8 +162,17 @@ export async function createForm(input: {
   title: string;
   body: unknown;
   groupIds: string[];
+  workflowConfig?: unknown;
 }) {
   const body = normalizeFormBody(input.body) ?? emptyFormBody();
+  const fields = parseFormFields(body.fields);
+  if (!fields) {
+    return { ok: false as const, issue: "invalid_fields" };
+  }
+  const workflow = normalizeWorkflow(input.workflowConfig);
+  if (!workflow) {
+    return { ok: false as const, issue: "invalid_workflow" };
+  }
   const validation = validateBlockNoteContent(body.blocks);
   if (!validation.ok) {
     return { ok: false as const, issue: validation.issue };
@@ -114,7 +181,8 @@ export async function createForm(input: {
     data: {
       title: input.title.trim(),
       slug: await uniqueFormSlug(input.title),
-      body: body as unknown as Prisma.InputJsonValue,
+      body: { blocks: body.blocks, fields } as unknown as Prisma.InputJsonValue,
+      workflowConfig: workflow as unknown as Prisma.InputJsonValue,
       authorId: input.user.id,
       status: "DRAFT",
     },
@@ -140,6 +208,7 @@ export async function updateForm(input: {
   body?: unknown;
   groupIds?: string[];
   status?: "DRAFT" | "PUBLISHED" | "ARCHIVED";
+  workflowConfig?: unknown;
 }) {
   if (!isUuid(input.id)) {
     return { ok: false as const, issue: "not_found" };
@@ -155,7 +224,7 @@ export async function updateForm(input: {
       targetGroups: audiences.get(form.id) ?? [],
       moduleEnabled: true,
       status: form.status,
-      moduleKey: "documents",
+      moduleKey: "forms",
     })
   ) {
     return { ok: false as const, issue: "not_found" };
@@ -166,6 +235,10 @@ export async function updateForm(input: {
     const parsed = normalizeFormBody(input.body);
     if (!parsed) {
       return { ok: false as const, issue: "invalid_body" };
+    }
+    const fields = parseFormFields(parsed.fields);
+    if (!fields) {
+      return { ok: false as const, issue: "invalid_fields" };
     }
     const validation = validateBlockNoteContent(parsed.blocks);
     if (!validation.ok) {
@@ -180,7 +253,16 @@ export async function updateForm(input: {
     if (!mediaResult.ok) {
       return { ok: false as const, issue: mediaResult.issue };
     }
-    bodyJson = parsed as unknown as Prisma.InputJsonValue;
+    bodyJson = { blocks: parsed.blocks, fields } as unknown as Prisma.InputJsonValue;
+  }
+
+  let workflowJson: Prisma.InputJsonValue | undefined;
+  if (input.workflowConfig !== undefined) {
+    const workflow = normalizeWorkflow(input.workflowConfig);
+    if (!workflow) {
+      return { ok: false as const, issue: "invalid_workflow" };
+    }
+    workflowJson = workflow as unknown as Prisma.InputJsonValue;
   }
 
   const updated = await prisma.formDefinition.update({
@@ -192,6 +274,7 @@ export async function updateForm(input: {
           ? await uniqueFormSlug(input.title, form.id)
           : form.slug,
       body: bodyJson ?? (form.body as Prisma.InputJsonValue),
+      workflowConfig: workflowJson ?? (form.workflowConfig as Prisma.InputJsonValue),
       status: input.status ?? form.status,
     },
   });
@@ -199,6 +282,44 @@ export async function updateForm(input: {
     await replaceAudience("FORM", form.id, input.groupIds);
   }
   return { ok: true as const, form: updated };
+}
+
+async function notifyHandlers(input: {
+  formId: string;
+  formTitle: string;
+  workflow: FormWorkflowConfig;
+  actorId: string;
+}) {
+  const recipients = await prisma.user.findMany({
+    where: {
+      id: { in: input.workflow.notifyUserIds },
+      isActive: true,
+      inAppNotificationsEnabled: true,
+    },
+    select: { id: true },
+  });
+  if (recipients.length > 0) {
+    await prisma.notification.createMany({
+      data: recipients.map((recipient) => ({
+        userId: recipient.id,
+        type: "FORM_SUBMISSION",
+        title: "Nová odpověď na formulář",
+        body: `Formulář „${input.formTitle}“ má novou odpověď ke zpracování.`,
+        href: `/sprava/formulare/${input.formId}/odpovedi`,
+      })),
+    });
+  }
+  if (input.workflow.notifySlack) {
+    void notifyFormSubmissionSafe(
+      {
+        title: input.formTitle,
+        url: `/sprava/formulare/${input.formId}/odpovedi`,
+        anonymous: input.workflow.isAnonymous,
+      },
+      input.actorId,
+      input.formId,
+    );
+  }
 }
 
 export async function submitForm(input: {
@@ -211,18 +332,18 @@ export async function submitForm(input: {
     return { ok: false as const, issue: "not_found" };
   }
   const body = parseFormBody(form.body) ?? emptyFormBody();
-  for (const field of body.fields) {
-    const value = input.payload[field.id];
-    if (field.required) {
-      if (field.type === "checkbox" && value !== true) {
-        return { ok: false as const, issue: "required_field", field: field.id };
-      }
-      if (field.type !== "checkbox" && (typeof value !== "string" || !value.trim())) {
-        return { ok: false as const, issue: "required_field", field: field.id };
-      }
-    }
-    if (field.type === "select" && typeof value === "string" && value && !field.options.includes(value)) {
-      return { ok: false as const, issue: "invalid_option", field: field.id };
+  const validated = validateSubmissionPayload(body.fields, input.payload);
+  if (!validated.ok) {
+    return { ok: false as const, issue: validated.issue, field: validated.field };
+  }
+  const workflow = parseWorkflowConfig(form.workflowConfig);
+  if (!workflow.allowMultipleSubmissions) {
+    const existing = await prisma.formSubmission.findFirst({
+      where: { formId: form.id, userId: input.user.id },
+      select: { id: true },
+    });
+    if (existing) {
+      return { ok: false as const, issue: "already_submitted" };
     }
   }
 
@@ -230,8 +351,26 @@ export async function submitForm(input: {
     data: {
       formId: form.id,
       userId: input.user.id,
-      payload: input.payload as Prisma.InputJsonValue,
+      payload: validated.payload as Prisma.InputJsonValue,
     },
   });
-  return { ok: true as const, submission };
+  await notifyHandlers({
+    formId: form.id,
+    formTitle: form.title,
+    workflow,
+    actorId: input.user.id,
+  });
+  return {
+    ok: true as const,
+    submission: { id: submission.id, createdAt: submission.createdAt },
+    confirmationMessage: workflow.confirmationMessage,
+  };
+}
+
+export async function userAlreadySubmitted(formId: string, userId: string): Promise<boolean> {
+  const existing = await prisma.formSubmission.findFirst({
+    where: { formId, userId },
+    select: { id: true },
+  });
+  return Boolean(existing);
 }

@@ -1,4 +1,10 @@
-import { hasEditorPermission, type AccessUser } from "@/lib/permissions";
+import {
+  canManageCategories,
+  canOpenMandatoryReadOverview,
+  canViewManagedTags,
+  hasEditorPermission,
+  type AccessUser,
+} from "@/lib/permissions";
 import { MODULE_KEYS, type ModuleKey } from "@/lib/module-keys";
 
 export type NavItem = {
@@ -34,7 +40,7 @@ const MODULE_NAV: NavItem[] = [
     moduleKey: "documents",
     children: [
       { id: "documents-library", label: "Knihovna", href: "/dokumenty", moduleKey: "documents" },
-      { id: "documents-forms", label: "Formuláře", href: "/dokumenty/formulare", moduleKey: "documents" },
+      { id: "documents-forms", label: "Formuláře", href: "/formulare", moduleKey: "documents" },
     ],
   },
   {
@@ -62,13 +68,101 @@ const MODULE_NAV: NavItem[] = [
   { id: "chatbot", label: "AI Chatbot", href: "/asistent", moduleKey: "chatbot" },
 ];
 
-const MANAGEMENT_CHILDREN: Array<NavItem & { editorModule: ModuleKey }> = [
-  { id: "manage-news", label: "Aktuality", href: "/sprava/aktuality", editorModule: "news", moduleKey: "news" },
-  { id: "manage-documents", label: "Dokumenty", href: "/sprava/dokumenty", editorModule: "documents", moduleKey: "documents" },
-  { id: "manage-people", label: "Lidé", href: "/sprava/lide", editorModule: "people", moduleKey: "people" },
-  { id: "manage-merch", label: "Merch", href: "/sprava/merch", editorModule: "merch", moduleKey: "merch" },
-  { id: "manage-attendance", label: "Docházka", href: "/sprava/dochazka", editorModule: "attendance", moduleKey: "attendance" },
-  { id: "manage-calendar", label: "Kalendář", href: "/sprava/kalendar", editorModule: "calendar", moduleKey: "calendar" },
+export type NavAccessOptions = {
+  authoredMandatoryRead?: boolean;
+};
+
+type ManagementChild = NavItem & {
+  visible: (
+    user: AccessUser,
+    enabledModules: ReadonlySet<ModuleKey>,
+    options: NavAccessOptions,
+  ) => boolean;
+};
+
+function canManageEditorModule(user: AccessUser, moduleKey: string): boolean {
+  if (user.role === "ADMIN") {
+    return true;
+  }
+  return hasEditorPermission(user, moduleKey, "canView") || hasEditorPermission(user, moduleKey, "canManage");
+}
+
+const MANAGEMENT_CHILDREN: ManagementChild[] = [
+  {
+    id: "manage-news",
+    label: "Aktuality",
+    href: "/sprava/aktuality",
+    moduleKey: "news",
+    visible: (user, enabled) => enabled.has("news") && canManageEditorModule(user, "news"),
+  },
+  {
+    id: "manage-pages",
+    label: "Stránky",
+    href: "/sprava/stranky",
+    visible: (user) => canManageEditorModule(user, "pages"),
+  },
+  {
+    id: "manage-documents",
+    label: "Dokumenty",
+    href: "/sprava/dokumenty",
+    moduleKey: "documents",
+    visible: (user, enabled) => enabled.has("documents") && canManageEditorModule(user, "documents"),
+  },
+  {
+    id: "manage-forms",
+    label: "Formuláře",
+    href: "/sprava/formulare",
+    moduleKey: "documents",
+    visible: (user, enabled) => enabled.has("documents") && canManageEditorModule(user, "forms"),
+  },
+  {
+    id: "manage-mandatory",
+    label: "Povinné čtení",
+    href: "/sprava/povinne-cteni",
+    moduleKey: "news",
+    visible: (user, enabled, options) =>
+      enabled.has("news") && canOpenMandatoryReadOverview(user, options.authoredMandatoryRead === true),
+  },
+  {
+    id: "manage-people",
+    label: "Lidé",
+    href: "/sprava/lide",
+    moduleKey: "people",
+    visible: (user, enabled) => enabled.has("people") && canManageEditorModule(user, "people"),
+  },
+  {
+    id: "manage-merch",
+    label: "Merch",
+    href: "/sprava/merch",
+    moduleKey: "merch",
+    visible: (user, enabled) => enabled.has("merch") && canManageEditorModule(user, "merch"),
+  },
+  {
+    id: "manage-attendance",
+    label: "Docházka",
+    href: "/sprava/dochazka",
+    moduleKey: "attendance",
+    visible: (user, enabled) => enabled.has("attendance") && canManageEditorModule(user, "attendance"),
+  },
+  {
+    id: "manage-calendar",
+    label: "Kalendář",
+    href: "/sprava/kalendar",
+    moduleKey: "calendar",
+    visible: (user, enabled) => enabled.has("calendar") && canManageEditorModule(user, "calendar"),
+  },
+  {
+    id: "manage-categories",
+    label: "Kategorie",
+    href: "/sprava/kategorie",
+    visible: (user) => canManageCategories(user),
+  },
+  {
+    id: "manage-tags",
+    label: "Štítky",
+    href: "/sprava/stitky",
+    visible: (user) => canViewManagedTags(user),
+  },
 ];
 
 const SETTINGS_NAV: NavItem = {
@@ -83,7 +177,6 @@ const SETTINGS_NAV: NavItem = {
     { id: "settings-quick-links", label: "Rychlé odkazy", href: "/nastaveni/rychle-odkazy" },
     { id: "settings-integrations", label: "Integrace", href: "/nastaveni/integrace" },
     { id: "settings-audit", label: "Audit", href: "/nastaveni/audit" },
-    { id: "settings-tags", label: "Štítky", href: "/nastaveni/stitky" },
     { id: "settings-mandatory", label: "Povinné čtení", href: "/nastaveni/povinne-cteni" },
   ],
 };
@@ -109,10 +202,7 @@ function isModuleVisible(moduleKey: ModuleKey | undefined, enabledModules: Reado
 }
 
 function canManageModule(user: AccessUser, moduleKey: ModuleKey): boolean {
-  if (user.role === "ADMIN") {
-    return true;
-  }
-  return hasEditorPermission(user, moduleKey, "canView") || hasEditorPermission(user, moduleKey, "canManage");
+  return canManageEditorModule(user, moduleKey);
 }
 
 export function pageNavChildren(pages: readonly ReaderPageNavLink[]): NavItem[] {
@@ -128,6 +218,7 @@ export function buildSidebarNav(
   user: AccessUser,
   enabledModuleKeys: readonly ModuleKey[],
   pageLinks: readonly ReaderPageNavLink[] = [],
+  options: NavAccessOptions = {},
 ): NavItem[] {
   const enabledModules = new Set(enabledModuleKeys);
   const items: NavItem[] = [];
@@ -147,8 +238,8 @@ export function buildSidebarNav(
     });
   }
 
-  const managementChildren = MANAGEMENT_CHILDREN.filter(
-    (child) => enabledModules.has(child.editorModule) && canManageModule(user, child.editorModule),
+  const managementChildren = MANAGEMENT_CHILDREN.filter((child) =>
+    child.visible(user, enabledModules, options),
   ).map((child) => ({
     id: child.id,
     label: child.label,
@@ -187,8 +278,9 @@ export function buildSearchNavItems(
   user: AccessUser,
   enabledModuleKeys: readonly ModuleKey[],
   pageLinks: readonly ReaderPageNavLink[] = [],
+  options: NavAccessOptions = {},
 ): Array<{ id: string; label: string; href: string; group: string }> {
-  const items = flattenNavItems(buildSidebarNav(user, enabledModuleKeys, pageLinks)).map((item) => ({
+  const items = flattenNavItems(buildSidebarNav(user, enabledModuleKeys, pageLinks, options)).map((item) => ({
     id: item.id,
     label: item.label,
     href: item.href,
@@ -271,13 +363,21 @@ export function canAccessSettings(user: AccessUser | null | undefined): boolean 
   return Boolean(user && user.isActive && user.role === "ADMIN");
 }
 
+export type ManagementAccessKey = ModuleKey | "pages" | "forms";
+
 export function canAccessManagement(
   user: AccessUser | null | undefined,
-  moduleKey: ModuleKey,
+  moduleKey: ManagementAccessKey,
   enabledModules: readonly ModuleKey[],
 ): boolean {
   if (!user || user.isActive !== true) {
     return false;
+  }
+  if (moduleKey === "pages") {
+    return canManageEditorModule(user, "pages");
+  }
+  if (moduleKey === "forms") {
+    return enabledModules.includes("documents") && canManageEditorModule(user, "forms");
   }
   if (!enabledModules.includes(moduleKey)) {
     return false;

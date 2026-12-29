@@ -74,7 +74,7 @@ export async function listManagedPages(user: CurrentUser, options?: { trash?: bo
         targetGroups: audiences.get(page.id) ?? [],
         moduleEnabled: true,
         status: page.status,
-        moduleKey: "news",
+        moduleKey: "pages",
       }),
     )
     .map((page) => ({
@@ -104,7 +104,7 @@ export async function getManagedPage(user: CurrentUser, id: string) {
       targetGroups: audiences.get(page.id) ?? [],
       moduleEnabled: true,
       status: page.status,
-      moduleKey: "news",
+      moduleKey: "pages",
     })
   ) {
     return null;
@@ -184,7 +184,7 @@ export async function updatePage(input: {
       targetGroups: audiences.get(page.id) ?? [],
       moduleEnabled: true,
       status: page.status,
-      moduleKey: "news",
+      moduleKey: "pages",
     })
   ) {
     return { ok: false as const, issue: "not_found" };

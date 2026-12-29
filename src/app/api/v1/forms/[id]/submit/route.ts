@@ -37,9 +37,18 @@ export async function POST(req: Request, context: { params: Promise<{ id: string
     if (result.issue === "not_found") {
       return apiError("NOT_FOUND");
     }
+    if (result.issue === "already_submitted") {
+      return apiError("CONFLICT", {
+        details: [{ field: "payload", issue: "already_submitted" }],
+        message: "Tento formulář jste už odeslali.",
+      });
+    }
     return apiError("VALIDATION_ERROR", {
       details: [{ field: result.field ?? "payload", issue: result.issue }],
     });
   }
-  return apiSuccess({ data: result.submission }, { status: 201 });
+  return apiSuccess(
+    { data: { ...result.submission, confirmationMessage: result.confirmationMessage } },
+    { status: 201 },
+  );
 }

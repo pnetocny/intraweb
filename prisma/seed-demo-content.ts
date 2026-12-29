@@ -1,6 +1,8 @@
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
+import { crc32 } from "node:zlib";
+import * as XLSX from "xlsx";
 import type { GroupCategory, Prisma, PrismaClient } from "../src/generated/prisma/client";
 import { validateAndAttachBodyMedia } from "../src/features/media/media-service";
 import { validateMediaImage } from "../src/lib/media-uploads";
@@ -173,6 +175,185 @@ async function replaceAudience(
   }
 }
 
+function zipStore(files: Array<{ name: string; content: string }>): Buffer {
+  const locals: Buffer[] = [];
+  const centrals: Buffer[] = [];
+  let offset = 0;
+  for (const file of files) {
+    const name = Buffer.from(file.name, "utf8");
+    const data = Buffer.from(file.content, "utf8");
+    const crc = crc32(data);
+    const local = Buffer.alloc(30);
+    local.writeUInt32LE(0x04034b50, 0);
+    local.writeUInt16LE(20, 4);
+    local.writeUInt16LE(0, 6);
+    local.writeUInt16LE(0, 8);
+    local.writeUInt16LE(0, 10);
+    local.writeUInt16LE(0, 12);
+    local.writeUInt32LE(crc >>> 0, 14);
+    local.writeUInt32LE(data.length, 18);
+    local.writeUInt32LE(data.length, 22);
+    local.writeUInt16LE(name.length, 26);
+    local.writeUInt16LE(0, 28);
+    const localFull = Buffer.concat([local, name, data]);
+    locals.push(localFull);
+
+    const central = Buffer.alloc(46);
+    central.writeUInt32LE(0x02014b50, 0);
+    central.writeUInt16LE(20, 4);
+    central.writeUInt16LE(20, 6);
+    central.writeUInt16LE(0, 8);
+    central.writeUInt16LE(0, 10);
+    central.writeUInt16LE(0, 12);
+    central.writeUInt16LE(0, 14);
+    central.writeUInt32LE(crc >>> 0, 16);
+    central.writeUInt32LE(data.length, 20);
+    central.writeUInt32LE(data.length, 24);
+    central.writeUInt16LE(name.length, 28);
+    central.writeUInt16LE(0, 30);
+    central.writeUInt16LE(0, 32);
+    central.writeUInt16LE(0, 34);
+    central.writeUInt16LE(0, 36);
+    central.writeUInt32LE(0, 38);
+    central.writeUInt32LE(offset, 42);
+    centrals.push(Buffer.concat([central, name]));
+    offset += localFull.length;
+  }
+  const centralDir = Buffer.concat(centrals);
+  const eocd = Buffer.alloc(22);
+  eocd.writeUInt32LE(0x06054b50, 0);
+  eocd.writeUInt16LE(0, 4);
+  eocd.writeUInt16LE(0, 6);
+  eocd.writeUInt16LE(files.length, 8);
+  eocd.writeUInt16LE(files.length, 10);
+  eocd.writeUInt32LE(centralDir.length, 12);
+  eocd.writeUInt32LE(offset, 16);
+  eocd.writeUInt16LE(0, 20);
+  return Buffer.concat([...locals, centralDir, eocd]);
+}
+
+function buildDemoPdf(text: string): Buffer {
+  const escaped = text.replace(/\\/g, "\\\\").replace(/\(/g, "\\(").replace(/\)/g, "\\)");
+  const stream = `BT /F1 12 Tf 72 720 Td (${escaped}) Tj ET`;
+  const objects = [
+    "1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n",
+    "2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj\n",
+    "3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >> endobj\n",
+    `4 0 obj << /Length ${Buffer.byteLength(stream, "utf8")} >> stream\n${stream}\nendstream endobj\n`,
+    "5 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj\n",
+  ];
+  let pdf = "%PDF-1.4\n";
+  const offsets = [0];
+  for (const object of objects) {
+    offsets.push(Buffer.byteLength(pdf, "utf8"));
+    pdf += object;
+  }
+  const xrefStart = Buffer.byteLength(pdf, "utf8");
+  pdf += "xref\n0 6\n0000000000 65535 f \n";
+  for (let index = 1; index <= 5; index += 1) {
+    pdf += `${String(offsets[index]).padStart(10, "0")} 00000 n \n`;
+  }
+  pdf += `trailer << /Size 6 /Root 1 0 R >>\nstartxref\n${xrefStart}\n%%EOF\n`;
+  return Buffer.from(pdf, "utf8");
+}
+
+function buildDemoDocx(text: string): Buffer {
+  const escaped = text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  return zipStore([
+    {
+      name: "[Content_Types].xml",
+      content:
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+        '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+        '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+        '<Default Extension="xml" ContentType="application/xml"/>' +
+        '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>' +
+        "</Types>",
+    },
+    {
+      name: "_rels/.rels",
+      content:
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+        '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>' +
+        "</Relationships>",
+    },
+    {
+      name: "word/document.xml",
+      content:
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+        '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">' +
+        `<w:body><w:p><w:r><w:t>${escaped}</w:t></w:r></w:p></w:body></w:document>`,
+    },
+  ]);
+}
+
+function buildDemoXlsx(rows: string[][]): Buffer {
+  const workbook = XLSX.utils.book_new();
+  const sheet = XLSX.utils.aoa_to_sheet(rows);
+  XLSX.utils.book_append_sheet(workbook, sheet, "Prehled");
+  return XLSX.write(workbook, { type: "buffer", bookType: "xlsx" }) as Buffer;
+}
+
+async function writeBinaryDocument(input: {
+  prisma: SeedPrisma;
+  uploadDir: string;
+  storagePath: string;
+  fileName: string;
+  mimeType: string;
+  title: string;
+  description: string;
+  bytes: Buffer;
+  categoryId: string;
+  uploadedById: string;
+  tagIds: string[];
+  groups: Map<string, string>;
+  audience: Array<{ category: GroupCategory; code: string }>;
+  isQuickLink?: boolean;
+}) {
+  const { writeFile } = await import("node:fs/promises");
+  await writeFile(path.join(input.uploadDir, input.storagePath), input.bytes);
+  const existing = await input.prisma.document.findFirst({
+    where: { OR: [{ storagePath: input.storagePath }, { fileName: input.fileName }] },
+  });
+  const document = existing
+    ? await input.prisma.document.update({
+        where: { id: existing.id },
+        data: {
+          title: input.title,
+          description: input.description,
+          fileName: input.fileName,
+          mimeType: input.mimeType,
+          byteSize: input.bytes.byteLength,
+          checksumSha256: createHash("sha256").update(input.bytes).digest("hex"),
+          storagePath: input.storagePath,
+          status: "PUBLISHED",
+          deletedAt: null,
+          categoryId: input.categoryId,
+          uploadedById: input.uploadedById,
+          isQuickLink: input.isQuickLink ?? false,
+        },
+      })
+    : await input.prisma.document.create({
+        data: {
+          title: input.title,
+          description: input.description,
+          categoryId: input.categoryId,
+          fileName: input.fileName,
+          mimeType: input.mimeType,
+          byteSize: input.bytes.byteLength,
+          storagePath: input.storagePath,
+          checksumSha256: createHash("sha256").update(input.bytes).digest("hex"),
+          status: "PUBLISHED",
+          uploadedById: input.uploadedById,
+          isQuickLink: input.isQuickLink ?? false,
+        },
+      });
+  await replaceTags(input.prisma, "document", document.id, input.tagIds);
+  await replaceAudience(input.prisma, "DOCUMENT", document.id, input.groups, input.audience);
+  return document;
+}
+
 async function writeTextDocument(input: {
   prisma: SeedPrisma;
   uploadDir: string;
@@ -188,48 +369,11 @@ async function writeTextDocument(input: {
   audience: Array<{ category: GroupCategory; code: string }>;
   isQuickLink?: boolean;
 }) {
-  const bytes = Buffer.from(input.body, "utf8");
-  const { writeFile } = await import("node:fs/promises");
-  await writeFile(path.join(input.uploadDir, input.storagePath), bytes);
-    const existing = await input.prisma.document.findFirst({
-      where: { OR: [{ storagePath: input.storagePath }, { fileName: input.fileName }] },
-    });
-  const document = existing
-    ? await input.prisma.document.update({
-        where: { id: existing.id },
-        data: {
-          title: input.title,
-          description: input.description,
-          fileName: input.fileName,
-          mimeType: "text/plain",
-          byteSize: bytes.byteLength,
-          checksumSha256: createHash("sha256").update(bytes).digest("hex"),
-          storagePath: input.storagePath,
-          status: "PUBLISHED",
-          deletedAt: null,
-          categoryId: input.categoryId,
-          uploadedById: input.uploadedById,
-          isQuickLink: input.isQuickLink ?? false,
-        },
-      })
-    : await input.prisma.document.create({
-        data: {
-          title: input.title,
-          description: input.description,
-          categoryId: input.categoryId,
-          fileName: input.fileName,
-          mimeType: "text/plain",
-          byteSize: bytes.byteLength,
-          storagePath: input.storagePath,
-          checksumSha256: createHash("sha256").update(bytes).digest("hex"),
-          status: "PUBLISHED",
-          uploadedById: input.uploadedById,
-          isQuickLink: input.isQuickLink ?? false,
-        },
-      });
-  await replaceTags(input.prisma, "document", document.id, input.tagIds);
-  await replaceAudience(input.prisma, "DOCUMENT", document.id, input.groups, input.audience);
-  return document;
+  return writeBinaryDocument({
+    ...input,
+    mimeType: "text/plain",
+    bytes: Buffer.from(input.body, "utf8"),
+  });
 }
 
 export async function seedDemoContent(input: {
@@ -409,7 +553,7 @@ export async function seedDemoContent(input: {
         categoryId: item.categoryId,
         isMandatory: item.mandatory ?? false,
         coverPath: item.coverPath,
-        publishedAt: new Date("2026-12-01T08:00:00.000Z"),
+        publishedAt: new Date("2026-12-20T08:00:00.000Z"),
         deletedAt: null,
       },
       create: {
@@ -423,7 +567,7 @@ export async function seedDemoContent(input: {
         coverPath: item.coverPath,
         isMandatory: item.mandatory ?? false,
         version: 1,
-        publishedAt: new Date("2026-12-01T08:00:00.000Z"),
+        publishedAt: new Date("2026-12-20T08:00:00.000Z"),
       },
     });
     await replaceTags(prisma, "article", article.id, item.tagIds);
@@ -649,5 +793,54 @@ export async function seedDemoContent(input: {
     groups,
     audience: [],
     isQuickLink: true,
+  });
+
+  await writeBinaryDocument({
+    prisma,
+    uploadDir,
+    storagePath: "33333333-3333-4333-8333-000000000011.pdf",
+    fileName: "vnitrni-sdeleni-pdf.pdf",
+    mimeType: "application/pdf",
+    title: "Vnitřní sdělení PDF",
+    description: "Ukázkový publikovaný PDF dokument pro knihovnu a RAG.",
+    bytes: buildDemoPdf("Vnitrni sdeleni PDF. Tento dokument slouzi jako ukazka knihovny intrawebu."),
+    categoryId: metodika.id,
+    uploadedById: authorId,
+    tagIds: [tags.provoz.id],
+    groups,
+    audience: [],
+  });
+  await writeBinaryDocument({
+    prisma,
+    uploadDir,
+    storagePath: "33333333-3333-4333-8333-000000000012.docx",
+    fileName: "pokyny-docx.docx",
+    mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    title: "Pokyny DOCX",
+    description: "Ukázkový publikovaný DOCX dokument pro knihovnu a RAG.",
+    bytes: buildDemoDocx("Pokyny DOCX. Tento dokument slouzi jako ukazka knihovny intrawebu."),
+    categoryId: hr.id,
+    uploadedById: authorId,
+    tagIds: [tags.hr.id],
+    groups,
+    audience: [],
+  });
+  await writeBinaryDocument({
+    prisma,
+    uploadDir,
+    storagePath: "33333333-3333-4333-8333-000000000013.xlsx",
+    fileName: "prehled-xlsx.xlsx",
+    mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    title: "Přehled XLSX",
+    description: "Ukázkový publikovaný XLSX dokument pro knihovnu a RAG.",
+    bytes: buildDemoXlsx([
+      ["Polozka", "Hodnota"],
+      ["Ukazka", "Prehled XLSX pro knihovnu intrawebu"],
+    ]),
+    categoryId: novinky.id,
+    uploadedById: authorId,
+    tagIds: [tags.provoz.id],
+    groups,
+    audience: [],
   });
 }

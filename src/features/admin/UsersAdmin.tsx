@@ -11,7 +11,13 @@ import {
   AUDIENCE_COLUMN_ORDER,
   catalogSortIndex,
 } from "@/lib/group-catalog";
-import type { ManagedUserGroup, ManagedUserRow } from "@/features/admin/users-service";
+import type { ManagedEditorPermission, ManagedUserGroup, ManagedUserRow } from "@/features/admin/users-service";
+import {
+  EDITOR_PERMISSION_ACTION_LABELS,
+  EDITOR_PERMISSION_ACTIONS,
+  EDITOR_PERMISSION_MODULE_LABELS,
+  EDITOR_PERMISSION_MODULES,
+} from "@/lib/editor-modules";
 
 export function UsersAdmin({
   users,
@@ -37,6 +43,9 @@ export function UsersAdmin({
   const [role, setRole] = useState(selected?.role ?? "USER");
   const [isActive, setIsActive] = useState(selected?.isActive ?? true);
   const [groupIds, setGroupIds] = useState<string[]>(selected?.groups.map((group) => group.id) ?? []);
+  const [editorPermissions, setEditorPermissions] = useState<ManagedEditorPermission[]>(
+    selected?.editorPermissions ?? [],
+  );
 
   const columns = useMemo(() => {
     return AUDIENCE_COLUMN_ORDER.map((category) => ({
@@ -59,6 +68,7 @@ export function UsersAdmin({
     setRole(user.role);
     setIsActive(user.isActive);
     setGroupIds(user.groups.map((group) => group.id));
+    setEditorPermissions(user.editorPermissions);
     setError(null);
   }
 
@@ -79,7 +89,9 @@ export function UsersAdmin({
               onClick={() => loadUser(user)}
             >
               <span className="block font-medium text-[var(--text-primary)]">{user.displayName}</span>
-              <span className="block text-[var(--text-muted)]">{user.email}</span>
+              <span className="block text-[var(--text-muted)]">
+                {user.email} · {user.role}
+              </span>
             </button>
           </li>
         ))}
@@ -102,6 +114,7 @@ export function UsersAdmin({
               role,
               isActive,
               groupIds,
+              editorPermissions: role === "EDITOR" ? editorPermissions : [],
             }),
           })
             .then(async (response) => {
@@ -261,6 +274,88 @@ export function UsersAdmin({
             ))}
           </div>
         </fieldset>
+        {role === "EDITOR" ? (
+          <fieldset className="flex flex-col gap-3">
+            <legend className="text-[length:14px] font-medium text-[var(--text-primary)]">Oprávnění editora</legend>
+            <p className="text-[length:12px] text-[var(--text-muted)]">
+              Zaškrtněte, co editor smí v jednotlivých modulech. Bez záznamu nemá k modulu žádná editorská práva.
+            </p>
+            <div className="overflow-x-auto rounded-[var(--radius)] border border-[var(--border)]">
+              <table className="w-full min-w-[760px] text-left text-[length:13px]">
+                <thead className="bg-[var(--surface-muted)]">
+                  <tr>
+                    <th className="px-3 py-2">Modul</th>
+                    {EDITOR_PERMISSION_ACTIONS.map((action) => (
+                      <th key={action} className="px-2 py-2 font-medium">
+                        {EDITOR_PERMISSION_ACTION_LABELS[action]}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {EDITOR_PERMISSION_MODULES.map((moduleKey) => {
+                    const row =
+                      editorPermissions.find((permission) => permission.moduleKey === moduleKey) ?? {
+                        moduleKey,
+                        canView: false,
+                        canCreate: false,
+                        canEdit: false,
+                        canPublish: false,
+                        canDelete: false,
+                        canManage: false,
+                        canMarkMandatory: false,
+                        canViewReceipts: false,
+                      };
+                    return (
+                      <tr key={moduleKey} className="border-t border-[var(--border)]">
+                        <td className="px-3 py-2 font-medium text-[var(--text-primary)]">
+                          {EDITOR_PERMISSION_MODULE_LABELS[moduleKey]}
+                        </td>
+                        {EDITOR_PERMISSION_ACTIONS.map((action) => {
+                          const disabled =
+                            (action === "canMarkMandatory" || action === "canViewReceipts") && moduleKey !== "news";
+                          return (
+                            <td key={action} className="px-2 py-2">
+                              <Checkbox
+                                checked={row[action]}
+                                disabled={disabled}
+                                aria-label={`${EDITOR_PERMISSION_MODULE_LABELS[moduleKey]}: ${EDITOR_PERMISSION_ACTION_LABELS[action]}`}
+                                onChange={(event) => {
+                                  const checked = event.target.checked;
+                                  setEditorPermissions((current) => {
+                                    const next = EDITOR_PERMISSION_MODULES.map((key) => {
+                                      const existing =
+                                        current.find((permission) => permission.moduleKey === key) ?? {
+                                          moduleKey: key,
+                                          canView: false,
+                                          canCreate: false,
+                                          canEdit: false,
+                                          canPublish: false,
+                                          canDelete: false,
+                                          canManage: false,
+                                          canMarkMandatory: false,
+                                          canViewReceipts: false,
+                                        };
+                                      if (key !== moduleKey) {
+                                        return existing;
+                                      }
+                                      return { ...existing, [action]: checked };
+                                    });
+                                    return next;
+                                  });
+                                }}
+                              />
+                            </td>
+                          );
+                        })}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </fieldset>
+        ) : null}
         <Button type="submit">Uložit uživatele</Button>
       </form>
     </div>

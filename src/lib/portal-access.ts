@@ -1,9 +1,15 @@
 import { notFound, redirect } from "next/navigation";
 import { getCurrentUserFromCookies } from "@/lib/session-user";
 import { isModuleEnabled, listEnabledModules } from "@/lib/modules";
-import { canAccessManagement, canAccessSettings } from "@/lib/navigation";
+import { canAccessManagement, canAccessSettings, type ManagementAccessKey } from "@/lib/navigation";
 import type { CurrentUser } from "@/lib/current-user";
 import type { ModuleKey } from "@/lib/module-keys";
+import {
+  canManageCategories,
+  canOpenMandatoryReadOverview,
+  canViewManagedTags,
+} from "@/lib/permissions";
+import { hasAuthoredPublishedMandatoryArticle } from "@/features/admin/read-receipt-report";
 
 export async function requirePortalUser(): Promise<CurrentUser> {
   const user = await getCurrentUserFromCookies();
@@ -28,10 +34,39 @@ export async function requireSettingsAdmin(): Promise<CurrentUser> {
   return user;
 }
 
-export async function requireManagementAccess(moduleKey: ModuleKey): Promise<CurrentUser> {
+export async function requireManagementAccess(moduleKey: ManagementAccessKey): Promise<CurrentUser> {
   const user = await requirePortalUser();
   const enabledModules = await listEnabledModules();
   if (!canAccessManagement(user, moduleKey, enabledModules)) {
+    notFound();
+  }
+  return user;
+}
+
+export async function requireCategoryManagement(): Promise<CurrentUser> {
+  const user = await requirePortalUser();
+  if (!canManageCategories(user)) {
+    notFound();
+  }
+  return user;
+}
+
+export async function requireTagManagement(): Promise<CurrentUser> {
+  const user = await requirePortalUser();
+  if (!canViewManagedTags(user)) {
+    notFound();
+  }
+  return user;
+}
+
+export async function requireMandatoryReadManagement(): Promise<CurrentUser> {
+  const user = await requirePortalUser();
+  const newsEnabled = await isModuleEnabled("news");
+  if (!newsEnabled) {
+    notFound();
+  }
+  const authored = user.role === "EDITOR" ? await hasAuthoredPublishedMandatoryArticle(user.id) : false;
+  if (!canOpenMandatoryReadOverview(user, authored)) {
     notFound();
   }
   return user;

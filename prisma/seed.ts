@@ -317,6 +317,8 @@ async function main() {
       canPublish: false,
       canDelete: false,
       canManage: false,
+      canMarkMandatory: false,
+      canViewReceipts: false,
     },
     create: {
       userId: editorId,
@@ -327,7 +329,12 @@ async function main() {
       canPublish: false,
       canDelete: false,
       canManage: false,
+      canMarkMandatory: false,
+      canViewReceipts: false,
     },
+  });
+  await prisma.editorPermission.deleteMany({
+    where: { userId: editorId, moduleKey: { not: "news" } },
   });
 
   const authorId = users.get("T5");
@@ -390,6 +397,47 @@ async function main() {
       },
     });
   }
+
+  const editorMandatory = await prisma.article.upsert({
+    where: { slug: "testovaci-povinna-zprava-editora" },
+    update: {
+      title: "Testovací povinná zpráva editora",
+      perex: "Povinná zpráva autora T4 pro kontrolu přehledu potvrzení.",
+      status: "PUBLISHED",
+      isMandatory: true,
+      version: 1,
+      publishedAt: new Date("2026-12-21T08:00:00.000Z"),
+      deletedAt: null,
+      authorId: editorId,
+      categoryId: newsCategory.id,
+      body: [
+        {
+          type: "paragraph",
+          content: [{ type: "text", text: "Testovací povinná zpráva editora T4.", styles: {} }],
+        },
+      ],
+    },
+    create: {
+      title: "Testovací povinná zpráva editora",
+      slug: "testovaci-povinna-zprava-editora",
+      perex: "Povinná zpráva autora T4 pro kontrolu přehledu potvrzení.",
+      body: [
+        {
+          type: "paragraph",
+          content: [{ type: "text", text: "Testovací povinná zpráva editora T4.", styles: {} }],
+        },
+      ],
+      status: "PUBLISHED",
+      categoryId: newsCategory.id,
+      authorId: editorId,
+      isMandatory: true,
+      version: 1,
+      publishedAt: new Date("2026-12-21T08:00:00.000Z"),
+    },
+  });
+  await prisma.contentAudience.deleteMany({
+    where: { entityType: "ARTICLE", entityId: editorMandatory.id },
+  });
 
   const tagSeeds = [
     { slug: "dovolena-2026", name: "Dovolená 2026" },
@@ -538,6 +586,102 @@ async function main() {
   });
   await prisma.contentAudience.deleteMany({ where: { entityType: "FORM", entityId: form.id } });
 
+  const eventFormBody = {
+    blocks: [
+      {
+        type: "paragraph",
+        content: [{ type: "text", text: "Ohodnoťte prosím průběh firemní akce. Formulář je anonymní.", styles: {} }],
+      },
+    ],
+    fields: [
+      {
+        id: "celkova-spokojenost",
+        type: "rating_scale",
+        label: "Celková spokojenost s akcí",
+        required: true,
+        options: [],
+        min: 1,
+        max: 5,
+        leftLabel: "Velmi nespokojen/a",
+        rightLabel: "Velmi spokojen/a",
+        displayStyle: "stars",
+      },
+      {
+        id: "organizace-program",
+        type: "semantic_differential",
+        label: "Organizace a program",
+        required: true,
+        options: [],
+        steps: 5,
+        pairs: [
+          { id: "prehlednost", leftLabel: "Přehledné", rightLabel: "Nepřehledné" },
+          { id: "tempo", leftLabel: "Rychlé", rightLabel: "Pomalé" },
+          { id: "uzitecnost", leftLabel: "Užitečné", rightLabel: "Zbytečné" },
+        ],
+      },
+      { id: "komentar", type: "textarea", label: "Další komentář", required: false, options: [] },
+    ],
+  };
+  const eventWorkflow = {
+    isAnonymous: true,
+    allowMultipleSubmissions: false,
+    confirmationMessage: "Děkujeme za zpětnou vazbu k firemní akci.",
+    notifyUserIds: [authorId],
+    notifySlack: false,
+  };
+  const eventForm = await prisma.formDefinition.upsert({
+    where: { slug: "zpetna-vazba-firemni-akce" },
+    update: {
+      title: "Zpětná vazba z firemní akce",
+      status: "PUBLISHED",
+      deletedAt: null,
+      body: eventFormBody,
+      workflowConfig: eventWorkflow,
+    },
+    create: {
+      title: "Zpětná vazba z firemní akce",
+      slug: "zpetna-vazba-firemni-akce",
+      status: "PUBLISHED",
+      authorId,
+      body: eventFormBody,
+      workflowConfig: eventWorkflow,
+    },
+  });
+  await prisma.contentAudience.deleteMany({ where: { entityType: "FORM", entityId: eventForm.id } });
+  await prisma.formSubmission.deleteMany({ where: { formId: eventForm.id } });
+  const sampleRespondents = ["T1", "T2", "T3"]
+    .map((key) => users.get(key))
+    .filter((id): id is string => Boolean(id));
+  const samplePayloads = [
+    {
+      "celkova-spokojenost": 5,
+      "organizace-program": { prehlednost: 2, tempo: 2, uzitecnost: 1 },
+      komentar: "Skvělá organizace a program.",
+    },
+    {
+      "celkova-spokojenost": 4,
+      "organizace-program": { prehlednost: 2, tempo: 3, uzitecnost: 2 },
+      komentar: "Příště prosím kratší úvod.",
+    },
+    {
+      "celkova-spokojenost": 3,
+      "organizace-program": { prehlednost: 3, tempo: 4, uzitecnost: 2 },
+      komentar: "",
+    },
+  ];
+  for (const [index, userId] of sampleRespondents.entries()) {
+    await prisma.formSubmission.create({
+      data: {
+        formId: eventForm.id,
+        userId,
+        payload: samplePayloads[index] ?? samplePayloads[0]!,
+        workflowStatus: index === 0 ? "NEW" : index === 1 ? "IN_PROGRESS" : "RESOLVED",
+        assignedToId: index === 1 ? authorId : null,
+        internalNote: index === 1 ? "Ověřit kapacitu sálu." : null,
+      },
+    });
+  }
+
   const newsModule = await prisma.moduleConfig.findUnique({ where: { moduleKey: "news" } });
   const newsSettings =
     newsModule?.settings && typeof newsModule.settings === "object" && !Array.isArray(newsModule.settings)
@@ -682,7 +826,8 @@ async function seedMerch(input: {
       description: "Firemní mikina s kapucí. Vyberte barvu a velikost.",
       creditPrice: 1200,
       imagePath: hoodieImage,
-      isActive: true,
+      status: "ACTIVE",
+      deletedAt: null,
     },
     create: {
       name: "Firemní mikina",
@@ -690,7 +835,7 @@ async function seedMerch(input: {
       description: "Firemní mikina s kapucí. Vyberte barvu a velikost.",
       creditPrice: 1200,
       imagePath: hoodieImage,
-      isActive: true,
+      status: "ACTIVE",
     },
   });
   await prisma.contentAudience.deleteMany({ where: { entityType: "MERCH_PRODUCT", entityId: hoodie.id } });
@@ -728,7 +873,8 @@ async function seedMerch(input: {
       description: "Nerezový termohrnek s firemním logem.",
       creditPrice: 350,
       imagePath: mugImage,
-      isActive: true,
+      status: "ACTIVE",
+      deletedAt: null,
     },
     create: {
       name: "Firemní termohrnek",
@@ -736,7 +882,7 @@ async function seedMerch(input: {
       description: "Nerezový termohrnek s firemním logem.",
       creditPrice: 350,
       imagePath: mugImage,
-      isActive: true,
+      status: "ACTIVE",
     },
   });
   await prisma.contentAudience.deleteMany({ where: { entityType: "MERCH_PRODUCT", entityId: mug.id } });
@@ -771,14 +917,15 @@ async function seedMerch(input: {
       name: "Firemní šňůrka na krk",
       description: "Šňůrka s karabinou v univerzální velikosti UNI.",
       creditPrice: 80,
-      isActive: true,
+      status: "ACTIVE",
+      deletedAt: null,
     },
     create: {
       name: "Firemní šňůrka na krk",
       slug: "firemni-snurka",
       description: "Šňůrka s karabinou v univerzální velikosti UNI.",
       creditPrice: 80,
-      isActive: true,
+      status: "ACTIVE",
     },
   });
   await prisma.contentAudience.deleteMany({ where: { entityType: "MERCH_PRODUCT", entityId: lanyard.id } });
@@ -805,7 +952,8 @@ async function seedMerch(input: {
       description: "Polo tričko určené jen pro divizi EPA.",
       creditPrice: 600,
       imagePath: poloImage,
-      isActive: true,
+      status: "ACTIVE",
+      deletedAt: null,
     },
     create: {
       name: "EPA polo tričko",
@@ -813,7 +961,7 @@ async function seedMerch(input: {
       description: "Polo tričko určené jen pro divizi EPA.",
       creditPrice: 600,
       imagePath: poloImage,
-      isActive: true,
+      status: "ACTIVE",
     },
   });
   await prisma.contentAudience.deleteMany({ where: { entityType: "MERCH_PRODUCT", entityId: polo.id } });

@@ -13,6 +13,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { EmptyState } from "@/components/shared/EmptyState";
+import { ContentStatusBadge } from "@/features/admin/ContentStatusBadge";
 
 export function ManageSimpleTrashList({
   entityType,
@@ -107,7 +108,9 @@ export function ManageSimpleTrashList({
               ) : (
                 <p className="font-semibold">{item.title}</p>
               )}
-              <p className="text-[length:12px] text-[var(--text-muted)]">{item.status}</p>
+              <div className="mt-1">
+                <ContentStatusBadge status={item.status} deleted={trash} />
+              </div>
             </div>
             <div className="flex shrink-0 flex-wrap gap-2">
               {!trash && canDelete ? (

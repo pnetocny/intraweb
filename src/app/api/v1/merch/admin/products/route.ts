@@ -2,6 +2,7 @@ import { apiError, apiSuccess } from "@/lib/api-error";
 import { isRecord, readJsonBody } from "@/lib/json-body";
 import { isErrorResponse, requireModule, requireUser } from "@/lib/require-user";
 import { canViewMerchAdmin, createMerchProduct, listManagedMerchProducts } from "@/features/merch/merch-admin";
+import { isMerchProductStatus } from "@/features/merch/merch-status";
 
 function stringArray(value: unknown): string[] {
   if (!Array.isArray(value)) {
@@ -46,7 +47,8 @@ export async function POST(req: Request) {
     name: body.name,
     description: typeof body.description === "string" ? body.description : "",
     creditPrice: typeof body.creditPrice === "number" ? body.creditPrice : Number.NaN,
-    isActive: body.isActive !== false,
+    status: typeof body.status === "string" && isMerchProductStatus(body.status) ? body.status : undefined,
+    isActive: typeof body.isActive === "boolean" ? body.isActive : undefined,
     groupIds: stringArray(body.groupIds),
     defaultStock: typeof body.defaultStock === "number" ? body.defaultStock : 0,
     defaultSize: typeof body.defaultSize === "string" ? body.defaultSize : undefined,

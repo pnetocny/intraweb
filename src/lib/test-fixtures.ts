@@ -49,6 +49,8 @@ export const TEST_USERS: Record<"T1" | "T2" | "T3" | "T4" | "T5", AccessUser> = 
         canPublish: false,
         canDelete: false,
         canManage: false,
+        canMarkMandatory: false,
+        canViewReceipts: false,
       },
     ],
   },

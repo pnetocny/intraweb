@@ -8,6 +8,7 @@ import { getSiteAppearance } from "@/lib/appearance";
 import { buildBottomBar, buildSidebarNav } from "@/lib/navigation";
 import { isDevAuthEnabled } from "@/lib/auth-mode";
 import { listPendingMandatoryArticles } from "@/features/news/mandatory-service";
+import { hasAuthoredPublishedMandatoryArticle } from "@/features/admin/read-receipt-report";
 import { listReaderPages } from "@/features/pages/page-service";
 import { getMandatoryReminderMinutes } from "@/lib/news-settings";
 import { prisma } from "@/lib/db";
@@ -17,21 +18,24 @@ export const instant = false;
 
 async function AuthenticatedPortal({ children }: { children: ReactNode }) {
   const user = await requirePortalUser();
-  const [enabledModules, appearance, pendingMandatory, pages, reminderMinutes, prefs] = await Promise.all([
-    listEnabledModules(),
-    getSiteAppearance(),
-    listPendingMandatoryArticles(user),
-    listReaderPages(user),
-    getMandatoryReminderMinutes(),
-    prisma.user.findUnique({
-      where: { id: user.id },
-      select: { themePreference: true },
-    }),
-  ]);
+  const [enabledModules, appearance, pendingMandatory, pages, reminderMinutes, prefs, authoredMandatoryRead] =
+    await Promise.all([
+      listEnabledModules(),
+      getSiteAppearance(),
+      listPendingMandatoryArticles(user),
+      listReaderPages(user),
+      getMandatoryReminderMinutes(),
+      prisma.user.findUnique({
+        where: { id: user.id },
+        select: { themePreference: true },
+      }),
+      user.role === "EDITOR" ? hasAuthoredPublishedMandatoryArticle(user.id) : Promise.resolve(false),
+    ]);
   const navItems = buildSidebarNav(
     user,
     enabledModules,
     pages.map((page) => ({ id: page.id, slug: page.slug, title: page.title })),
+    { authoredMandatoryRead },
   );
   const bottom = buildBottomBar(enabledModules);
   const primaryHrefs = new Set(bottom.primary.map((item) => item.href));

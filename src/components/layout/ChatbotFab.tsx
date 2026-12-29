@@ -14,7 +14,7 @@ export function ChatbotFab() {
       <Button
         type="button"
         size="icon-lg"
-        className="fixed right-4 z-30 size-12 rounded-full bg-[var(--brand-accent)] text-[var(--brand-accent-foreground)] shadow-md bottom-[calc(var(--bottombar-height)+16px)] md:bottom-6"
+        className="fixed right-4 z-30 hidden size-12 rounded-full bg-[var(--brand-accent)] text-[var(--brand-accent-foreground)] shadow-md md:bottom-6 md:inline-flex"
         aria-label="Otevřít AI chatbota"
         onClick={() => setOpen(true)}
       >

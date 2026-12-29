@@ -22,8 +22,14 @@ export function isMediaEntityType(value: unknown): value is MediaEntityType {
   return value === "ARTICLE" || value === "PAGE" || value === "FORM";
 }
 
-function moduleKeyForEntity(entityType: MediaEntityType): "news" | "documents" {
-  return entityType === "FORM" ? "documents" : "news";
+function moduleKeyForEntity(entityType: MediaEntityType): "news" | "pages" | "forms" {
+  if (entityType === "FORM") {
+    return "forms";
+  }
+  if (entityType === "PAGE") {
+    return "pages";
+  }
+  return "news";
 }
 
 export function canUserUploadMedia(user: AccessUser | null | undefined, entityType?: MediaEntityType): boolean {
@@ -40,8 +46,12 @@ export function canUserUploadMedia(user: AccessUser | null | undefined, entityTy
   return (
     hasEditorPermission(user, "news", "canCreate") ||
     hasEditorPermission(user, "news", "canEdit") ||
+    hasEditorPermission(user, "pages", "canCreate") ||
+    hasEditorPermission(user, "pages", "canEdit") ||
     hasEditorPermission(user, "documents", "canCreate") ||
-    hasEditorPermission(user, "documents", "canEdit")
+    hasEditorPermission(user, "documents", "canEdit") ||
+    hasEditorPermission(user, "forms", "canCreate") ||
+    hasEditorPermission(user, "forms", "canEdit")
   );
 }
 
@@ -128,7 +138,7 @@ async function loadMediaEntityContext(entityType: MediaEntityType, entityId: str
       status: page.status,
       targetGroups: audiences.get(entityId) ?? [],
       moduleEnabled: true,
-      moduleKey: "news",
+      moduleKey: "pages",
     };
   }
 
@@ -144,7 +154,7 @@ async function loadMediaEntityContext(entityType: MediaEntityType, entityId: str
     status: form.status,
     targetGroups: audiences.get(entityId) ?? [],
     moduleEnabled,
-    moduleKey: "documents",
+    moduleKey: "forms",
   };
 }
 

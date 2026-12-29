@@ -22,7 +22,7 @@ export async function GET(req: Request) {
   }
   const url = new URL(req.url);
   if (url.searchParams.get("view") === "adminPreview") {
-    const permission = requireEditorAction(user, "documents", "canView");
+    const permission = requireEditorAction(user, "forms", "canView");
     if (isErrorResponse(permission)) {
       return permission;
     }
@@ -40,7 +40,7 @@ export async function POST(req: Request) {
   if (isErrorResponse(moduleCheck)) {
     return moduleCheck;
   }
-  const permission = requireEditorAction(user, "documents", "canCreate");
+  const permission = requireEditorAction(user, "forms", "canCreate");
   if (isErrorResponse(permission)) {
     return permission;
   }
@@ -56,6 +56,7 @@ export async function POST(req: Request) {
     title: body.title,
     body: body.body,
     groupIds: stringArray(body.groupIds),
+    workflowConfig: body.workflowConfig,
   });
   if (!created.ok) {
     return apiError("VALIDATION_ERROR", { details: [{ field: "body", issue: created.issue }] });

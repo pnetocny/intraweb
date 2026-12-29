@@ -23,6 +23,10 @@ const MANAGEMENT_LABELS: Record<string, string> = {
   "/sprava/dochazka": "Docházka",
   "/sprava/kalendar": "Kalendář",
   "/sprava/stranky": "Stránky",
+  "/sprava/formulare": "Formuláře",
+  "/sprava/povinne-cteni": "Povinné čtení",
+  "/sprava/kategorie": "Kategorie",
+  "/sprava/stitky": "Štítky",
 };
 
 function sectionFor(pathname: string): { section: string; href: string; page: string } | null {

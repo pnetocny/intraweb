@@ -1,57 +1,96 @@
 export const instant = false;
 
 import Link from "next/link";
+import { Suspense } from "react";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { requireManagementAccess } from "@/lib/portal-access";
 import { listManagedArticles } from "@/features/news/article-service";
-import { listManagedPages } from "@/features/pages/page-service";
 import { hasEditorPermission } from "@/lib/permissions";
-import { firstSearchParam } from "@/lib/content-query";
 import { countManagedTrash } from "@/features/admin/trash-service";
 import { canExportManagedContent } from "@/features/admin/content-csv";
-import { ManageTrashTabs } from "@/features/admin/ManageTrashTabs";
+import { ManageStatusTabs } from "@/features/admin/ManageStatusTabs";
 import { ManageBulkBoard } from "@/features/admin/ManageBulkBoard";
-import { ManageSimpleTrashList } from "@/features/admin/ManageSimpleTrashList";
+import { ContentFilterBar } from "@/features/taxonomy/ContentFilterBar";
+import {
+  countManageTabs,
+  filterManagedByTab,
+  MANAGE_SORT_OPTIONS,
+  matchesQuery,
+  parseManageListQuery,
+  sortManagedItems,
+} from "@/features/admin/manage-list";
+import { prisma } from "@/lib/db";
 
 export default async function ManageNewsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ kos?: string | string[] }>;
+  searchParams: Promise<{
+    stav?: string | string[];
+    kos?: string | string[];
+    q?: string | string[];
+    kategorie?: string | string[];
+    tag?: string | string[];
+    povinne?: string | string[];
+    razeni?: string | string[];
+  }>;
 }) {
   const user = await requireManagementAccess("news");
-  const params = await searchParams;
-  const trash = firstSearchParam(params.kos) === "1";
-  const [articles, pages, articleTrashCount, pageTrashCount] = await Promise.all([
-    listManagedArticles(user, { trash }),
-    listManagedPages(user, { trash }),
+  const query = parseManageListQuery(await searchParams);
+  const [active, trashItems, trashCount, categories, tags] = await Promise.all([
+    listManagedArticles(user),
+    query.trash ? listManagedArticles(user, { trash: true }) : Promise.resolve([]),
     countManagedTrash({ user, entityType: "ARTICLE" }),
-    countManagedTrash({ user, entityType: "PAGE" }),
+    prisma.category.findMany({ orderBy: { sortOrder: "asc" }, select: { slug: true, name: true } }),
+    prisma.tag.findMany({
+      where: { articles: { some: {} } },
+      orderBy: { name: "asc" },
+      select: { slug: true, name: true },
+    }),
   ]);
+  const source = query.trash ? trashItems : active;
+  const filtered = sortManagedItems(
+    filterManagedByTab(source, query.trash ? "vse" : query.tab).filter((article) => {
+      if (query.categorySlug && article.category.slug !== query.categorySlug) {
+        return false;
+      }
+      if (query.tagSlugs.length > 0 && !query.tagSlugs.every((slug) => article.tags.some((row) => row.tag.slug === slug))) {
+        return false;
+      }
+      if (query.mandatoryOnly && !article.isMandatory) {
+        return false;
+      }
+      return matchesQuery(`${article.title} ${article.perex}`, query.query);
+    }),
+    query.sort,
+  );
   const canCreate = user.role === "ADMIN" || hasEditorPermission(user, "news", "canCreate");
   const canEdit = user.role === "ADMIN" || hasEditorPermission(user, "news", "canEdit");
   const canDelete = user.role === "ADMIN" || hasEditorPermission(user, "news", "canDelete");
   const canExport = canExportManagedContent(user, "news");
-  const exportHref = trash ? "/api/v1/articles/export?kos=1" : "/api/v1/articles/export";
+  const exportHref = query.trash ? "/api/v1/articles/export?kos=1" : "/api/v1/articles/export";
 
   return (
     <div>
-      <PageHeader title="Správa aktualit" description="Editorský přehled aktualit a statických stránek." />
-      <ManageTrashTabs
-        activeHref="/sprava/aktuality"
-        trashHref="/sprava/aktuality?kos=1"
-        trash={trash}
-        trashCount={articleTrashCount + pageTrashCount}
-      />
+      <PageHeader title="Správa aktualit" description="Editorský přehled aktualit, konceptů a povinného čtení." />
+      <ManageStatusTabs baseHref="/sprava/aktuality" active={query.tab} counts={countManageTabs(active, trashCount)} />
+      <Suspense fallback={null}>
+        <ContentFilterBar
+          searchPlaceholder="Hledat v aktualitách"
+          categories={categories.map((category) => ({ value: category.slug, label: category.name }))}
+          tags={tags.map((tag) => ({ value: tag.slug, label: tag.name }))}
+          extraSelects={[{ name: "razeni", label: "Řazení", options: MANAGE_SORT_OPTIONS }]}
+          showMandatoryToggle
+          mandatoryLabel="Jen povinné"
+        />
+      </Suspense>
       <div className="mb-4 flex flex-wrap gap-3">
-        {canCreate && !trash ? (
-          <>
-            <Link href="/sprava/aktuality/nova" className="text-[length:14px] font-semibold text-[var(--brand-primary)] underline-offset-4 hover:underline">
-              Nový článek
-            </Link>
-            <Link href="/sprava/stranky/nova" className="text-[length:14px] font-semibold text-[var(--brand-primary)] underline-offset-4 hover:underline">
-              Nová stránka
-            </Link>
-          </>
+        {canCreate && !query.trash ? (
+          <Link
+            href="/sprava/aktuality/nova"
+            className="text-[length:14px] font-semibold text-[var(--brand-primary)] underline-offset-4 hover:underline"
+          >
+            Nový článek
+          </Link>
         ) : null}
         {canExport ? (
           <a href={exportHref} className="text-[length:14px] font-semibold text-[var(--brand-primary)] underline-offset-4 hover:underline">
@@ -62,30 +101,18 @@ export default async function ManageNewsPage({
       <ManageBulkBoard
         module="articles"
         entityType="ARTICLE"
-        trash={trash}
+        trash={query.trash}
         canEdit={canEdit}
         canDelete={canDelete}
         isAdmin={user.role === "ADMIN"}
-        items={articles.map((article) => ({
+        items={filtered.map((article) => ({
           id: article.id,
           title: article.title,
-          meta: `${article.status} · ${article.category.name}`,
+          meta: article.category.name,
           href: `/sprava/aktuality/${article.id}`,
-        }))}
-      />
-      <h2 className="mb-3 mt-8 text-[length:18px] font-semibold">Statické stránky</h2>
-      <ManageSimpleTrashList
-        entityType="PAGE"
-        trash={trash}
-        canDelete={canDelete}
-        isAdmin={user.role === "ADMIN"}
-        emptyTitle={trash ? "Koš stránek je prázdný" : "Žádné stránky"}
-        emptyDescription={trash ? "V koši teď nejsou žádné statické stránky." : "Zatím tu nejsou žádné statické stránky."}
-        items={pages.map((page) => ({
-          id: page.id,
-          title: page.title,
-          status: page.status,
-          href: `/sprava/stranky/${page.id}`,
+          status: article.status,
+          deleted: query.trash,
+          mandatoryLabel: article.isMandatory ? `Povinné (v${article.version})` : undefined,
         }))}
       />
     </div>
