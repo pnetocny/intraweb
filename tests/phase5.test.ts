@@ -389,7 +389,7 @@ describe("merch objednávky, audience a export", () => {
     } finally {
       await prisma.user.update({
         where: { id: t2.id },
-        data: { name: "T2 Employee EPA Ostrava" },
+        data: { name: "T2 Zaměstnanec EPA Ostrava, Skelet" },
       });
     }
   });

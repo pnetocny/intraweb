@@ -2,7 +2,15 @@ import { CanvasFactory } from "pdf-parse/worker";
 import { PDFParse } from "pdf-parse";
 import mammoth from "mammoth";
 import * as XLSX from "xlsx";
-import { blockNotePlainText, parseBlockNoteBody, type BlockNoteBlock } from "@/lib/blocknote-content";
+import {
+  blockNotePlainText,
+  extractTableCellInline,
+  inlinePlainText,
+  isTableContent,
+  parseBlockNoteBody,
+  type BlockNoteBlock,
+} from "@/lib/blocknote-content";
+import { calloutVariantLabel, isCalloutVariant } from "@/lib/prose-tokens";
 import { clipExtractedText, getRagMaxFileBytes } from "@/lib/rag/limits";
 
 export class RagExtractError extends Error {
@@ -21,39 +29,51 @@ function headingPrefix(block: BlockNoteBlock): string {
   return `${"#".repeat(level)} `;
 }
 
-function inlineText(content: unknown): string {
-  if (typeof content === "string") {
-    return content;
-  }
-  if (!Array.isArray(content)) {
-    return "";
-  }
-  const parts: string[] = [];
-  for (const item of content) {
-    if (!item || typeof item !== "object") {
-      continue;
-    }
-    const record = item as { text?: unknown; content?: unknown };
-    if (typeof record.text === "string") {
-      parts.push(record.text);
-    }
-    if (record.content) {
-      parts.push(inlineText(record.content));
-    }
-  }
-  return parts.join("");
-}
-
 export function extractArticleText(input: { title: string; perex: string; body: unknown }): string {
   const blocks = parseBlockNoteBody(input.body) ?? [];
   const lines: string[] = [];
   const walk = (items: BlockNoteBlock[]) => {
     for (const block of items) {
-      const text = inlineText(block.content).trim();
-      if (text) {
-        lines.push(`${headingPrefix(block)}${text}`);
+      if (block.type === "table" && isTableContent(block.content)) {
+        const tableLines: string[] = [];
+        for (const row of block.content.rows) {
+          if (!row || !Array.isArray(row.cells)) {
+            continue;
+          }
+          const cells = row.cells.map((cell) => inlinePlainText(extractTableCellInline(cell)).trim());
+          if (cells.some(Boolean)) {
+            tableLines.push(cells.join(" | "));
+          }
+        }
+        if (tableLines.length > 0) {
+          lines.push(tableLines.join("\n"));
+        }
+      } else if (block.type === "image") {
+        const caption = typeof block.props?.caption === "string" ? block.props.caption.trim() : "";
+        const alt = typeof block.props?.alt === "string" ? block.props.alt.trim() : "";
+        const parts = [caption, alt && alt !== caption ? alt : ""].filter(Boolean);
+        if (parts.length > 0) {
+          lines.push(`[Obrázek: ${parts.join(" — ")}]`);
+        }
+      } else if (block.type === "callout") {
+        const variant = isCalloutVariant(block.props?.variant) ? block.props.variant : "info";
+        const text = inlinePlainText(block.content).trim();
+        if (text) {
+          lines.push(`[${calloutVariantLabel(variant)}] ${text}`);
+        }
+      } else if (block.type === "quote") {
+        const text = inlinePlainText(block.content).trim();
+        if (text) {
+          lines.push(`> ${text}`);
+        }
+      } else if (block.type !== "divider") {
+        const text = inlinePlainText(block.content).trim();
+        if (text) {
+          lines.push(`${headingPrefix(block)}${text}`);
+        }
       }
-      if (block.children) {
+
+      if (Array.isArray(block.children) && block.children.length > 0) {
         walk(block.children);
       }
     }

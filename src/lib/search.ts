@@ -6,6 +6,7 @@ import { buildSearchNavItems } from "@/lib/navigation";
 import type { ModuleKey } from "@/lib/module-keys";
 import { loadAudienceMap } from "@/lib/audience";
 import { filterReaderContent } from "@/lib/content-access";
+import { tagFilterSearchParams } from "@/lib/tag-query";
 
 export type SearchHit = {
   id: string;
@@ -215,6 +216,40 @@ export async function searchPortal(input: {
         href: `/merch/${product.slug}`,
         group: "Merch",
       });
+    }
+  }
+
+  if (query) {
+    const tags = await prisma.tag.findMany({
+      where: {
+        OR: [
+          { name: { contains: query, mode: "insensitive" } },
+          { slug: { contains: query, mode: "insensitive" } },
+        ],
+      },
+      orderBy: { name: "asc" },
+      take: 8,
+      select: { id: true, name: true, slug: true },
+    });
+    const newsEnabled = await isModuleEnabled("news");
+    const documentsEnabled = await isModuleEnabled("documents");
+    for (const tag of tags) {
+      if (newsEnabled) {
+        hits.push({
+          id: `tag-news-${tag.id}`,
+          label: `${tag.name} · aktuality`,
+          href: `/aktuality${tagFilterSearchParams([tag.slug])}`,
+          group: "Štítky",
+        });
+      }
+      if (documentsEnabled) {
+        hits.push({
+          id: `tag-docs-${tag.id}`,
+          label: `${tag.name} · dokumenty`,
+          href: `/dokumenty${tagFilterSearchParams([tag.slug])}`,
+          group: "Štítky",
+        });
+      }
     }
   }
 

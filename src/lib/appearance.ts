@@ -3,10 +3,20 @@ import { isHexColor, meetsWcagAa } from "@/lib/contrast";
 import {
   BRAND_FOREGROUND,
   DEFAULT_APPEARANCE,
+  DEFAULT_FAVICON_PATH,
+  DEFAULT_LOGO_PATH,
+  DEFAULT_SITE_NAME,
   type AppearanceTokens,
 } from "@/lib/appearance-tokens";
 
-export { BRAND_FOREGROUND, DEFAULT_APPEARANCE, type AppearanceTokens };
+export {
+  BRAND_FOREGROUND,
+  DEFAULT_APPEARANCE,
+  DEFAULT_FAVICON_PATH,
+  DEFAULT_LOGO_PATH,
+  DEFAULT_SITE_NAME,
+  type AppearanceTokens,
+};
 
 export type SiteAppearance = {
   siteName: string;
@@ -50,9 +60,9 @@ export function validateAppearanceTokens(tokens: AppearanceTokens): { ok: true }
 export async function getSiteAppearance(): Promise<SiteAppearance> {
   const settings = await prisma.siteSettings.findUnique({ where: { id: 1 } });
   return {
-    siteName: settings?.siteName ?? "Intraweb",
-    logoPath: settings?.logoPath ?? null,
-    faviconPath: settings?.faviconPath ?? null,
+    siteName: settings?.siteName ?? DEFAULT_SITE_NAME,
+    logoPath: settings?.logoPath ?? DEFAULT_LOGO_PATH,
+    faviconPath: settings?.faviconPath ?? DEFAULT_FAVICON_PATH,
     tokens: parseAppearance(settings?.appearance ?? null),
   };
 }

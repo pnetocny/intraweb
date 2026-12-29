@@ -9,6 +9,7 @@ import {
   replaceArticleChunks,
   replaceDocumentChunks,
 } from "@/lib/rag/store";
+import { appendTaxonomyToContent, type RagTaxonomy } from "@/lib/rag/taxonomy";
 
 async function embedChunks(contents: string[]): Promise<number[][]> {
   if (contents.length === 0) {
@@ -17,26 +18,47 @@ async function embedChunks(contents: string[]): Promise<number[][]> {
   return getGeminiAdapter().embed(contents, "document");
 }
 
+function withTaxonomyChunks(text: string, taxonomy: RagTaxonomy) {
+  return chunkText(appendTaxonomyToContent(text, taxonomy));
+}
+
 export async function reindexArticle(articleId: string): Promise<{ indexed: number; skipped: boolean }> {
-  const article = await prisma.article.findUnique({ where: { id: articleId } });
+  const article = await prisma.article.findUnique({
+    where: { id: articleId },
+    include: {
+      category: { select: { slug: true, name: true } },
+      tags: { include: { tag: { select: { slug: true, name: true } } } },
+    },
+  });
   if (!article || article.deletedAt || article.status !== "PUBLISHED") {
     await deleteArticleChunks(articleId);
     return { indexed: 0, skipped: true };
   }
 
+  const taxonomy: RagTaxonomy = {
+    categorySlug: article.category.slug,
+    categoryName: article.category.name,
+    tags: article.tags.map((row) => ({ slug: row.tag.slug, name: row.tag.name })),
+  };
   const text = extractArticleText({
     title: article.title,
     perex: article.perex,
     body: article.body,
   });
-  const chunks = chunkText(text);
+  const chunks = withTaxonomyChunks(text, taxonomy);
   const embeddings = await embedChunks(chunks.map((chunk) => chunk.content));
-  await replaceArticleChunks(article.id, chunks, embeddings);
+  await replaceArticleChunks(article.id, chunks, embeddings, taxonomy);
   return { indexed: chunks.length, skipped: false };
 }
 
 export async function reindexDocument(documentId: string): Promise<{ indexed: number; skipped: boolean }> {
-  const document = await prisma.document.findUnique({ where: { id: documentId } });
+  const document = await prisma.document.findUnique({
+    where: { id: documentId },
+    include: {
+      category: { select: { slug: true, name: true } },
+      tags: { include: { tag: { select: { slug: true, name: true } } } },
+    },
+  });
   if (!document || document.deletedAt || document.status !== "PUBLISHED") {
     await deleteDocumentChunks(documentId);
     return { indexed: 0, skipped: true };
@@ -46,13 +68,18 @@ export async function reindexDocument(documentId: string): Promise<{ indexed: nu
   if (!bytes) {
     throw new Error("Soubor dokumentu v úložišti chybí.");
   }
+  const taxonomy: RagTaxonomy = {
+    categorySlug: document.category.slug,
+    categoryName: document.category.name,
+    tags: document.tags.map((row) => ({ slug: row.tag.slug, name: row.tag.name })),
+  };
   const text = await extractDocumentText({
     fileName: document.fileName,
     mimeType: document.mimeType,
     bytes,
   });
-  const chunks = chunkText(text);
+  const chunks = withTaxonomyChunks(text, taxonomy);
   const embeddings = await embedChunks(chunks.map((chunk) => chunk.content));
-  await replaceDocumentChunks(document.id, chunks, embeddings);
+  await replaceDocumentChunks(document.id, chunks, embeddings, taxonomy);
   return { indexed: chunks.length, skipped: false };
 }

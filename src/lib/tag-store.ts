@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/db";
 import { writeAuditLog } from "@/lib/audit";
-import { resolveTagForSave, uniqueNormalizedTags } from "@/lib/tags";
+import { normalizeTagSlug, resolveTagForSave, uniqueNormalizedTags } from "@/lib/tags";
+import { syncArticleIndexSafe, syncDocumentIndexSafe } from "@/lib/rag/lifecycle";
 
 export async function upsertTagsByNames(names: string[]): Promise<
   | { ok: true; tagIds: string[] }
@@ -78,8 +79,12 @@ export async function mergeTags(input: {
     return { ok: false, issue: "not_found" };
   }
 
+  const [articleLinks, documentLinks] = await Promise.all([
+    prisma.articleTag.findMany({ where: { tagId: source.id } }),
+    prisma.documentTag.findMany({ where: { tagId: source.id } }),
+  ]);
+
   await prisma.$transaction(async (tx) => {
-    const articleLinks = await tx.articleTag.findMany({ where: { tagId: source.id } });
     for (const link of articleLinks) {
       await tx.articleTag.upsert({
         where: { articleId_tagId: { articleId: link.articleId, tagId: target.id } },
@@ -89,7 +94,6 @@ export async function mergeTags(input: {
     }
     await tx.articleTag.deleteMany({ where: { tagId: source.id } });
 
-    const documentLinks = await tx.documentTag.findMany({ where: { tagId: source.id } });
     for (const link of documentLinks) {
       await tx.documentTag.upsert({
         where: { documentId_tagId: { documentId: link.documentId, tagId: target.id } },
@@ -114,5 +118,157 @@ export async function mergeTags(input: {
     },
   });
 
+  await reindexTaggedContent({
+    articleIds: articleLinks.map((link) => link.articleId),
+    documentIds: documentLinks.map((link) => link.documentId),
+    actorId: input.actorId,
+  });
+
   return { ok: true };
+}
+
+async function reindexTaggedContent(input: {
+  articleIds: string[];
+  documentIds: string[];
+  actorId: string;
+}): Promise<void> {
+  const articleIds = [...new Set(input.articleIds)];
+  const documentIds = [...new Set(input.documentIds)];
+  for (const articleId of articleIds) {
+    await syncArticleIndexSafe(articleId, input.actorId);
+  }
+  for (const documentId of documentIds) {
+    await syncDocumentIndexSafe(documentId, input.actorId);
+  }
+}
+
+export async function createGlobalTag(input: {
+  name: string;
+  actorId: string;
+}): Promise<
+  | { ok: true; tag: { id: string; slug: string; name: string } }
+  | { ok: false; issue: "empty_name" | "empty_slug" | "duplicate_slug" }
+> {
+  const name = input.name.trim();
+  if (!name) {
+    return { ok: false, issue: "empty_name" };
+  }
+  const slug = normalizeTagSlug(name);
+  if (!slug) {
+    return { ok: false, issue: "empty_slug" };
+  }
+  const existing = await prisma.tag.findUnique({ where: { slug } });
+  if (existing) {
+    return { ok: false, issue: "duplicate_slug" };
+  }
+  const tag = await prisma.tag.create({ data: { slug, name } });
+  await writeAuditLog({
+    actorId: input.actorId,
+    action: "TAG_CREATE",
+    entityType: "Tag",
+    entityId: tag.id,
+    payload: { slug: tag.slug, name: tag.name },
+  });
+  return { ok: true, tag: { id: tag.id, slug: tag.slug, name: tag.name } };
+}
+
+export async function renameGlobalTag(input: {
+  tagId: string;
+  name: string;
+  actorId: string;
+}): Promise<
+  | { ok: true; tag: { id: string; slug: string; name: string } }
+  | { ok: false; issue: "not_found" | "empty_name" | "empty_slug" | "duplicate_slug" }
+> {
+  const name = input.name.trim();
+  if (!name) {
+    return { ok: false, issue: "empty_name" };
+  }
+  const slug = normalizeTagSlug(name);
+  if (!slug) {
+    return { ok: false, issue: "empty_slug" };
+  }
+  const current = await prisma.tag.findUnique({
+    where: { id: input.tagId },
+    include: { articles: true, documents: true },
+  });
+  if (!current) {
+    return { ok: false, issue: "not_found" };
+  }
+  if (slug !== current.slug) {
+    const collision = await prisma.tag.findUnique({ where: { slug } });
+    if (collision) {
+      return { ok: false, issue: "duplicate_slug" };
+    }
+  }
+  const tag = await prisma.tag.update({
+    where: { id: current.id },
+    data: { name, slug },
+  });
+  await writeAuditLog({
+    actorId: input.actorId,
+    action: "TAG_RENAME",
+    entityType: "Tag",
+    entityId: tag.id,
+    payload: {
+      previousName: current.name,
+      previousSlug: current.slug,
+      name: tag.name,
+      slug: tag.slug,
+    },
+  });
+  await reindexTaggedContent({
+    articleIds: current.articles.map((row) => row.articleId),
+    documentIds: current.documents.map((row) => row.documentId),
+    actorId: input.actorId,
+  });
+  return { ok: true, tag: { id: tag.id, slug: tag.slug, name: tag.name } };
+}
+
+export async function deleteGlobalTag(input: {
+  tagId: string;
+  actorId: string;
+}): Promise<
+  | { ok: true; articleCount: number; documentCount: number }
+  | { ok: false; issue: "not_found" }
+> {
+  const current = await prisma.tag.findUnique({
+    where: { id: input.tagId },
+    include: { articles: true, documents: true },
+  });
+  if (!current) {
+    return { ok: false, issue: "not_found" };
+  }
+  const articleIds = current.articles.map((row) => row.articleId);
+  const documentIds = current.documents.map((row) => row.documentId);
+  await prisma.$transaction(async (tx) => {
+    await tx.articleTag.deleteMany({ where: { tagId: current.id } });
+    await tx.documentTag.deleteMany({ where: { tagId: current.id } });
+    await tx.tag.delete({ where: { id: current.id } });
+  });
+  await writeAuditLog({
+    actorId: input.actorId,
+    action: "TAG_DELETE",
+    entityType: "Tag",
+    entityId: current.id,
+    payload: {
+      slug: current.slug,
+      name: current.name,
+      articleCount: articleIds.length,
+      documentCount: documentIds.length,
+    },
+  });
+  await reindexTaggedContent({
+    articleIds,
+    documentIds,
+    actorId: input.actorId,
+  });
+  return { ok: true, articleCount: articleIds.length, documentCount: documentIds.length };
+}
+
+export async function listGlobalTags() {
+  return prisma.tag.findMany({
+    orderBy: { name: "asc" },
+    include: { _count: { select: { articles: true, documents: true } } },
+  });
 }

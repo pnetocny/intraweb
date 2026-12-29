@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/db";
 import { loadAudienceMap, replaceAudience } from "@/lib/audience";
-import { EMPTY_BLOCKNOTE_BODY, parseBlockNoteBody, validateBlockNoteUrls } from "@/lib/blocknote-content";
+import { EMPTY_BLOCKNOTE_BODY, parseBlockNoteBody, validateBlockNoteContent } from "@/lib/blocknote-content";
+import { validateAndAttachBodyMedia } from "@/features/media/media-service";
 import { canPreviewContent, canReadPublishedContent, filterReaderContent } from "@/lib/content-access";
 import { slugifyTitle } from "@/lib/slug";
 import type { CurrentUser } from "@/lib/current-user";
@@ -50,19 +51,68 @@ export async function listManagedPages(user: CurrentUser) {
     where: { deletedAt: null },
     orderBy: { updatedAt: "desc" },
   });
-  const audiences = await loadAudienceMap(
-    "PAGE",
-    pages.map((page) => page.id),
-  );
-  return pages.filter((page) =>
-    canPreviewContent({
+  const [audiences, audienceRows] = await Promise.all([
+    loadAudienceMap(
+      "PAGE",
+      pages.map((page) => page.id),
+    ),
+    prisma.contentAudience.findMany({
+      where: { entityType: "PAGE", entityId: { in: pages.map((page) => page.id) } },
+      select: { entityId: true, groupId: true },
+    }),
+  ]);
+  const groupIdMap = new Map<string, string[]>();
+  for (const row of audienceRows) {
+    const list = groupIdMap.get(row.entityId) ?? [];
+    list.push(row.groupId);
+    groupIdMap.set(row.entityId, list);
+  }
+  return pages
+    .filter((page) =>
+      canPreviewContent({
+        user,
+        targetGroups: audiences.get(page.id) ?? [],
+        moduleEnabled: true,
+        status: page.status,
+        moduleKey: "news",
+      }),
+    )
+    .map((page) => ({
+      ...page,
+      groupIds: groupIdMap.get(page.id) ?? [],
+    }));
+}
+
+export async function getManagedPage(user: CurrentUser, id: string) {
+  if (!isUuid(id)) {
+    return null;
+  }
+  const page = await prisma.page.findFirst({ where: { id, deletedAt: null } });
+  if (!page) {
+    return null;
+  }
+  const [audiences, audienceRows] = await Promise.all([
+    loadAudienceMap("PAGE", [page.id]),
+    prisma.contentAudience.findMany({
+      where: { entityType: "PAGE", entityId: page.id },
+      select: { groupId: true },
+    }),
+  ]);
+  if (
+    !canPreviewContent({
       user,
       targetGroups: audiences.get(page.id) ?? [],
       moduleEnabled: true,
       status: page.status,
       moduleKey: "news",
-    }),
-  );
+    })
+  ) {
+    return null;
+  }
+  return {
+    ...page,
+    groupIds: audienceRows.map((row) => row.groupId),
+  };
 }
 
 async function uniquePageSlug(base: string, excludeId?: string): Promise<string> {
@@ -85,9 +135,9 @@ export async function createPage(input: {
   groupIds: string[];
 }) {
   const body = parseBlockNoteBody(input.body) ?? EMPTY_BLOCKNOTE_BODY;
-  const urls = validateBlockNoteUrls(body);
-  if (!urls.ok) {
-    return { ok: false as const, issue: "unsafe_url" };
+  const validation = validateBlockNoteContent(body);
+  if (!validation.ok) {
+    return { ok: false as const, issue: validation.issue };
   }
   const page = await prisma.page.create({
     data: {
@@ -98,6 +148,16 @@ export async function createPage(input: {
       status: "DRAFT",
     },
   });
+  const mediaResult = await validateAndAttachBodyMedia({
+    user: input.user,
+    entityType: "PAGE",
+    entityId: page.id,
+    body,
+  });
+  if (!mediaResult.ok) {
+    await prisma.page.delete({ where: { id: page.id } });
+    return { ok: false as const, issue: mediaResult.issue };
+  }
   await replaceAudience("PAGE", page.id, input.groupIds);
   return { ok: true as const, page };
 }
@@ -136,9 +196,18 @@ export async function updatePage(input: {
     if (!parsed) {
       return { ok: false as const, issue: "invalid_body" };
     }
-    const urls = validateBlockNoteUrls(parsed);
-    if (!urls.ok) {
-      return { ok: false as const, issue: "unsafe_url" };
+    const validation = validateBlockNoteContent(parsed);
+    if (!validation.ok) {
+      return { ok: false as const, issue: validation.issue };
+    }
+    const mediaResult = await validateAndAttachBodyMedia({
+      user: input.user,
+      entityType: "PAGE",
+      entityId: page.id,
+      body: parsed,
+    });
+    if (!mediaResult.ok) {
+      return { ok: false as const, issue: mediaResult.issue };
     }
     bodyJson = parsed as Prisma.InputJsonValue;
   }

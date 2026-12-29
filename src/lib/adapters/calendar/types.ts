@@ -6,6 +6,8 @@ export type CalendarEvent = {
   allDay: boolean;
   location: string | null;
   source: "google" | "ics" | "mock";
+  href?: string | null;
+  description?: string | null;
 };
 
 export type CalendarUser = {

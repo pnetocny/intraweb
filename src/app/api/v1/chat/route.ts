@@ -9,6 +9,7 @@ import {
 } from "@/lib/rag/chat";
 import { GeminiConfigError, GeminiDimensionError } from "@/lib/adapters/gemini";
 import { sanitizeIntegrationError } from "@/lib/adapters/sanitize";
+import { parseTagSlugs } from "@/lib/tag-query";
 
 export async function POST(req: Request) {
   const user = await requireUser(req);
@@ -41,10 +42,16 @@ export async function POST(req: Request) {
     : [];
 
   try {
+    const tagSlugs = Array.isArray(body.tagSlugs)
+      ? parseTagSlugs(body.tagSlugs.filter((item): item is string => typeof item === "string"))
+      : typeof body.tagSlugs === "string"
+        ? parseTagSlugs(body.tagSlugs)
+        : [];
     const answer = await answerChat({
       user,
       message: body.message,
       history,
+      tagSlugs,
     });
     return apiSuccess({ data: answer });
   } catch (error) {

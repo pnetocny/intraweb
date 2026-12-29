@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
 import { DynamicEditor } from "@/features/editor/DynamicEditor";
+import { BlockNoteRenderer } from "@/features/editor/BlockNoteRenderer";
 import { TagInput } from "@/features/taxonomy/TagInput";
 import { AudiencePicker } from "@/features/taxonomy/AudiencePicker";
 import { EMPTY_BLOCKNOTE_BODY, parseBlockNoteBody, type BlockNoteBlock } from "@/lib/blocknote-content";
@@ -28,6 +29,10 @@ export function ArticleEditorForm({
   const [tags, setTags] = useState<string[]>([]);
   const [groupIds, setGroupIds] = useState<string[]>([]);
   const [body, setBody] = useState<BlockNoteBlock[]>(EMPTY_BLOCKNOTE_BODY);
+  const [loadedArticleId, setLoadedArticleId] = useState<string | null>(null);
+  const [editorKey, setEditorKey] = useState(0);
+  const editorReady = !articleId || loadedArticleId === articleId;
+  const [mode, setMode] = useState<"edit" | "preview">("edit");
   const [isMandatory, setIsMandatory] = useState(false);
   const [requireNewConfirmation, setRequireNewConfirmation] = useState(false);
   const [status, setStatus] = useState<"DRAFT" | "PUBLISHED" | "ARCHIVED">("DRAFT");
@@ -48,11 +53,16 @@ export function ArticleEditorForm({
     if (!articleId) {
       return;
     }
+    let cancelled = false;
     void fetch(`/api/v1/articles/${articleId}?view=adminPreview`)
       .then((response) => response.json())
       .then((payload: { data?: Record<string, unknown> }) => {
+        if (cancelled) {
+          return;
+        }
         const article = payload.data;
         if (!article) {
+          setLoadedArticleId(articleId);
           return;
         }
         setTitle(String(article.title ?? ""));
@@ -68,13 +78,24 @@ export function ArticleEditorForm({
             .filter(Boolean),
         );
         setGroupIds(Array.isArray(article.groupIds) ? article.groupIds.filter((id): id is string => typeof id === "string") : []);
+        setEditorKey((current) => current + 1);
+        setLoadedArticleId(articleId);
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setLoadedArticleId(articleId);
+        }
       });
+    return () => {
+      cancelled = true;
+    };
   }, [articleId]);
 
   async function save(nextStatus?: "DRAFT" | "PUBLISHED" | "ARCHIVED") {
     setPending(true);
     setError(null);
     try {
+      const targetStatus = nextStatus ?? status;
       const payload = {
         title,
         perex,
@@ -84,19 +105,44 @@ export function ArticleEditorForm({
         body,
         isMandatory,
         requireNewConfirmation,
-        status: nextStatus ?? status,
+        status: targetStatus,
       };
       const response = await fetch(articleId ? `/api/v1/articles/${articleId}` : "/api/v1/articles", {
         method: articleId ? "PATCH" : "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
-      const result = (await response.json()) as { data?: { id: string }; error?: { message: string; details?: Array<{ issue: string }> } };
+      const result = (await response.json()) as {
+        data?: { id: string; slug?: string };
+        error?: { message: string; details?: Array<{ issue: string }> };
+      };
       if (!response.ok) {
         const issue = result.error?.details?.[0]?.issue;
-        setError(issue === "max_tags" ? "Na článek lze přiřadit nejvýše 5 štítků." : (result.error?.message ?? "Uložení se nezdařilo."));
+        const message =
+          issue === "max_tags"
+            ? "Na článek lze přiřadit nejvýše 5 štítků."
+            : issue === "unsafe_url"
+              ? "Obsah obsahuje nepovolenou URL adresu."
+              : issue === "invalid_color"
+                ? "Obsah používá barvu mimo povolenou brand paletu."
+                : (result.error?.message ?? "Uložení se nezdařilo.");
+        setError(message);
         return;
       }
+
+      if (!articleId && targetStatus === "PUBLISHED" && result.data?.id) {
+        const publishResponse = await fetch(`/api/v1/articles/${result.data.id}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ status: "PUBLISHED" }),
+        });
+        if (!publishResponse.ok) {
+          const publishError = (await publishResponse.json()) as { error?: { message: string } };
+          setError(publishError.error?.message ?? "Koncept byl uložen, ale publikace se nezdařila.");
+          return;
+        }
+      }
+
       router.push("/sprava/aktuality");
       router.refresh();
     } finally {
@@ -138,8 +184,47 @@ export function ArticleEditorForm({
       <TagInput value={tags} onChange={setTags} />
       <AudiencePicker value={groupIds} onChange={setGroupIds} />
       <div>
-        <p className="mb-2 text-[length:14px] font-medium">Obsah</p>
-        <DynamicEditor initialContent={body} onChange={setBody} />
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <p className="text-[length:14px] font-medium">Obsah</p>
+          <div className="flex gap-1">
+            <Button
+              type="button"
+              size="sm"
+              variant={mode === "edit" ? "default" : "outline"}
+              onClick={() => setMode("edit")}
+            >
+              Editor
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant={mode === "preview" ? "default" : "outline"}
+              onClick={() => setMode("preview")}
+            >
+              Náhled čtenáře
+            </Button>
+          </div>
+        </div>
+        {mode === "edit" ? (
+          editorReady ? (
+            <DynamicEditor
+              key={`${articleId ?? "new"}-${editorKey}`}
+              initialContent={body}
+              onChange={setBody}
+              entityType="ARTICLE"
+              entityId={articleId}
+            />
+          ) : (
+            <p className="rounded-[var(--radius)] border border-[var(--border)] px-3 py-6 text-[length:14px] text-[var(--text-muted)]">
+              Načítám obsah článku…
+            </p>
+          )
+        ) : (
+          <div className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-5">
+            {perex.trim() ? <p className="intraweb-perex">{perex}</p> : null}
+            <BlockNoteRenderer body={body} />
+          </div>
+        )}
       </div>
       {canPublish ? (
         <label className="flex items-center gap-2 text-[length:14px]">

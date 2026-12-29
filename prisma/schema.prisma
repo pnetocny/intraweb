@@ -72,6 +72,7 @@ model User {
   editorPermissions  EditorPermission[]
   authoredArticles   Article[]              @relation("ArticleAuthor")
   uploadedDocuments  Document[]             @relation("DocumentUploader")
+  uploadedMedia      MediaAsset[]           @relation("MediaUploader")
   authoredPages      Page[]                 @relation("PageAuthor")
   authoredForms      FormDefinition[]       @relation("FormAuthor")
   formSubmissions    FormSubmission[]
@@ -470,4 +471,22 @@ model IntegrationSyncState {
   lastSuccessAt DateTime?
   lastError     String?
   cursor        String?
+}
+
+model MediaAsset {
+  id             String             @id @default(uuid()) @db.Uuid
+  fileName       String
+  mimeType       String
+  byteSize       Int
+  storagePath    String
+  checksumSha256 String
+  entityType     ContentEntityType?
+  entityId       String?            @db.Uuid
+  uploadedById   String             @db.Uuid
+  createdAt      DateTime           @default(now())
+  deletedAt      DateTime?
+  uploadedBy     User               @relation("MediaUploader", fields: [uploadedById], references: [id])
+
+  @@index([entityType, entityId])
+  @@index([uploadedById])
 }

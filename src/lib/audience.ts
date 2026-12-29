@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/db";
 import type { AccessGroup } from "@/lib/permissions";
 import type { ContentEntityType } from "@/generated/prisma/client";
+import { catalogSortIndex } from "@/lib/group-catalog";
 
 export async function loadAudienceMap(
   entityType: ContentEntityType,
@@ -48,9 +49,17 @@ export async function replaceAudience(
 }
 
 export async function listActiveGroups() {
-  return prisma.groupDefinition.findMany({
+  const rows = await prisma.groupDefinition.findMany({
     where: { isActive: true },
-    orderBy: [{ category: "asc" }, { name: "asc" }],
     select: { id: true, category: true, code: true, name: true },
+  });
+  return rows.sort((left, right) => {
+    const categoryDelta =
+      ["division", "location", "position"].indexOf(left.category) -
+      ["division", "location", "position"].indexOf(right.category);
+    if (categoryDelta !== 0) {
+      return categoryDelta;
+    }
+    return catalogSortIndex(left.category, left.code) - catalogSortIndex(right.category, right.code);
   });
 }

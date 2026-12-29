@@ -76,6 +76,7 @@ export async function answerChat(input: {
   user: CurrentUser;
   message: string;
   history?: Array<{ role: "user" | "assistant"; content: string }>;
+  tagSlugs?: string[];
 }): Promise<ChatAnswer> {
   const enabled = await isModuleEnabled("chatbot");
   if (!enabled) {
@@ -95,7 +96,7 @@ export async function answerChat(input: {
     throw new ChatValidationError("Dotaz je příliš dlouhý.");
   }
 
-  const hits = await searchRagChunks({ user: input.user, query: message });
+  const hits = await searchRagChunks({ user: input.user, query: message, tagSlugs: input.tagSlugs });
   const sources = uniqueSources(hits);
   const adapter = getGeminiAdapter();
   const mock = getGeminiMode() === "mock";

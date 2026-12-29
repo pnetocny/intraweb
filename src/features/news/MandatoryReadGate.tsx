@@ -54,7 +54,7 @@ export function MandatoryReadGate({ article }: { article: PendingMandatoryArticl
           </DialogDescription>
         </DialogHeader>
         <h2 className="text-[length:22px] font-[650] leading-[30px] text-[var(--text-primary)]">{article.title}</h2>
-        <p className="text-[length:14px] leading-5 text-[var(--text-muted)]">{article.perex}</p>
+        {article.perex ? <p className="intraweb-perex">{article.perex}</p> : null}
         <BlockNoteRenderer body={article.body} />
         {error ? <p className="text-[length:14px] text-[var(--status-danger)]">{error}</p> : null}
         <Button type="button" onClick={() => void confirm()} disabled={pending}>

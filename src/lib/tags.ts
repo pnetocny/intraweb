@@ -67,3 +67,7 @@ export function uniqueNormalizedTags(names: string[]): { ok: true; tags: Array<{
 export function canMergeGlobalTags(role: string | null | undefined): boolean {
   return role === "ADMIN";
 }
+
+export function canManageGlobalTags(role: string | null | undefined): boolean {
+  return role === "ADMIN";
+}

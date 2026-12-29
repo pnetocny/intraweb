@@ -2,8 +2,9 @@ import { randomUUID } from "node:crypto";
 import { prisma } from "@/lib/db";
 import { formatVectorLiteral, getGeminiMode, readEmbeddingDimensions } from "@/lib/adapters/gemini";
 import type { TextChunk } from "@/lib/rag/chunk";
+import { taxonomyMetadata, type RagTaxonomy } from "@/lib/rag/taxonomy";
 
-function embeddingMetadata(heading: string | null, source: "article" | "document") {
+function embeddingMetadata(heading: string | null, source: "article" | "document", taxonomy: RagTaxonomy) {
   const embeddingMode = getGeminiMode();
   const embeddingModel =
     embeddingMode === "live" ? (process.env.GEMINI_EMBEDDING_MODEL?.trim() ?? "") : "mock-sha256";
@@ -16,10 +17,18 @@ function embeddingMetadata(heading: string | null, source: "article" | "document
     embeddingMode,
     embeddingModel,
     embeddingDimensions: readEmbeddingDimensions(),
+    ...taxonomyMetadata(taxonomy),
   };
 }
 
-export async function replaceArticleChunks(articleId: string, chunks: TextChunk[], embeddings: number[][]): Promise<void> {
+const EMPTY_TAXONOMY: RagTaxonomy = { categorySlug: null, categoryName: null, tags: [] };
+
+export async function replaceArticleChunks(
+  articleId: string,
+  chunks: TextChunk[],
+  embeddings: number[][],
+  taxonomy: RagTaxonomy = EMPTY_TAXONOMY,
+): Promise<void> {
   await prisma.$transaction(async (tx) => {
     await tx.documentChunk.deleteMany({ where: { articleId } });
     for (let index = 0; index < chunks.length; index += 1) {
@@ -39,7 +48,7 @@ export async function replaceArticleChunks(articleId: string, chunks: TextChunk[
           ${chunk.content},
           ${chunk.tokenCount},
           ${formatVectorLiteral(embedding)}::vector,
-          ${JSON.stringify(embeddingMetadata(chunk.heading, "article"))}::jsonb,
+          ${JSON.stringify(embeddingMetadata(chunk.heading, "article", taxonomy))}::jsonb,
           NOW()
         )
       `;
@@ -47,7 +56,12 @@ export async function replaceArticleChunks(articleId: string, chunks: TextChunk[
   });
 }
 
-export async function replaceDocumentChunks(documentId: string, chunks: TextChunk[], embeddings: number[][]): Promise<void> {
+export async function replaceDocumentChunks(
+  documentId: string,
+  chunks: TextChunk[],
+  embeddings: number[][],
+  taxonomy: RagTaxonomy = EMPTY_TAXONOMY,
+): Promise<void> {
   await prisma.$transaction(async (tx) => {
     await tx.documentChunk.deleteMany({ where: { documentId } });
     for (let index = 0; index < chunks.length; index += 1) {
@@ -67,7 +81,7 @@ export async function replaceDocumentChunks(documentId: string, chunks: TextChun
           ${chunk.content},
           ${chunk.tokenCount},
           ${formatVectorLiteral(embedding)}::vector,
-          ${JSON.stringify(embeddingMetadata(chunk.heading, "document"))}::jsonb,
+          ${JSON.stringify(embeddingMetadata(chunk.heading, "document", taxonomy))}::jsonb,
           NOW()
         )
       `;

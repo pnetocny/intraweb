@@ -61,7 +61,7 @@ describe("canAccessContent C0–C8 a T1–T5", () => {
     ).toBe("DENY");
   });
 
-  it("T5 v čtenářském pohledu respektuje audience GS / ZLIN / EMPLOYEE", () => {
+  it("T5 v čtenářském pohledu respektuje audience GS / ZLIN_TIC / EMPLOYEE", () => {
     expect(
       canAccessContent({
         user: TEST_USERS.T5,

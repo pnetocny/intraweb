@@ -8,7 +8,7 @@ export const TEST_USERS: Record<"T1" | "T2" | "T3" | "T4" | "T5", AccessUser> = 
     groups: [
       { category: "position", code: "TEAM_LEADER" },
       { category: "division", code: "DID" },
-      { category: "location", code: "ZLIN" },
+      { category: "location", code: "ZLIN_ZA_DVOREM" },
     ],
   },
   T2: {
@@ -18,7 +18,7 @@ export const TEST_USERS: Record<"T1" | "T2" | "T3" | "T4" | "T5", AccessUser> = 
     groups: [
       { category: "position", code: "EMPLOYEE" },
       { category: "division", code: "EPA" },
-      { category: "location", code: "OSTRAVA" },
+      { category: "location", code: "OSTRAVA_SKELET" },
     ],
   },
   T3: {
@@ -28,7 +28,7 @@ export const TEST_USERS: Record<"T1" | "T2" | "T3" | "T4" | "T5", AccessUser> = 
     groups: [
       { category: "position", code: "EMPLOYEE" },
       { category: "division", code: "DID" },
-      { category: "location", code: "BRNO" },
+      { category: "location", code: "BRNO_FIMU" },
     ],
   },
   T4: {
@@ -38,7 +38,7 @@ export const TEST_USERS: Record<"T1" | "T2" | "T3" | "T4" | "T5", AccessUser> = 
     groups: [
       { category: "position", code: "TEAM_LEADER" },
       { category: "division", code: "GS" },
-      { category: "location", code: "ZLIN" },
+      { category: "location", code: "ZLIN_ZAMECKA" },
     ],
     editorPermissions: [
       {
@@ -59,7 +59,7 @@ export const TEST_USERS: Record<"T1" | "T2" | "T3" | "T4" | "T5", AccessUser> = 
     groups: [
       { category: "position", code: "EMPLOYEE" },
       { category: "division", code: "GS" },
-      { category: "location", code: "ZLIN" },
+      { category: "location", code: "ZLIN_TIC" },
     ],
   },
 };
@@ -71,10 +71,10 @@ export const TEST_CONTENT: Record<
   C0: [],
   C1: [{ category: "position", code: "TEAM_LEADER" }],
   C2: [{ category: "division", code: "DID" }],
-  C3: [{ category: "location", code: "ZLIN" }],
+  C3: [{ category: "location", code: "ZLIN_ZA_DVOREM" }],
   C4: [
     { category: "division", code: "DID" },
-    { category: "location", code: "ZLIN" },
+    { category: "location", code: "ZLIN_ZA_DVOREM" },
   ],
   C5: [
     { category: "division", code: "DID" },
@@ -85,8 +85,8 @@ export const TEST_CONTENT: Record<
     { category: "division", code: "EPA" },
   ],
   C7: [
-    { category: "location", code: "OSTRAVA" },
-    { category: "location", code: "BRNO" },
+    { category: "location", code: "OSTRAVA_SKELET" },
+    { category: "location", code: "BRNO_FIMU" },
   ],
   C8: [{ category: "division", code: "GS" }],
 };
@@ -105,3 +105,8 @@ export const EXPECTED_READER_ACCESS: Record<
   C7: { T1: "DENY", T2: "ALLOW", T3: "ALLOW" },
   C8: { T1: "DENY", T2: "DENY", T3: "DENY" },
 };
+
+export const JOB_DESCRIPTION_AUDIENCE: AccessGroup[] = [
+  { category: "position", code: "TEAM_LEADER" },
+  { category: "position", code: "TOP_MANAGEMENT" },
+];

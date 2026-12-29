@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/db";
 import { loadAudienceMap, replaceAudience } from "@/lib/audience";
-import { parseBlockNoteBody, validateBlockNoteUrls, EMPTY_BLOCKNOTE_BODY } from "@/lib/blocknote-content";
+import { parseBlockNoteBody, validateBlockNoteContent, EMPTY_BLOCKNOTE_BODY } from "@/lib/blocknote-content";
+import { validateAndAttachBodyMedia } from "@/features/media/media-service";
 import { filterReaderContent, canPreviewContent, canReadPublishedContent } from "@/lib/content-access";
 import { isModuleEnabled } from "@/lib/modules";
 import { replaceArticleTags } from "@/lib/tag-store";
@@ -12,6 +13,7 @@ import { removeArticleIndexSafe, syncArticleIndexSafe } from "@/lib/rag/lifecycl
 import type { CurrentUser } from "@/lib/current-user";
 import type { Prisma } from "@/generated/prisma/client";
 import { isUuid } from "@/lib/uuid";
+import { articleTagListWhere } from "@/lib/tag-query";
 
 const articleListSelect = {
   id: true,
@@ -27,16 +29,21 @@ const articleListSelect = {
   tags: { include: { tag: { select: { id: true, slug: true, name: true } } } },
 } satisfies Prisma.ArticleSelect;
 
-export async function listReaderArticles(user: CurrentUser, options?: { mandatoryOnly?: boolean }) {
+export async function listReaderArticles(
+  user: CurrentUser,
+  options?: { mandatoryOnly?: boolean; tagSlugs?: string[] },
+) {
   const moduleEnabled = await isModuleEnabled("news");
   if (!moduleEnabled) {
     return [];
   }
+  const tagSlugs = options?.tagSlugs ?? [];
   const articles = await prisma.article.findMany({
     where: {
       deletedAt: null,
       status: "PUBLISHED",
       ...(options?.mandatoryOnly ? { isMandatory: true } : {}),
+      ...articleTagListWhere(tagSlugs),
     },
     orderBy: { publishedAt: "desc" },
     select: articleListSelect,
@@ -167,9 +174,9 @@ export async function createArticle(input: {
   isMandatory: boolean;
 }) {
   const body = parseBlockNoteBody(input.body) ?? EMPTY_BLOCKNOTE_BODY;
-  const urls = validateBlockNoteUrls(body);
-  if (!urls.ok) {
-    return { ok: false as const, issue: "unsafe_url" };
+  const validation = validateBlockNoteContent(body);
+  if (!validation.ok) {
+    return { ok: false as const, issue: validation.issue };
   }
 
   const slug = await uniqueArticleSlug(input.title);
@@ -185,6 +192,16 @@ export async function createArticle(input: {
       status: "DRAFT",
     },
   });
+  const mediaResult = await validateAndAttachBodyMedia({
+    user: input.user,
+    entityType: "ARTICLE",
+    entityId: article.id,
+    body,
+  });
+  if (!mediaResult.ok) {
+    await prisma.article.delete({ where: { id: article.id } });
+    return { ok: false as const, issue: mediaResult.issue };
+  }
   const tagResult = await replaceArticleTags(article.id, input.tags);
   if (!tagResult.ok) {
     await prisma.article.delete({ where: { id: article.id } });
@@ -219,9 +236,18 @@ export async function updateArticle(input: {
     if (!parsed) {
       return { ok: false as const, issue: "invalid_body" };
     }
-    const urls = validateBlockNoteUrls(parsed);
-    if (!urls.ok) {
-      return { ok: false as const, issue: "unsafe_url" };
+    const validation = validateBlockNoteContent(parsed);
+    if (!validation.ok) {
+      return { ok: false as const, issue: validation.issue };
+    }
+    const mediaResult = await validateAndAttachBodyMedia({
+      user: input.user,
+      entityType: "ARTICLE",
+      entityId: existing.id,
+      body: parsed,
+    });
+    if (!mediaResult.ok) {
+      return { ok: false as const, issue: mediaResult.issue };
     }
     bodyJson = parsed as Prisma.InputJsonValue;
   }

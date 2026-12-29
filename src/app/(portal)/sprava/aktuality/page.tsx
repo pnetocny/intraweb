@@ -46,8 +46,11 @@ export default async function ManageNewsPage() {
       ) : (
         <ul className="flex flex-col gap-2">
           {pages.map((page) => (
-            <li key={page.id} className="rounded-[var(--radius)] border border-[var(--border)] px-4 py-3">
-              {page.title} · {page.status}
+            <li key={page.id}>
+              <Link href={`/sprava/stranky/${page.id}`} className="block rounded-[var(--radius)] border border-[var(--border)] px-4 py-3">
+                <span className="font-semibold">{page.title}</span>
+                <span className="ml-2 text-[length:12px] text-[var(--text-muted)]">{page.status}</span>
+              </Link>
             </li>
           ))}
         </ul>

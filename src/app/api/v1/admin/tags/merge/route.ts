@@ -3,14 +3,14 @@ import { isRecord, readJsonBody } from "@/lib/json-body";
 import { isErrorResponse, requireUser } from "@/lib/require-user";
 import { requireAdmin } from "@/lib/require-editor";
 import { mergeTags } from "@/lib/tag-store";
-import { canMergeGlobalTags } from "@/lib/tags";
+import { canManageGlobalTags, canMergeGlobalTags } from "@/lib/tags";
 
 export async function POST(req: Request) {
   const user = await requireUser(req);
   if (isErrorResponse(user)) {
     return user;
   }
-  if (!canMergeGlobalTags(user.role)) {
+  if (!canMergeGlobalTags(user.role) || !canManageGlobalTags(user.role)) {
     return apiError("FORBIDDEN");
   }
   const admin = requireAdmin(user);

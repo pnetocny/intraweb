@@ -33,6 +33,9 @@
   --status-info: #1e40af;
   --status-info-bg: #eff6ff;
 
+  --prose-highlight-primary: #e8eef6;
+  --prose-highlight-accent: #e6f3f5;
+
   --topbar-height: 56px;
   --sidebar-width: 240px;
   --sidebar-width-collapsed: 64px;
@@ -96,6 +99,8 @@
   --color-status-danger-bg: var(--status-danger-bg);
   --color-status-info: var(--status-info);
   --color-status-info-bg: var(--status-info-bg);
+  --color-prose-highlight-primary: var(--prose-highlight-primary);
+  --color-prose-highlight-accent: var(--prose-highlight-accent);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
   --color-secondary: var(--secondary);
@@ -158,4 +163,509 @@ body {
   html {
     @apply font-sans;
   }
+}
+
+/* ==========================================================================
+   Globální typografická knihovna (.intraweb-prose)
+   Sdílená 1:1 mezi BlockNoteRenderer a editorem (.intraweb-editor-surface).
+   ========================================================================== */
+
+.intraweb-perex {
+  font-size: 19px;
+  line-height: 30px;
+  font-weight: 450;
+  color: var(--text-muted);
+  border-left: 3px solid var(--brand-accent);
+  padding-left: 16px;
+  margin-bottom: 20px;
+}
+
+.intraweb-prose {
+  max-width: var(--article-max);
+  font-size: 17px;
+  line-height: 28px;
+  color: var(--text-primary);
+  word-wrap: break-word;
+}
+
+.intraweb-prose > * + * {
+  margin-top: 14px;
+}
+
+.intraweb-prose h1,
+.intraweb-editor-surface [data-content-type="heading"][data-level="1"] {
+  font-size: 28px;
+  line-height: 36px;
+  font-weight: 650;
+  color: var(--text-primary);
+  letter-spacing: -0.01em;
+}
+
+.intraweb-prose h1 {
+  margin-top: 28px;
+  margin-bottom: 10px;
+}
+
+.intraweb-prose h2,
+.intraweb-editor-surface [data-content-type="heading"][data-level="2"] {
+  font-size: 22px;
+  line-height: 30px;
+  font-weight: 650;
+  color: var(--text-primary);
+}
+
+.intraweb-prose h2 {
+  margin-top: 24px;
+  margin-bottom: 8px;
+}
+
+.intraweb-prose h3,
+.intraweb-editor-surface [data-content-type="heading"][data-level="3"] {
+  font-size: 18px;
+  line-height: 26px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.intraweb-prose h3 {
+  margin-top: 20px;
+  margin-bottom: 6px;
+}
+
+.intraweb-prose h4,
+.intraweb-editor-surface [data-content-type="heading"][data-level="4"] {
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 600;
+  color: var(--brand-primary);
+}
+
+.intraweb-prose h4 {
+  margin-top: 16px;
+  margin-bottom: 4px;
+}
+
+.intraweb-prose > :first-child {
+  margin-top: 0;
+}
+
+.intraweb-prose p {
+  font-size: 17px;
+  line-height: 28px;
+  color: var(--text-primary);
+}
+
+.intraweb-prose ul,
+.intraweb-prose ol {
+  padding-left: 1.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.intraweb-prose ul {
+  list-style-type: disc;
+}
+
+.intraweb-prose ol {
+  list-style-type: decimal;
+}
+
+.intraweb-prose li > ul,
+.intraweb-prose li > ol {
+  margin-top: 6px;
+}
+
+.intraweb-prose li {
+  font-size: 17px;
+  line-height: 28px;
+  color: var(--text-primary);
+}
+
+.intraweb-prose blockquote,
+.intraweb-editor-surface [data-content-type="quote"] blockquote {
+  border-left: 4px solid var(--brand-primary);
+  background: var(--surface-muted);
+  padding: 12px 16px;
+  border-radius: 0 var(--radius) var(--radius) 0;
+  color: var(--text-primary);
+  font-style: italic;
+  margin: 16px 0;
+}
+
+.intraweb-prose hr,
+.intraweb-editor-surface [data-content-type="divider"] hr {
+  border: 0;
+  border-top: 1px solid var(--border);
+  margin: 24px 0;
+}
+
+.intraweb-prose code,
+.intraweb-editor-surface code {
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 1px 5px;
+  font-size: 0.875em;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+.intraweb-prose pre {
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 14px 16px;
+  overflow-x: auto;
+  font-size: 14px;
+  line-height: 22px;
+}
+
+.intraweb-prose pre code {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  font-size: inherit;
+}
+
+.intraweb-prose sup,
+.intraweb-prose sub,
+.intraweb-editor-surface sup,
+.intraweb-editor-surface sub {
+  font-size: 0.75em;
+  line-height: 0;
+  position: relative;
+  vertical-align: baseline;
+}
+
+.intraweb-prose sup,
+.intraweb-editor-surface sup {
+  top: -0.45em;
+}
+
+.intraweb-prose sub,
+.intraweb-editor-surface sub {
+  bottom: -0.25em;
+}
+
+.intraweb-prose a,
+.intraweb-editor-surface a {
+  color: var(--brand-primary);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  font-weight: 500;
+}
+
+.intraweb-prose a:hover,
+.intraweb-editor-surface a:hover {
+  color: var(--brand-accent);
+}
+
+/* Tabulky */
+.intraweb-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  margin: 16px 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.intraweb-prose table,
+.intraweb-editor-surface table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 15px;
+  line-height: 22px;
+}
+
+.intraweb-prose th,
+.intraweb-prose td,
+.intraweb-editor-surface th,
+.intraweb-editor-surface td {
+  border: 1px solid var(--border);
+  padding: 8px 12px;
+  text-align: left;
+  vertical-align: top;
+}
+
+.intraweb-prose th,
+.intraweb-editor-surface th {
+  background: var(--surface-muted);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+/* Orámovaný zvýrazněný box (Callout) */
+.intraweb-callout {
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--status-info);
+  background: var(--status-info-bg);
+  border-radius: var(--radius);
+  padding: 14px 16px;
+  margin: 16px 0;
+}
+
+.intraweb-callout-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 650;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  margin-bottom: 6px;
+  color: var(--status-info);
+}
+
+.intraweb-callout-body {
+  font-size: 16px;
+  line-height: 25px;
+  color: var(--text-primary);
+}
+
+.intraweb-callout[data-callout-variant="info"] {
+  background: var(--status-info-bg);
+  border-left-color: var(--status-info);
+}
+.intraweb-callout[data-callout-variant="info"] .intraweb-callout-header {
+  color: var(--status-info);
+}
+
+.intraweb-callout[data-callout-variant="warning"] {
+  background: var(--status-warning-bg);
+  border-left-color: var(--status-warning);
+}
+.intraweb-callout[data-callout-variant="warning"] .intraweb-callout-header {
+  color: var(--status-warning);
+}
+
+.intraweb-callout[data-callout-variant="tip"] {
+  background: var(--status-success-bg);
+  border-left-color: var(--status-success);
+}
+.intraweb-callout[data-callout-variant="tip"] .intraweb-callout-header {
+  color: var(--status-success);
+}
+
+.intraweb-callout[data-callout-variant="important"] {
+  background: var(--prose-highlight-primary);
+  border-left-color: var(--brand-primary);
+}
+.intraweb-callout[data-callout-variant="important"] .intraweb-callout-header {
+  color: var(--brand-primary);
+}
+
+/* Volitelná barva rámečku calloutu z brand tokenů */
+.intraweb-callout[data-callout-border="primary"] {
+  border-color: var(--brand-primary);
+  border-left-color: var(--brand-primary);
+}
+.intraweb-callout[data-callout-border="secondary"] {
+  border-color: var(--brand-secondary);
+  border-left-color: var(--brand-secondary);
+}
+.intraweb-callout[data-callout-border="accent"] {
+  border-color: var(--brand-accent);
+  border-left-color: var(--brand-accent);
+}
+.intraweb-callout[data-callout-border="info"] {
+  border-color: var(--status-info);
+  border-left-color: var(--status-info);
+}
+.intraweb-callout[data-callout-border="success"] {
+  border-color: var(--status-success);
+  border-left-color: var(--status-success);
+}
+.intraweb-callout[data-callout-border="warning"] {
+  border-color: var(--status-warning);
+  border-left-color: var(--status-warning);
+}
+.intraweb-callout[data-callout-border="danger"] {
+  border-color: var(--status-danger);
+  border-left-color: var(--status-danger);
+}
+
+/* Sémantické barvy textu (allowlist) — 1:1 pro renderer i editor */
+.intraweb-text-default,
+.intraweb-editor-surface [data-text-color="default"] {
+  color: var(--text-primary);
+}
+.intraweb-text-primary,
+.intraweb-editor-surface [data-text-color="primary"] {
+  color: var(--brand-primary);
+}
+.intraweb-text-secondary,
+.intraweb-editor-surface [data-text-color="secondary"] {
+  color: var(--brand-secondary);
+}
+.intraweb-text-accent,
+.intraweb-editor-surface [data-text-color="accent"] {
+  color: var(--brand-accent);
+}
+.intraweb-text-muted,
+.intraweb-editor-surface [data-text-color="muted"] {
+  color: var(--text-muted);
+}
+.intraweb-text-info,
+.intraweb-editor-surface [data-text-color="info"] {
+  color: var(--status-info);
+}
+.intraweb-text-success,
+.intraweb-editor-surface [data-text-color="success"] {
+  color: var(--status-success);
+}
+.intraweb-text-warning,
+.intraweb-editor-surface [data-text-color="warning"] {
+  color: var(--status-warning);
+}
+.intraweb-text-danger,
+.intraweb-editor-surface [data-text-color="danger"] {
+  color: var(--status-danger);
+}
+
+/* Sémantické podbarvení textu (allowlist) — 1:1 pro renderer i editor */
+.intraweb-bg-default,
+.intraweb-editor-surface [data-background-color="default"] {
+  background-color: transparent;
+}
+.intraweb-bg-primary,
+.intraweb-editor-surface [data-background-color="primary"] {
+  background-color: var(--prose-highlight-primary);
+  border-radius: 3px;
+  padding: 0 3px;
+}
+.intraweb-bg-accent,
+.intraweb-editor-surface [data-background-color="accent"] {
+  background-color: var(--prose-highlight-accent);
+  border-radius: 3px;
+  padding: 0 3px;
+}
+.intraweb-bg-muted,
+.intraweb-editor-surface [data-background-color="muted"] {
+  background-color: var(--surface-muted);
+  border-radius: 3px;
+  padding: 0 3px;
+}
+.intraweb-bg-info,
+.intraweb-editor-surface [data-background-color="info"] {
+  background-color: var(--status-info-bg);
+  border-radius: 3px;
+  padding: 0 3px;
+}
+.intraweb-bg-success,
+.intraweb-editor-surface [data-background-color="success"] {
+  background-color: var(--status-success-bg);
+  border-radius: 3px;
+  padding: 0 3px;
+}
+.intraweb-bg-warning,
+.intraweb-editor-surface [data-background-color="warning"] {
+  background-color: var(--status-warning-bg);
+  border-radius: 3px;
+  padding: 0 3px;
+}
+.intraweb-bg-danger,
+.intraweb-editor-surface [data-background-color="danger"] {
+  background-color: var(--status-danger-bg);
+  border-radius: 3px;
+  padding: 0 3px;
+}
+
+/* Zarovnání textu */
+.intraweb-align-left {
+  text-align: left;
+}
+.intraweb-align-center {
+  text-align: center;
+}
+.intraweb-align-right {
+  text-align: right;
+}
+
+/* Obrázky v obsahu: zarovnání + velikost + bezpečný mobilní fallback */
+.intraweb-figure {
+  margin: 18px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 100%;
+}
+
+.intraweb-figure img {
+  width: 100%;
+  height: auto;
+  display: block;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--surface-muted);
+}
+
+.intraweb-figure figcaption {
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--text-muted);
+}
+
+.intraweb-figure[data-size="small"] {
+  width: 30%;
+  min-width: 200px;
+}
+.intraweb-figure[data-size="medium"] {
+  width: 50%;
+}
+.intraweb-figure[data-size="large"] {
+  width: 75%;
+}
+.intraweb-figure[data-size="full"] {
+  width: 100%;
+}
+
+.intraweb-figure[data-align="left"] {
+  margin-right: auto;
+  margin-left: 0;
+}
+.intraweb-figure[data-align="center"] {
+  margin-inline: auto;
+}
+.intraweb-figure[data-align="center"] figcaption {
+  text-align: center;
+}
+.intraweb-figure[data-align="right"] {
+  margin-left: auto;
+  margin-right: 0;
+}
+.intraweb-figure[data-align="right"] figcaption {
+  text-align: right;
+}
+.intraweb-figure[data-align="full"] {
+  width: 100%;
+  margin-inline: 0;
+}
+
+@media (max-width: 767px) {
+  .intraweb-figure,
+  .intraweb-figure[data-size="small"],
+  .intraweb-figure[data-size="medium"],
+  .intraweb-figure[data-size="large"],
+  .intraweb-figure[data-size="full"],
+  .intraweb-figure[data-align="left"],
+  .intraweb-figure[data-align="center"],
+  .intraweb-figure[data-align="right"],
+  .intraweb-figure[data-align="full"] {
+    width: 100%;
+    min-width: 0;
+    margin-inline: 0;
+  }
+}
+
+/* Editor surface sladění s .intraweb-prose */
+.intraweb-editor-surface .bn-editor {
+  padding-inline: 20px;
+  padding-block: 16px;
+  min-height: 280px;
+  font-family: var(--font-source-sans), "Segoe UI", system-ui, sans-serif;
+  font-size: 17px;
+  line-height: 28px;
+  color: var(--text-primary);
+  background: var(--surface);
 }

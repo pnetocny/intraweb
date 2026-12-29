@@ -122,7 +122,7 @@ Výchozí `DashboardLayout` se `scope = GLOBAL` definuje pořadí. Uživatel sm�
 
 ## 6. Vyhledávání (Ctrl+K)
 
-Hledá jen v zapnutých modulech a jen v obsahu, který `canAccessContent` pustí. Typy: článek, dokument, stránka, formulář, člověk, merch produkt, položka menu. Prázdný dotaz: poslední a povinné. Žádný výsledek: český empty state.
+Hledá jen v zapnutých modulech a jen v obsahu, který `canAccessContent` pustí. Typy: článek, dokument, stránka, formulář, člověk, merch produkt, položka menu, štítek. Shoda názvu nebo slugu štítku vede na filtrovaný seznam `/aktuality?tag=` nebo `/dokumenty?tag=`. Prázdný dotaz: poslední a povinné. Žádný výsledek: český empty state.
 
 ## 7. URL konvence
 

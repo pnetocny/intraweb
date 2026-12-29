@@ -30,6 +30,7 @@ async function AuthenticatedPortal({ children }: { children: ReactNode }) {
       <AppearanceStyle tokens={appearance.tokens} />
       <PortalChrome
         siteName={appearance.siteName}
+        logoPath={appearance.logoPath}
         userName={user.name}
         userEmail={user.email}
         userRole={user.role}
@@ -39,6 +40,7 @@ async function AuthenticatedPortal({ children }: { children: ReactNode }) {
         chatbotEnabled={enabledModules.includes("chatbot")}
         devAuthEnabled={isDevAuthEnabled()}
       >
+        {children}
         {pending ? (
           <MandatoryReadGate
             article={{
@@ -49,9 +51,7 @@ async function AuthenticatedPortal({ children }: { children: ReactNode }) {
               version: pending.version,
             }}
           />
-        ) : (
-          children
-        )}
+        ) : null}
       </PortalChrome>
     </>
   );

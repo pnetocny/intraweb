@@ -37,7 +37,7 @@ ADFS_CLIENT_ID=
 ADFS_CLIENT_SECRET=
 ADFS_REDIRECT_URI=http://localhost:3000/api/auth/callback/adfs
 ADFS_GROUPS_CLAIM=groups
-ADFS_GROUP_MAP_JSON={"TEAM_LEADER":"position:TEAM_LEADER","DID":"division:DID","ZLIN":"location:ZLIN"}
+ADFS_GROUP_MAP_JSON={"TEAM_LEADER":"position:TEAM_LEADER","DID":"division:DID","ZLIN_ZA_DVOREM":"location:ZLIN_ZA_DVOREM"}
 ```
 
 ## 2. Giriton REST API (Docházka)

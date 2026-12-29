@@ -52,7 +52,7 @@ export function FormEditorForm({ canPublish }: { canPublish: boolean }) {
         Název *
         <Input value={title} onChange={(event) => setTitle(event.target.value)} required />
       </label>
-      <DynamicEditor initialContent={blocks} onChange={setBlocks} />
+      <DynamicEditor initialContent={blocks} onChange={setBlocks} entityType="FORM" />
       <div className="flex flex-col gap-2">
         <p className="text-[length:14px] font-medium">Pole formuláře</p>
         {fields.map((field, index) => (

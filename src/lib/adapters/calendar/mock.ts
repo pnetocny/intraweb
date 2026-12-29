@@ -18,6 +18,7 @@ export function buildMockCalendarEvents(now = new Date()): CalendarEvent[] {
   const day2 = addDaysIso(today, 2);
   const day3 = addDaysIso(today, 3);
   const day7 = addDaysIso(today, 7);
+  const day14 = addDaysIso(today, 14);
 
   return [
     {
@@ -26,8 +27,10 @@ export function buildMockCalendarEvents(now = new Date()): CalendarEvent[] {
       startsAt: pragueIso(day1.year, day1.month, day1.day, 9, 0),
       endsAt: pragueIso(day1.year, day1.month, day1.day, 10, 0),
       allDay: false,
-      location: "Zasedací místnost Zlín",
+      location: "Zasedací místnost Zlín, Za Dvorem",
       source: "mock",
+      href: "/stranky/pobocka-zlin-za-dvorem",
+      description: "Podklady k poradě najdete na stránce pobočky Zlín, Za Dvorem.",
     },
     {
       id: "mock-skoleni-bozp",
@@ -37,6 +40,19 @@ export function buildMockCalendarEvents(now = new Date()): CalendarEvent[] {
       allDay: true,
       location: null,
       source: "mock",
+      href: "/aktuality/aktualizace-smernice-bozp",
+      description: "Povinné pokyny ke školení jsou v aktualitě o aktualizaci směrnice.",
+    },
+    {
+      id: "mock-teambuilding",
+      title: "Firemní teambuilding",
+      startsAt: pragueIso(day14.year, day14.month, day14.day, 9, 0),
+      endsAt: pragueIso(day14.year, day14.month, day14.day, 18, 0),
+      allDay: false,
+      location: "Zlín, Za Dvorem",
+      source: "mock",
+      href: "/aktuality/pozvanka-teambuilding",
+      description: "Pozvánka a pokyny k dopravě jsou v aktualitě o teambuildingu.",
     },
     {
       id: "mock-tymova-synchronizace",

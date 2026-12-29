@@ -133,7 +133,7 @@ PostgreSQL 16, rozšíření `vector`. Časy v UTC, zobrazení v `Europe/Prague`
 Standard NextAuth v5 (Prisma adapter).
 
 **GroupDefinition**
-`id`, `category` (`position` \| `division` \| `location`), `code` (např. `TEAM_LEADER`, `DID`, `ZLIN`), `name`, `source` (`AD` \| `LOCAL`), `externalId` (nullable), `isActive`.
+`id`, `category` (`position` \| `division` \| `location`), `code` (např. `TEAM_LEADER`, `DID`, `ZLIN_ZA_DVOREM`), `name`, `source` (`AD` \| `LOCAL`), `externalId` (nullable), `isActive`.
 Unikát: `(category, code)`.
 
 **UserGroup**

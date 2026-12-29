@@ -1,6 +1,5 @@
 export const instant = false;
 
-import { EmptyState } from "@/components/shared/EmptyState";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { requireSettingsAdmin } from "@/lib/portal-access";
 import { prisma } from "@/lib/db";
@@ -15,12 +14,19 @@ export default async function TagsSettingsPage() {
 
   return (
     <div>
-      <PageHeader title="Štítky" description="Globální štítky a jejich slučování. Slučovat smí jen správce." />
-      {tags.length === 0 ? (
-        <EmptyState title="Žádné štítky" description="Zatím nejsou založené žádné globální štítky." />
-      ) : (
-        <TagsAdmin tags={tags} />
-      )}
+      <PageHeader
+        title="Štítky"
+        description="Globální štítky: založení, přejmenování, sloučení a smazání. Upravovat smí jen správce."
+      />
+      <TagsAdmin
+        tags={tags.map((tag) => ({
+          id: tag.id,
+          name: tag.name,
+          slug: tag.slug,
+          createdAt: tag.createdAt.toISOString(),
+          _count: tag._count,
+        }))}
+      />
     </div>
   );
 }

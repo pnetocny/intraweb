@@ -3,9 +3,10 @@ import { loadAudienceMap, replaceAudience } from "@/lib/audience";
 import {
   emptyFormBody,
   parseFormBody,
-  validateBlockNoteUrls,
+  validateBlockNoteContent,
   type FormBody,
 } from "@/lib/blocknote-content";
+import { validateAndAttachBodyMedia } from "@/features/media/media-service";
 import { canPreviewContent, canReadPublishedContent, filterReaderContent } from "@/lib/content-access";
 import { isModuleEnabled } from "@/lib/modules";
 import { slugifyTitle } from "@/lib/slug";
@@ -105,9 +106,9 @@ export async function createForm(input: {
   groupIds: string[];
 }) {
   const body = normalizeFormBody(input.body) ?? emptyFormBody();
-  const urls = validateBlockNoteUrls(body.blocks);
-  if (!urls.ok) {
-    return { ok: false as const, issue: "unsafe_url" };
+  const validation = validateBlockNoteContent(body.blocks);
+  if (!validation.ok) {
+    return { ok: false as const, issue: validation.issue };
   }
   const form = await prisma.formDefinition.create({
     data: {
@@ -118,6 +119,16 @@ export async function createForm(input: {
       status: "DRAFT",
     },
   });
+  const mediaResult = await validateAndAttachBodyMedia({
+    user: input.user,
+    entityType: "FORM",
+    entityId: form.id,
+    body: body.blocks,
+  });
+  if (!mediaResult.ok) {
+    await prisma.formDefinition.delete({ where: { id: form.id } });
+    return { ok: false as const, issue: mediaResult.issue };
+  }
   await replaceAudience("FORM", form.id, input.groupIds);
   return { ok: true as const, form };
 }
@@ -156,9 +167,18 @@ export async function updateForm(input: {
     if (!parsed) {
       return { ok: false as const, issue: "invalid_body" };
     }
-    const urls = validateBlockNoteUrls(parsed.blocks);
-    if (!urls.ok) {
-      return { ok: false as const, issue: "unsafe_url" };
+    const validation = validateBlockNoteContent(parsed.blocks);
+    if (!validation.ok) {
+      return { ok: false as const, issue: validation.issue };
+    }
+    const mediaResult = await validateAndAttachBodyMedia({
+      user: input.user,
+      entityType: "FORM",
+      entityId: form.id,
+      body: parsed.blocks,
+    });
+    if (!mediaResult.ok) {
+      return { ok: false as const, issue: mediaResult.issue };
     }
     bodyJson = parsed as unknown as Prisma.InputJsonValue;
   }

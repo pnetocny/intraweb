@@ -16,10 +16,13 @@ function createPrismaClient(): PrismaClient {
 }
 
 export function getPrisma(): PrismaClient {
-  if (!globalForPrisma.prisma) {
-    globalForPrisma.prisma = createPrismaClient();
+  const existing = globalForPrisma.prisma;
+  if (!existing || typeof (existing as unknown as Record<string, unknown>).mediaAsset === "undefined") {
+    const fresh = createPrismaClient();
+    globalForPrisma.prisma = fresh;
+    return fresh;
   }
-  return globalForPrisma.prisma;
+  return existing;
 }
 
 export const prisma = new Proxy({} as PrismaClient, {

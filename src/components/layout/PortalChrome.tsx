@@ -11,6 +11,7 @@ import { ChatbotFab } from "@/components/layout/ChatbotFab";
 export function PortalChrome({
   children,
   siteName,
+  logoPath,
   userName,
   userEmail,
   userRole,
@@ -22,6 +23,7 @@ export function PortalChrome({
 }: {
   children: ReactNode;
   siteName: string;
+  logoPath: string | null;
   userName: string;
   userEmail: string;
   userRole: string;
@@ -49,6 +51,7 @@ export function PortalChrome({
     <div className="flex min-h-full flex-1 flex-col bg-[var(--surface)]">
       <TopBar
         siteName={siteName}
+        logoPath={logoPath}
         userName={userName}
         userEmail={userEmail}
         userRole={userRole}

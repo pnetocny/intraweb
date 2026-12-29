@@ -18,10 +18,12 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { MobileNav } from "@/components/layout/MobileNav";
 import { DevIdentitySwitcher } from "@/components/layout/DevIdentitySwitcher";
 import { signOutAction } from "@/features/auth/auth-actions";
+import { DASHBOARD_EDITOR_HREF } from "@/lib/dashboard-editor";
 import type { NavItem } from "@/lib/navigation";
 
 export function TopBar({
   siteName,
+  logoPath,
   userName,
   userEmail,
   userRole,
@@ -30,6 +32,7 @@ export function TopBar({
   onOpenSearch,
 }: {
   siteName: string;
+  logoPath: string | null;
   userName: string;
   userEmail: string;
   userRole: string;
@@ -63,8 +66,22 @@ export function TopBar({
   return (
     <header className="fixed inset-x-0 top-0 z-40 flex h-[var(--topbar-height)] items-center gap-3 border-b border-[var(--border)] bg-[var(--surface)] px-3 md:px-4">
       <MobileNav items={navItems} />
-      <Link href="/" className="shrink-0 text-[length:16px] font-[650] leading-6 text-[var(--brand-primary)]">
-        {siteName}
+      <Link
+        href="/"
+        className="flex shrink-0 items-center gap-2.5 text-[length:16px] font-[650] leading-6 text-[var(--brand-primary)]"
+        aria-label={siteName}
+      >
+        {logoPath ? (
+          <>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={logoPath} alt={siteName} className="h-5 w-auto" />
+            <span className="hidden border-l border-[var(--border)] pl-2.5 text-[length:14px] font-semibold text-[var(--text-muted)] sm:inline">
+              Intranet
+            </span>
+          </>
+        ) : (
+          siteName
+        )}
       </Link>
       <button
         type="button"
@@ -137,6 +154,7 @@ export function TopBar({
           ) : null}
           <DropdownMenuSeparator />
           <DropdownMenuItem render={<Link href="/profil" />}>Moje údaje</DropdownMenuItem>
+          <DropdownMenuItem render={<Link href={DASHBOARD_EDITOR_HREF} />}>Nastavení nástěnky</DropdownMenuItem>
           <DropdownMenuItem
             onClick={() => {
               void signOutAction();

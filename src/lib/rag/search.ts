@@ -4,6 +4,7 @@ import { isModuleEnabled } from "@/lib/modules";
 import { filterRagChunks, type AccessGroup, type AccessUser } from "@/lib/permissions";
 import { getGeminiAdapter, getGeminiMode, formatVectorLiteral } from "@/lib/adapters/gemini";
 import { getMaxContextChunks } from "@/lib/rag/limits";
+import { parseTagSlugs } from "@/lib/tag-query";
 
 export type RagSearchHit = {
   chunkId: string;
@@ -71,18 +72,123 @@ function sourceAudienceSql(user: AccessUser, entityType: "ARTICLE" | "DOCUMENT",
   ].join(" AND ");
 }
 
+const QUERY_STOPWORDS = new Set([
+  "a",
+  "aby",
+  "ale",
+  "ani",
+  "bez",
+  "co",
+  "do",
+  "ho",
+  "i",
+  "jak",
+  "jaká",
+  "jaké",
+  "jaký",
+  "je",
+  "jsem",
+  "jsou",
+  "k",
+  "kde",
+  "která",
+  "které",
+  "který",
+  "máme",
+  "na",
+  "nebo",
+  "o",
+  "od",
+  "po",
+  "pro",
+  "při",
+  "s",
+  "se",
+  "si",
+  "ta",
+  "ten",
+  "to",
+  "u",
+  "v",
+  "ve",
+  "z",
+  "za",
+  "ze",
+]);
+
 function tokenizeQuery(query: string): string[] {
-  return query
+  const tokens = query
     .toLowerCase()
     .split(/[^\p{L}\p{N}]+/u)
     .map((token) => token.trim())
-    .filter((token) => token.length >= 2)
-    .slice(0, 12);
+    .filter((token) => token.length >= 2);
+  const meaningful = tokens.filter((token) => !QUERY_STOPWORDS.has(token));
+  return (meaningful.length > 0 ? meaningful : tokens).slice(0, 12);
+}
+
+function sqlStringList(values: string[]): string {
+  return values.map((value) => `'${value.replace(/'/g, "''")}'`).join(", ");
+}
+
+function tagFilterSql(tagSlugs: string[]): string {
+  if (tagSlugs.length === 0) {
+    return "TRUE";
+  }
+  const slugList = sqlStringList(tagSlugs);
+  const required = tagSlugs.length;
+  return `(
+    (
+      c."articleId" IS NOT NULL
+      AND (
+        SELECT COUNT(DISTINCT t.slug)
+        FROM "ArticleTag" at
+        INNER JOIN "Tag" t ON t.id = at."tagId"
+        WHERE at."articleId" = c."articleId"
+          AND t.slug IN (${slugList})
+      ) = ${required}
+    )
+    OR
+    (
+      c."documentId" IS NOT NULL
+      AND (
+        SELECT COUNT(DISTINCT t.slug)
+        FROM "DocumentTag" dt
+        INNER JOIN "Tag" t ON t.id = dt."tagId"
+        WHERE dt."documentId" = c."documentId"
+          AND t.slug IN (${slugList})
+      ) = ${required}
+    )
+  )`;
+}
+
+function tagMatchSql(tokens: string[]): string {
+  if (tokens.length === 0) {
+    return "FALSE";
+  }
+  const clauses = tokens.map((token) => {
+    const safe = token.replace(/'/g, "''");
+    return `(
+      EXISTS (
+        SELECT 1
+        FROM jsonb_array_elements_text(COALESCE(c.metadata->'tagSlugs', '[]'::jsonb)) slug
+        WHERE slug ILIKE '%${safe}%'
+      )
+      OR EXISTS (
+        SELECT 1
+        FROM jsonb_array_elements_text(COALESCE(c.metadata->'tagNames', '[]'::jsonb)) name
+        WHERE name ILIKE '%${safe}%'
+      )
+      OR COALESCE(c.metadata->>'categorySlug', '') ILIKE '%${safe}%'
+      OR COALESCE(c.metadata->>'categoryName', '') ILIKE '%${safe}%'
+    )`;
+  });
+  return `(${clauses.join(" OR ")})`;
 }
 
 export async function searchRagChunks(input: {
   user: AccessUser;
   query: string;
+  tagSlugs?: string[];
 }): Promise<RagSearchHit[]> {
   const chatbotEnabled = await isModuleEnabled("chatbot");
   if (!chatbotEnabled) {
@@ -99,6 +205,7 @@ export async function searchRagChunks(input: {
   const mode = getGeminiMode();
   const liveEmbeddingModel = (process.env.GEMINI_EMBEDDING_MODEL ?? "").trim().replace(/'/g, "''");
   const tokens = tokenizeQuery(input.query);
+  const tagSlugs = parseTagSlugs(input.tagSlugs ?? []);
   const articleAudience = sourceAudienceSql(input.user, "ARTICLE", `c."articleId"`);
   const documentAudience = sourceAudienceSql(input.user, "DOCUMENT", `c."documentId"`);
 
@@ -120,6 +227,7 @@ export async function searchRagChunks(input: {
         AND ${documentAudience}
       )
     )
+    AND ${tagFilterSql(tagSlugs)}
   `;
 
   let rows: RawChunkRow[] = [];
@@ -147,7 +255,9 @@ export async function searchRagChunks(input: {
         AND c.embedding IS NOT NULL
         AND c.metadata->>'embeddingMode' = 'live'
         AND c.metadata->>'embeddingModel' = '${liveEmbeddingModel}'
-      ORDER BY c.embedding <=> '${vectorLiteral}'::vector
+      ORDER BY
+        CASE WHEN ${tagMatchSql(tokens)} THEN 0 ELSE 1 END,
+        c.embedding <=> '${vectorLiteral}'::vector
       LIMIT ${limit}
       `,
     );
@@ -157,6 +267,15 @@ export async function searchRagChunks(input: {
         ? ["c.content ILIKE $1"]
         : tokens.map((_, index) => `c.content ILIKE $${index + 1}`);
     const params = tokens.length === 0 ? [`%${input.query.slice(0, 80)}%`] : tokens.map((token) => `%${token}%`);
+    const scoreSql =
+      tokens.length === 0
+        ? "1"
+        : tokens
+            .map(
+              (_, index) =>
+                `(CASE WHEN c.content ILIKE $${index + 1} THEN 1 ELSE 0 END)`,
+            )
+            .join(" + ");
     rows = await prisma.$queryRawUnsafe<RawChunkRow[]>(
       `
       SELECT
@@ -172,8 +291,11 @@ export async function searchRagChunks(input: {
       LEFT JOIN "Article" a ON a.id = c."articleId"
       LEFT JOIN "Document" d ON d.id = c."documentId"
       WHERE ${sourceFilter}
-        AND (${likeClauses.join(" OR ")})
-      ORDER BY c."chunkIndex" ASC
+        AND (
+          (${likeClauses.join(" OR ")})
+          OR ${tagMatchSql(tokens)}
+        )
+      ORDER BY (${scoreSql}) DESC, c."chunkIndex" ASC
       LIMIT ${limit}
       `,
       ...params,

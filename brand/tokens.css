@@ -1,8 +1,11 @@
 /*
-  Dočasné neutrální korporátní tokeny.
-  Zdroj: brand/ je prázdná — nejde o převzaté barvy.
-  Kanonický zápis pro aplikaci vznikne ve Fázi 0 v src/app/globals.css.
-  Kontrast ověřen proti WCAG AA (běžný text 4.5:1).
+  Brand tokeny Monet+ Intranet.
+  Stav podkladů v brand/:
+  - Převzatá loga: brand/logo_monet_black.png a brand/logo_monet_white.png (černobílý wordmark MONET+, průhledné pozadí).
+  - Barevné podklady (barvy.txt, logomanuál nebo screenshot monetplus.cz) zatím chybí.
+  - Barevné tokeny níže proto zůstávají dočasné neutrální korporátní tokeny a nemění se naslepo.
+  Kanonický zápis 1:1 v src/app/globals.css.
+  Kontrast všech textových kombinací ověřen proti WCAG AA (běžný text >= 4.5:1).
 */
 
 :root {
@@ -29,4 +32,7 @@
   --status-danger-bg: #fef2f2;
   --status-info: #1e40af;
   --status-info-bg: #eff6ff;
+
+  --prose-highlight-primary: #e8eef6;
+  --prose-highlight-accent: #e6f3f5;
 }

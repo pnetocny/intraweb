@@ -4,9 +4,8 @@ Závazný vizuál, layout a pravidla UI. České UI, diakritika povinná ve vše
 
 ## 1. Původ tokenů
 
-Složka `brand/` při založení projektu neexistovala a neobsahovala screenshot, logo ani brand manuál.
-
-**Tokeny níže jsou dočasné neutrální korporátní tokeny.** Nejsou převzaté z monetplus.cz ani z jiného manuálu. Kanonická kopie pro výměnu: `brand/tokens.css`. Po doplnění brand podkladů se tokeny přepíší a v tomto dokumentu se stav změní na „převzaté“ s názvem zdrojového souboru.
+- **Loga (převzato):** `brand/logo_monet_black.png` (světlé pozadí) a `brand/logo_monet_white.png` (tmavé pozadí, PWA ikony), zkopírované do `public/icons/logo-monet-black.png` a `public/icons/logo-monet-white.png`. Výchozí název portálu: `Monet+ Intranet` (krátký název `Monet+`).
+- **Barevné tokeny (dočasné):** ve složce `brand/` dosud chybí barevné podklady (`barvy.txt`, logomanuál nebo screenshot `monetplus.cz`); loga jsou monochromatická (`#000000` / `#ffffff`). Barevné tokeny níže proto zůstávají dočasné neutrální korporátní tokeny a nejsou převzaté naslepo. Kanonická kopie: `brand/tokens.css`, 1:1 v `src/app/globals.css`.
 
 Požadavek: WCAG AA, běžný text **4.5:1**.
 
@@ -18,6 +17,8 @@ Požadavek: WCAG AA, běžný text **4.5:1**.
 | `--text-primary` na `--surface` | `#1A1F26` / `#FFFFFF` | 16.56:1 |
 | `--text-muted` na `--surface` | `#5C6770` / `#FFFFFF` | 5.79:1 |
 | `--text-muted` na `--surface-muted` | `#5C6770` / `#F4F6F8` | 5.34:1 |
+| `--text-primary` na `--prose-highlight-primary` | `#1A1F26` / `#E8EEF6` | 14.13:1 |
+| `--text-primary` na `--prose-highlight-accent` | `#1A1F26` / `#E6F3F5` | 14.55:1 |
 
 ## 2. Sémantické CSS proměnné
 
@@ -48,6 +49,9 @@ Komponenty používají **výhradně** tyto proměnné (nebo Tailwind mapování
   --status-danger-bg: #fef2f2;
   --status-info: #1e40af;
   --status-info-bg: #eff6ff;
+
+  --prose-highlight-primary: #e8eef6;
+  --prose-highlight-accent: #e6f3f5;
 
   --topbar-height: 56px;
   --sidebar-width: 240px;
@@ -133,12 +137,31 @@ Písmo: `Source Sans 3`, fallback `Segoe UI`, `system-ui`, `sans-serif`. Musí k
 | H1 | 28/36 | 650 |
 | H2 | 22/30 | 650 |
 | H3 | 18/26 | 600 |
+| H4 | 16/24 | 600 |
+| Perex | 19/30 | 450 |
 | Body | 16/24 | 400 |
+| Body článku | 17/28 | 400 |
 | Small | 14/20 | 400 |
 | Caption | 12/16 | 500 |
 | Tlačítko | 14/20 | 600 |
 
 Článek: Body 17/28, max 780 px. Žádné ořezávání diakritiky (`overflow` + pevná výška bez `line-height`).
+
+### 5.1 Globální typografická knihovna (`.intraweb-prose`)
+
+Obsah článků, stránek, formulářů a povinného čtení používá jednotnou třídu `.intraweb-prose` v `src/app/globals.css`:
+
+- **Nadpisy:** `H1` (28/36, 650), `H2` (22/30, 650), `H3` (18/26, 600), `H4` (16/24, 600, `--brand-primary`).
+- **Odstavec a perex:** odstavec 17/28, perex `.intraweb-perex` (19/30, `--text-muted`, levá linka `--brand-accent`).
+- **Seznamy:** `ul` (odrážky) a `ol` (číslovaný) s odsazením 1.5rem a podporou vnoření.
+- **Citace (`blockquote`):** levá linka 4 px `--brand-primary`, pozadí `--surface-muted`.
+- **Orámovaný zvýrazněný box (`callout`):** varianty `info` (`--status-info`), `warning` (`--status-warning`), `tip` (`--status-success`), `important` (`--brand-primary`), s volitelnou barvou rámečku z brand/status tokenů.
+- **Tabulka:** obalená v `.intraweb-table-wrap` s horizontálním posuvem na mobilu, záhlaví `--surface-muted`, okraje `--border`.
+- **Vodorovný oddělovač (`hr`), `code`/`pre`, `sup`/`sub`, odkazy (`a`), popisky obrázků (`figure`/`figcaption`).**
+- **Sémantické barvy obsahu (allowlist, žádné libovolné hex kódy):**
+  - Barva textu: `default`, `primary`, `secondary`, `accent`, `muted`, `info`, `success`, `warning`, `danger`.
+  - Podbarvení textu: `default`, `primary`, `accent`, `muted`, `info`, `success`, `warning`, `danger`.
+- **Obrázky v obsahu:** zarovnání `left` | `center` | `right` | `full`, velikost `small` (30 %) | `medium` (50 %) | `large` (75 %) | `full` (100 %). Na mobilu (`< 768px`) se obrázek vždy bezpečně složí na 100 % šířky.
 
 ## 6. Layout chrome
 

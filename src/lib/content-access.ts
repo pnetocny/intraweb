@@ -77,7 +77,7 @@ export function readerSeesC4(user: AccessUser, moduleEnabled = true): boolean {
     user,
     targetGroups: [
       { category: "division", code: "DID" },
-      { category: "location", code: "ZLIN" },
+      { category: "location", code: "ZLIN_ZA_DVOREM" },
     ],
     moduleEnabled,
     status: "PUBLISHED",

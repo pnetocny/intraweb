@@ -331,7 +331,7 @@ describe("Slack neutrální text a merch mock událost", () => {
     const text = mandatoryNewsText({
       title: "Tajný titulek C4",
       url: "/aktuality/c4-did-zlin",
-      audienceSummary: "division:DID, location:ZLIN",
+      audienceSummary: "division:DID, location:ZLIN_ZA_DVOREM",
       targeted: true,
     });
     expect(text).not.toContain("Tajný titulek C4");

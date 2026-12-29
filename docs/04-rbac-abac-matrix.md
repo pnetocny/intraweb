@@ -45,7 +45,29 @@ Granularita EDITOR (per modul): `canView`, `canCreate`, `canEdit`, `canPublish`,
 
 ## 3. Cílení skupin — `canAccessContent`
 
-Kategorie: `position`, `division`, `location`.
+Kategorie: `position`, `division`, `location`. UI zobrazuje sloupce v pořadí **Divize | Lokace | Role**.
+
+Číselník `GroupDefinition`:
+
+| Kategorie | Kód | Název |
+|---|---|---|
+| `division` | `EPA` | EPA |
+| `division` | `DID` | DID |
+| `division` | `GS` | G&S |
+| `location` | `ZLIN_ZA_DVOREM` | Zlín, Za Dvorem |
+| `location` | `ZLIN_ZAMECKA` | Zlín, Zámecká |
+| `location` | `ZLIN_TIC` | Zlín, TIC |
+| `location` | `PRAHA_FLOW` | Praha, Flow |
+| `location` | `BRNO_FIMU` | Brno, FIMU |
+| `location` | `OSTRAVA_SKELET` | Ostrava, Skelet |
+| `location` | `OLOMOUC` | Olomouc |
+| `location` | `PREROV` | Přerov |
+| `location` | `VSETIN` | Vsetín |
+| `position` | `TOP_MANAGEMENT` | TopManagement |
+| `position` | `TEAM_LEADER` | TL |
+| `position` | `EMPLOYEE` | Zaměstnanec |
+
+Migrace starších kódů: `ZLIN` → `ZLIN_ZA_DVOREM`, `OSTRAVA` → `OSTRAVA_SKELET`, `BRNO` → `BRNO_FIMU`. Seed přemapuje `UserGroup` i `ContentAudience` a staré kódy odstraní. ADFS mapování v `ADFS_GROUP_MAP_JSON` musí používat nové kódy, například `ZLIN_ZA_DVOREM` → `location:ZLIN_ZA_DVOREM`.
 
 Logika:
 
@@ -85,32 +107,33 @@ Chybí-li uživateli skupina v ose, která **není** prázdná, výsledek je DEN
 
 | Identita | role | position | division | location |
 |---|---|---|---|---|
-| T1 | USER | TEAM_LEADER | DID | ZLIN |
-| T2 | USER | EMPLOYEE | EPA | OSTRAVA |
-| T3 | USER | EMPLOYEE | DID | BRNO |
-| T4 | EDITOR | TEAM_LEADER | GS | ZLIN |
-| T5 | ADMIN | EMPLOYEE | GS | ZLIN |
+| T1 | USER | TEAM_LEADER | DID | ZLIN_ZA_DVOREM |
+| T2 | USER | EMPLOYEE | EPA | OSTRAVA_SKELET |
+| T3 | USER | EMPLOYEE | DID | BRNO_FIMU |
+| T4 | EDITOR | TEAM_LEADER | GS | ZLIN_ZAMECKA |
+| T5 | ADMIN | EMPLOYEE | GS | ZLIN_TIC |
 
 ### Testovací obsah a očekávání (čtenářský pohled, modul zapnutý, stav PUBLISHED)
 
-| Obsah | Cílení | T1 TL DID Zlín | T2 Emp EPA Ostrava | T3 Emp DID Brno |
+| Obsah | Cílení | T1 TL DID Zlín, Za Dvorem | T2 Emp EPA Ostrava, Skelet | T3 Emp DID Brno, FIMU |
 |---|---|---|---|---|
 | C0 | (prázdné) | ALLOW | ALLOW | ALLOW |
 | C1 | position=TEAM_LEADER | ALLOW | DENY | DENY |
 | C2 | division=DID | ALLOW | DENY | ALLOW |
-| C3 | location=ZLIN | ALLOW | DENY | DENY |
-| C4 | division=DID AND location=ZLIN | ALLOW | DENY | DENY |
+| C3 | location=ZLIN_ZA_DVOREM | ALLOW | DENY | DENY |
+| C4 | division=DID AND location=ZLIN_ZA_DVOREM | ALLOW | DENY | DENY |
 | C5 | division=DID OR EPA (stejná kategorie) | ALLOW | ALLOW | ALLOW |
 | C6 | position=EMPLOYEE AND division=EPA | DENY | ALLOW | DENY |
-| C7 | location=OSTRAVA AND BRNO | DENY | ALLOW | ALLOW |
+| C7 | location=OSTRAVA_SKELET AND BRNO_FIMU | DENY | ALLOW | ALLOW |
 | C8 | division=GS | DENY | DENY | DENY |
 
-C4: T3 má DID, ale Brno ≠ Zlín → DENY (AND mezi kategoriemi).
+C4: T3 má DID, ale Brno, FIMU ≠ Zlín, Za Dvorem → DENY (AND mezi kategoriemi).
 C5: uvnitř `division` stačí jedna shoda.
-C7: uvnitř `location` stačí OSTRAVA nebo BRNO.
+C7: uvnitř `location` stačí OSTRAVA_SKELET nebo BRNO_FIMU.
+Pracovní náplň cílená na `TEAM_LEADER` nebo `TOP_MANAGEMENT`: T1 ALLOW, T3 DENY.
 
 T4 jako EDITOR bez `news.canPublish` nesmí publikovat, i když C1 vidí jako TEAM_LEADER.
-T5 v chatu RAG dostane jen obsah, který by viděl jako čtenář dle svých skupin (GS / ZLIN / EMPLOYEE), plus nic z draftů.
+T5 v chatu RAG dostane jen obsah, který by viděl jako čtenář dle svých skupin (GS / ZLIN_TIC / EMPLOYEE), plus nic z draftů.
 
 ## 4. Ochrana RAG
 

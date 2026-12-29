@@ -1,7 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Intraweb">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Monet+ Intranet">
   <rect width="512" height="512" rx="96" fill="#1b365d"/>
-  <rect x="96" y="128" width="320" height="48" rx="12" fill="#ffffff"/>
-  <rect x="96" y="208" width="224" height="32" rx="10" fill="#d5dbe1"/>
-  <rect x="96" y="264" width="288" height="32" rx="10" fill="#d5dbe1"/>
-  <rect x="96" y="320" width="192" height="32" rx="10" fill="#0f5c6b"/>
+  <path d="M96 346V166h44l56 106 56-106h44v180h-42V232l-46 86h-24l-46-86v114H96z" fill="#ffffff"/>
+  <path d="M364 198h38v42h42v36h-42v42h-38v-42h-42v-36h42v-42z" fill="#ffffff"/>
+  <rect x="160" y="380" width="192" height="16" rx="8" fill="#0f5c6b"/>
 </svg>

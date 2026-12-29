@@ -41,6 +41,17 @@ export default async function CalendarPage() {
               {event.location ? (
                 <p className="mt-1 text-[length:14px] text-[var(--text-muted)]">{event.location}</p>
               ) : null}
+              {event.description ? (
+                <p className="mt-1 text-[length:14px] text-[var(--text-muted)]">{event.description}</p>
+              ) : null}
+              {event.href ? (
+                <a
+                  href={event.href}
+                  className="mt-2 inline-block text-[length:14px] font-semibold text-[var(--brand-primary)] underline-offset-4 hover:underline"
+                >
+                  Otevřít pokyny
+                </a>
+              ) : null}
             </li>
           ))}
         </ul>

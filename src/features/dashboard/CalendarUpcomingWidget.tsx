@@ -28,7 +28,13 @@ export function CalendarUpcomingWidget({
         <ul className="mt-3 flex flex-col gap-2">
           {events.map((event) => (
             <li key={event.id} className="text-[length:14px] text-[var(--text-primary)]">
-              {event.title}
+              {event.href ? (
+                <Link href={event.href} className="font-semibold text-[var(--brand-primary)] underline-offset-4 hover:underline">
+                  {event.title}
+                </Link>
+              ) : (
+                event.title
+              )}
               <span className="block text-[length:12px] text-[var(--text-muted)]">
                 {event.allDay ? "Celý den" : formatPragueDateTime(new Date(event.startsAt))}
               </span>

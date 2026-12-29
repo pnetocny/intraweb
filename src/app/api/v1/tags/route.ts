@@ -1,6 +1,10 @@
-import { apiSuccess } from "@/lib/api-error";
+import { apiError, apiSuccess } from "@/lib/api-error";
 import { prisma } from "@/lib/db";
+import { isRecord, readJsonBody } from "@/lib/json-body";
 import { isErrorResponse, requireUser } from "@/lib/require-user";
+import { requireAdmin } from "@/lib/require-editor";
+import { createGlobalTag } from "@/lib/tag-store";
+import { canManageGlobalTags } from "@/lib/tags";
 
 export async function GET(req: Request) {
   const user = await requireUser(req);
@@ -20,8 +24,42 @@ export async function GET(req: Request) {
         }
       : {},
     orderBy: { name: "asc" },
-    take: 20,
+    take: query ? 20 : 100,
     select: { id: true, slug: true, name: true },
   });
   return apiSuccess({ data });
+}
+
+export async function POST(req: Request) {
+  const user = await requireUser(req);
+  if (isErrorResponse(user)) {
+    return user;
+  }
+  if (!canManageGlobalTags(user.role)) {
+    return apiError("FORBIDDEN");
+  }
+  const admin = requireAdmin(user);
+  if (isErrorResponse(admin)) {
+    return admin;
+  }
+
+  const body = await readJsonBody(req);
+  if (body instanceof Response) {
+    return body;
+  }
+  if (!isRecord(body) || typeof body.name !== "string") {
+    return apiError("VALIDATION_ERROR", { details: [{ field: "name", issue: "required" }] });
+  }
+
+  const result = await createGlobalTag({ name: body.name, actorId: user.id });
+  if (!result.ok) {
+    if (result.issue === "duplicate_slug") {
+      return apiError("CONFLICT", {
+        message: "Štítek se stejným slugem už existuje.",
+        details: [{ field: "name", issue: "duplicate_slug" }],
+      });
+    }
+    return apiError("VALIDATION_ERROR", { details: [{ field: "name", issue: result.issue }] });
+  }
+  return apiSuccess({ data: result.tag });
 }

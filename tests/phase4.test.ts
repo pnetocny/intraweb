@@ -172,7 +172,7 @@ describe("Slack mock, escaping a publikace", () => {
     clearSlackMockEvents();
     await slackAdapter.notifyMerchOrder({
       orderId: "ord-1",
-      userDisplayName: "T2 Employee EPA Ostrava",
+      userDisplayName: "T2 Zaměstnanec EPA Ostrava, Skelet",
       itemSummary: "Tričko × 1",
     });
     expect(getSlackMockEvents()[0]?.kind).toBe("merch-order");
@@ -220,7 +220,7 @@ describe("Slack mock, escaping a publikace", () => {
 describe("ADFS fail-closed mapování", () => {
   it("ignoruje neznámé skupiny a nemapuje ADMIN", () => {
     process.env.ADFS_GROUP_MAP_JSON =
-      '{"TEAM_LEADER":"position:TEAM_LEADER","DID":"division:DID","ZLIN":"location:ZLIN"}';
+      '{"TEAM_LEADER":"position:TEAM_LEADER","DID":"division:DID","ZLIN_ZA_DVOREM":"location:ZLIN_ZA_DVOREM"}';
     const mapped = mapAdfsGroups(["DID", "UNKNOWN_GROUP", "ADMIN", "Domain Admins"]);
     expect(mapped).toEqual([{ category: "division", code: "DID" }]);
   });
@@ -271,6 +271,9 @@ describe("ADFS fail-closed mapování", () => {
           data: { userId: membership.userId, groupId: membership.groupId },
         });
       }
+      await prisma.userGroup.deleteMany({ where: { groupId: local.id } });
+      await prisma.contentAudience.deleteMany({ where: { groupId: local.id } });
+      await prisma.groupDefinition.delete({ where: { id: local.id } });
     }
   });
 

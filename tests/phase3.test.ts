@@ -67,9 +67,9 @@ describe("CSV export ReadReceipt", () => {
       users: [
         {
           id: "u1",
-          name: "T1 Team Leader DID Zlín",
+          name: "T1 TL DID Zlín, Za Dvorem",
           email: "t1@intraweb.local",
-          groups: [{ group: { category: "location", code: "ZLIN" } }],
+          groups: [{ group: { category: "location", code: "ZLIN_ZA_DVOREM" } }],
         },
       ],
       receipts: [

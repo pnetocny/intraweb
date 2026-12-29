@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Bot } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -28,6 +28,14 @@ export function ChatConversation({ compact = false }: { compact?: boolean }) {
   const [draft, setDraft] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<{ message: string; requestId?: string } | null>(null);
+  const [availableTags, setAvailableTags] = useState<Array<{ slug: string; name: string }>>([]);
+  const [selectedTags, setSelectedTags] = useState<string[]>([]);
+
+  useEffect(() => {
+    void fetch("/api/v1/tags")
+      .then((response) => response.json())
+      .then((body: { data?: Array<{ slug: string; name: string }> }) => setAvailableTags(body.data ?? []));
+  }, []);
 
   async function send() {
     const message = draft.trim();
@@ -45,6 +53,7 @@ export function ChatConversation({ compact = false }: { compact?: boolean }) {
         body: JSON.stringify({
           message,
           history: messages.map((item) => ({ role: item.role, content: item.content })),
+          tagSlugs: selectedTags,
         }),
       });
       const payload = (await response.json()) as {
@@ -128,6 +137,32 @@ export function ChatConversation({ compact = false }: { compact?: boolean }) {
         {pending ? <LoadingState label="Hledám v oprávněných podkladech…" /> : null}
         {error ? <ErrorState message={error.message} requestId={error.requestId} onRetry={() => setError(null)} /> : null}
       </div>
+
+      {availableTags.length > 0 ? (
+        <div className="flex flex-col gap-2">
+          <p className="text-[length:14px] font-semibold text-[var(--text-primary)]">Omezit hledání na štítky</p>
+          <div className="flex flex-wrap gap-2">
+            {availableTags.map((tag) => {
+              const active = selectedTags.includes(tag.slug);
+              return (
+                <Button
+                  key={tag.slug}
+                  type="button"
+                  size="sm"
+                  variant={active ? "default" : "outline"}
+                  onClick={() =>
+                    setSelectedTags((current) =>
+                      current.includes(tag.slug) ? current.filter((item) => item !== tag.slug) : [...current, tag.slug],
+                    )
+                  }
+                >
+                  {tag.name}
+                </Button>
+              );
+            })}
+          </div>
+        </div>
+      ) : null}
 
       <form
         className="flex flex-col gap-2"

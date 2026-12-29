@@ -13,14 +13,16 @@ import {
 import { removeDocumentIndexSafe, syncDocumentIndexSafe } from "@/lib/rag/lifecycle";
 import type { CurrentUser } from "@/lib/current-user";
 import { isUuid } from "@/lib/uuid";
+import { documentTagListWhere } from "@/lib/tag-query";
 
-export async function listReaderDocuments(user: CurrentUser) {
+export async function listReaderDocuments(user: CurrentUser, options?: { tagSlugs?: string[] }) {
   const moduleEnabled = await isModuleEnabled("documents");
   if (!moduleEnabled) {
     return [];
   }
+  const tagSlugs = options?.tagSlugs ?? [];
   const documents = await prisma.document.findMany({
-    where: { deletedAt: null, status: "PUBLISHED" },
+    where: { deletedAt: null, status: "PUBLISHED", ...documentTagListWhere(tagSlugs) },
     orderBy: { createdAt: "desc" },
     include: {
       category: true,

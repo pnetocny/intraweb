@@ -1,7 +1,8 @@
 import "dotenv/config";
 import { PrismaPg } from "@prisma/adapter-pg";
-import { PrismaClient, type GroupCategory } from "../src/generated/prisma/client";
+import { PrismaClient } from "../src/generated/prisma/client";
 import { MODULE_KEYS } from "../src/lib/module-keys";
+import { remapLegacyGroups, upsertGroupCatalog } from "../src/lib/group-remap";
 
 const connectionString = process.env.DATABASE_URL;
 if (!connectionString) {
@@ -11,17 +12,6 @@ if (!connectionString) {
 const prisma = new PrismaClient({
   adapter: new PrismaPg({ connectionString }),
 });
-
-const GROUP_SEED: Array<{ category: GroupCategory; code: string; name: string }> = [
-  { category: "position", code: "TEAM_LEADER", name: "Team leader" },
-  { category: "position", code: "EMPLOYEE", name: "Zaměstnanec" },
-  { category: "division", code: "DID", name: "DID" },
-  { category: "division", code: "EPA", name: "EPA" },
-  { category: "division", code: "GS", name: "GS" },
-  { category: "location", code: "ZLIN", name: "Zlín" },
-  { category: "location", code: "OSTRAVA", name: "Ostrava" },
-  { category: "location", code: "BRNO", name: "Brno" },
-];
 
 const CATEGORY_SEED = [
   { slug: "hr", name: "HR", sortOrder: 10 },
@@ -57,13 +47,8 @@ function moduleEnabledByDefault(moduleKey: string): boolean {
 }
 
 async function main() {
-  for (const group of GROUP_SEED) {
-    await prisma.groupDefinition.upsert({
-      where: { category_code: { category: group.category, code: group.code } },
-      update: { name: group.name, isActive: true, source: "AD" },
-      create: { ...group, source: "AD", isActive: true },
-    });
-  }
+  await upsertGroupCatalog(prisma);
+  await remapLegacyGroups(prisma);
 
   for (const category of CATEGORY_SEED) {
     await prisma.category.upsert({
@@ -89,11 +74,15 @@ async function main() {
   await prisma.siteSettings.upsert({
     where: { id: 1 },
     update: {
-      siteName: process.env.SITE_NAME ?? "Intraweb",
+      siteName: process.env.SITE_NAME ?? "Monet+ Intranet",
+      logoPath: "/icons/logo-monet-black.png",
+      faviconPath: "/icons/icon.svg",
     },
     create: {
       id: 1,
-      siteName: process.env.SITE_NAME ?? "Intraweb",
+      siteName: process.env.SITE_NAME ?? "Monet+ Intranet",
+      logoPath: "/icons/logo-monet-black.png",
+      faviconPath: "/icons/icon.svg",
       defaultLocale: "cs",
       timezone: "Europe/Prague",
     },

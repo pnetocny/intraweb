@@ -6,6 +6,8 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient, type GroupCategory, type Role } from "../src/generated/prisma/client";
 import { DEV_IDENTITIES } from "../src/lib/dev-identities";
 import { MODULE_KEYS } from "../src/lib/module-keys";
+import { remapLegacyGroups, upsertGroupCatalog } from "../src/lib/group-remap";
+import { seedDemoContent } from "./seed-demo-content";
 
 const connectionString = process.env.DATABASE_URL;
 if (!connectionString) {
@@ -30,17 +32,6 @@ function assertDemoSeedAllowed(): void {
 const prisma = new PrismaClient({
   adapter: new PrismaPg({ connectionString }),
 });
-
-const GROUP_SEED: Array<{ category: GroupCategory; code: string; name: string }> = [
-  { category: "position", code: "TEAM_LEADER", name: "Team leader" },
-  { category: "position", code: "EMPLOYEE", name: "Zaměstnanec" },
-  { category: "division", code: "DID", name: "DID" },
-  { category: "division", code: "EPA", name: "EPA" },
-  { category: "division", code: "GS", name: "GS" },
-  { category: "location", code: "ZLIN", name: "Zlín" },
-  { category: "location", code: "OSTRAVA", name: "Ostrava" },
-  { category: "location", code: "BRNO", name: "Brno" },
-];
 
 const CATEGORY_SEED = [
   { slug: "hr", name: "HR", sortOrder: 10 },
@@ -73,9 +64,9 @@ const CONTENT_SEED: Array<{
   },
   {
     key: "C3",
-    title: "C3 — location ZLIN",
+    title: "C3 — location ZLIN_ZA_DVOREM",
     slug: "c3-location-zlin",
-    groups: [{ category: "location", code: "ZLIN" }],
+    groups: [{ category: "location", code: "ZLIN_ZA_DVOREM" }],
   },
   {
     key: "C4",
@@ -83,7 +74,7 @@ const CONTENT_SEED: Array<{
     slug: "c4-did-zlin",
     groups: [
       { category: "division", code: "DID" },
-      { category: "location", code: "ZLIN" },
+      { category: "location", code: "ZLIN_ZA_DVOREM" },
     ],
   },
   {
@@ -109,8 +100,8 @@ const CONTENT_SEED: Array<{
     title: "C7 — Ostrava nebo Brno",
     slug: "c7-ostrava-brno",
     groups: [
-      { category: "location", code: "OSTRAVA" },
-      { category: "location", code: "BRNO" },
+      { category: "location", code: "OSTRAVA_SKELET" },
+      { category: "location", code: "BRNO_FIMU" },
     ],
   },
   {
@@ -146,15 +137,8 @@ function moduleEnabledByDefault(moduleKey: string): boolean {
 
 async function main() {
   assertDemoSeedAllowed();
-  const groups = new Map<string, string>();
-  for (const group of GROUP_SEED) {
-    const row = await prisma.groupDefinition.upsert({
-      where: { category_code: { category: group.category, code: group.code } },
-      update: { name: group.name, isActive: true, source: "AD" },
-      create: { ...group, source: "AD", isActive: true },
-    });
-    groups.set(`${group.category}:${group.code}`, row.id);
-  }
+  const groups = await upsertGroupCatalog(prisma);
+  await remapLegacyGroups(prisma);
 
   for (const category of CATEGORY_SEED) {
     await prisma.category.upsert({
@@ -182,11 +166,15 @@ async function main() {
   await prisma.siteSettings.upsert({
     where: { id: 1 },
     update: {
-      siteName: process.env.SITE_NAME ?? "Intraweb",
+      siteName: process.env.SITE_NAME ?? "Monet+ Intranet",
+      logoPath: "/icons/logo-monet-black.png",
+      faviconPath: "/icons/icon.svg",
     },
     create: {
       id: 1,
-      siteName: process.env.SITE_NAME ?? "Intraweb",
+      siteName: process.env.SITE_NAME ?? "Monet+ Intranet",
+      logoPath: "/icons/logo-monet-black.png",
+      faviconPath: "/icons/icon.svg",
       defaultLocale: "cs",
       timezone: "Europe/Prague",
     },
@@ -366,7 +354,7 @@ async function main() {
   await prisma.contentAudience.deleteMany({ where: { entityType: "DOCUMENT", entityId: document.id } });
   for (const target of [
     { category: "division" as const, code: "DID" },
-    { category: "location" as const, code: "ZLIN" },
+    { category: "location" as const, code: "ZLIN_ZA_DVOREM" },
   ]) {
     const groupId = groups.get(`${target.category}:${target.code}`);
     if (!groupId) {
@@ -455,6 +443,13 @@ async function main() {
 
   await seedMerch({
     users,
+    groups,
+    uploadDir,
+  });
+
+  await seedDemoContent({
+    prisma,
+    authorId,
     groups,
     uploadDir,
   });

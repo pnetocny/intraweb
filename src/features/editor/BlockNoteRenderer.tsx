@@ -1,9 +1,51 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { isSafeContentUrl } from "@/lib/safe-url";
-import type { BlockNoteBlock, BlockNoteInline } from "@/lib/blocknote-content";
-import { parseBlockNoteBody } from "@/lib/blocknote-content";
+import { AlertTriangle, BellRing, Info, Lightbulb } from "lucide-react";
+import { isSafeContentUrl, isSafeLinkUrl } from "@/lib/safe-url";
+import {
+  calloutVariantLabel,
+  isCalloutBorderColor,
+  isCalloutVariant,
+  isImageAlignment,
+  isImageSize,
+  proseAlignClass,
+  proseBgColorClass,
+  proseTextColorClass,
+  type CalloutVariant,
+} from "@/lib/prose-tokens";
+import {
+  extractTableCellInline,
+  isTableContent,
+  parseBlockNoteBody,
+  type BlockNoteBlock,
+  type BlockNoteInline,
+} from "@/lib/blocknote-content";
+
+function joinClasses(...classes: Array<string | false | null | undefined>): string | undefined {
+  const joined = classes.filter(Boolean).join(" ").trim();
+  return joined || undefined;
+}
+
+function resolveLinkOpenInNewTab(inline: { href: string; openInNewTab?: unknown; content?: unknown }): boolean {
+  if (typeof inline.openInNewTab === "boolean") {
+    return inline.openInNewTab;
+  }
+  if (Array.isArray(inline.content)) {
+    for (const child of inline.content) {
+      if (child && typeof child === "object" && "styles" in child) {
+        const styles = (child as { styles?: Record<string, unknown> }).styles;
+        if (styles?.linkTarget === "blank") {
+          return true;
+        }
+        if (styles?.linkTarget === "same") {
+          return false;
+        }
+      }
+    }
+  }
+  return inline.href.startsWith("https://") || inline.href.startsWith("http://");
+}
 
 function renderInline(content: unknown, keyPrefix: string): ReactNode {
   if (typeof content === "string") {
@@ -21,6 +63,9 @@ function renderInline(content: unknown, keyPrefix: string): ReactNode {
     if (inline.type === "text" && typeof inline.text === "string") {
       const styles = (inline.styles ?? {}) as Record<string, unknown>;
       let node: ReactNode = inline.text;
+      if (styles.code) {
+        node = <code>{node}</code>;
+      }
       if (styles.bold) {
         node = <strong>{node}</strong>;
       }
@@ -30,20 +75,40 @@ function renderInline(content: unknown, keyPrefix: string): ReactNode {
       if (styles.underline) {
         node = <u>{node}</u>;
       }
-      return <span key={key}>{node}</span>;
+      if (styles.strike) {
+        node = <s>{node}</s>;
+      }
+      if (styles.superscript) {
+        node = <sup>{node}</sup>;
+      }
+      if (styles.subscript) {
+        node = <sub>{node}</sub>;
+      }
+      const colorClass = joinClasses(
+        proseTextColorClass(styles.textColor),
+        proseBgColorClass(styles.backgroundColor),
+      );
+      return (
+        <span key={key} className={colorClass}>
+          {node}
+        </span>
+      );
     }
     if (inline.type === "link" && typeof inline.href === "string") {
       const children = renderInline(inline.content, `${key}-c`);
-      if (!isSafeContentUrl(inline.href)) {
+      if (!isSafeLinkUrl(inline.href)) {
         return <span key={key}>{children}</span>;
       }
-      const external = inline.href.startsWith("https://");
+      const openInNewTab = resolveLinkOpenInNewTab({
+        href: inline.href,
+        openInNewTab: "openInNewTab" in inline ? inline.openInNewTab : undefined,
+        content: inline.content,
+      });
       return (
         <a
           key={key}
           href={inline.href}
-          className="text-[var(--brand-primary)] underline underline-offset-4"
-          {...(external ? { rel: "noreferrer noopener", target: "_blank" } : {})}
+          {...(openInNewTab ? { rel: "noreferrer noopener", target: "_blank" } : {})}
         >
           {children}
         </a>
@@ -53,57 +118,230 @@ function renderInline(content: unknown, keyPrefix: string): ReactNode {
   });
 }
 
-function renderBlock(block: BlockNoteBlock, index: number): ReactNode {
-  const key = block.id ?? `block-${index}`;
-  const children = block.children?.map((child, childIndex) => renderBlock(child, childIndex));
-  const inline = renderInline(block.content, key);
+function CalloutIcon({ variant }: { variant: CalloutVariant }) {
+  if (variant === "warning") {
+    return <AlertTriangle className="size-4 shrink-0" aria-hidden />;
+  }
+  if (variant === "tip") {
+    return <Lightbulb className="size-4 shrink-0" aria-hidden />;
+  }
+  if (variant === "important") {
+    return <BellRing className="size-4 shrink-0" aria-hidden />;
+  }
+  return <Info className="size-4 shrink-0" aria-hidden />;
+}
+
+function renderBlockList(blocks: BlockNoteBlock[], keyPrefix: string): ReactNode[] {
+  const output: ReactNode[] = [];
+  let index = 0;
+
+  while (index < blocks.length) {
+    const block = blocks[index];
+    if (!block) {
+      index += 1;
+      continue;
+    }
+
+    if (block.type === "bulletListItem" || block.type === "numberedListItem") {
+      const listType = block.type;
+      const group: BlockNoteBlock[] = [];
+      while (index < blocks.length && blocks[index]?.type === listType) {
+        const current = blocks[index];
+        if (current) {
+          group.push(current);
+        }
+        index += 1;
+      }
+      const listKey = `${keyPrefix}-list-${group[0]?.id ?? index}`;
+      const items = group.map((item, itemIndex) => {
+        const itemKey = item.id ?? `${listKey}-item-${itemIndex}`;
+        const itemClass = joinClasses(
+          proseAlignClass(item.props?.textAlignment),
+          proseTextColorClass(item.props?.textColor),
+          proseBgColorClass(item.props?.backgroundColor),
+        );
+        return (
+          <li key={itemKey} className={itemClass}>
+            {renderInline(item.content, itemKey)}
+            {item.children && item.children.length > 0 ? renderBlockList(item.children, `${itemKey}-ch`) : null}
+          </li>
+        );
+      });
+      output.push(listType === "bulletListItem" ? <ul key={listKey}>{items}</ul> : <ol key={listKey}>{items}</ol>);
+      continue;
+    }
+
+    output.push(renderSingleBlock(block, `${keyPrefix}-${index}`));
+    index += 1;
+  }
+
+  return output;
+}
+
+function renderSingleBlock(block: BlockNoteBlock, fallbackKey: string): ReactNode {
+  const key = block.id ?? fallbackKey;
+  const children =
+    block.children && block.children.length > 0 ? renderBlockList(block.children, `${key}-ch`) : null;
+  const props = block.props ?? {};
+  const blockClasses = joinClasses(
+    proseAlignClass(props.textAlignment),
+    proseTextColorClass(props.textColor),
+    proseBgColorClass(props.backgroundColor),
+  );
 
   if (block.type === "heading") {
-    const level = typeof block.props?.level === "number" ? block.props.level : 2;
-    if (level === 1) {
+    const levelRaw = typeof props.level === "number" ? props.level : 2;
+    const inline = renderInline(block.content, key);
+    if (levelRaw === 1) {
       return (
-        <h2 key={key} className="mt-6 text-[length:22px] font-[650] leading-[30px] text-[var(--text-primary)]">
+        <h1 key={key} className={blockClasses}>
+          {inline}
+        </h1>
+      );
+    }
+    if (levelRaw === 2) {
+      return (
+        <h2 key={key} className={blockClasses}>
           {inline}
         </h2>
       );
     }
+    if (levelRaw === 3) {
+      return (
+        <h3 key={key} className={blockClasses}>
+          {inline}
+        </h3>
+      );
+    }
     return (
-      <h3 key={key} className="mt-5 text-[length:18px] font-semibold leading-[26px] text-[var(--text-primary)]">
+      <h4 key={key} className={blockClasses}>
         {inline}
-      </h3>
+      </h4>
     );
   }
 
-  if (block.type === "bulletListItem") {
+  if (block.type === "quote") {
     return (
-      <li key={key} className="ml-5 list-disc text-[length:17px] leading-7 text-[var(--text-primary)]">
-        {inline}
+      <blockquote key={key} className={blockClasses}>
+        {renderInline(block.content, key)}
         {children}
-      </li>
+      </blockquote>
     );
   }
 
-  if (block.type === "numberedListItem") {
+  if (block.type === "callout") {
+    const variant: CalloutVariant = isCalloutVariant(props.variant) ? props.variant : "info";
+    const borderColor = isCalloutBorderColor(props.borderColor) ? props.borderColor : "default";
     return (
-      <li key={key} className="ml-5 list-decimal text-[length:17px] leading-7 text-[var(--text-primary)]">
-        {inline}
-        {children}
-      </li>
+      <aside
+        key={key}
+        className="intraweb-callout"
+        data-callout-variant={variant}
+        data-callout-border={borderColor}
+        role="note"
+      >
+        <div className="intraweb-callout-header">
+          <CalloutIcon variant={variant} />
+          <span>{calloutVariantLabel(variant)}</span>
+        </div>
+        <div className={joinClasses("intraweb-callout-body", proseAlignClass(props.textAlignment))}>
+          {renderInline(block.content, key)}
+          {children}
+        </div>
+      </aside>
+    );
+  }
+
+  if (block.type === "divider") {
+    return <hr key={key} />;
+  }
+
+  if (block.type === "table" && isTableContent(block.content)) {
+    const headerRows = typeof block.content.headerRows === "number" ? block.content.headerRows : 1;
+    const rows = block.content.rows;
+    const headRows = headerRows > 0 ? rows.slice(0, headerRows) : [];
+    const bodyRows = headerRows > 0 ? rows.slice(headerRows) : rows;
+    return (
+      <div key={key} className="intraweb-table-wrap">
+        <table>
+          {headRows.length > 0 ? (
+            <thead>
+              {headRows.map((row, rowIndex) => (
+                <tr key={`${key}-hr-${rowIndex}`}>
+                  {(row.cells ?? []).map((cell, cellIndex) => {
+                    const cellProps =
+                      cell && !Array.isArray(cell) && typeof cell === "object" ? cell.props : undefined;
+                    const cellClass = joinClasses(
+                      proseAlignClass(cellProps?.textAlignment),
+                      proseTextColorClass(cellProps?.textColor),
+                      proseBgColorClass(cellProps?.backgroundColor),
+                    );
+                    return (
+                      <th key={`${key}-hc-${rowIndex}-${cellIndex}`} className={cellClass}>
+                        {renderInline(extractTableCellInline(cell), `${key}-hc-${rowIndex}-${cellIndex}`)}
+                      </th>
+                    );
+                  })}
+                </tr>
+              ))}
+            </thead>
+          ) : null}
+          <tbody>
+            {bodyRows.map((row, rowIndex) => (
+              <tr key={`${key}-br-${rowIndex}`}>
+                {(row.cells ?? []).map((cell, cellIndex) => {
+                  const cellProps =
+                    cell && !Array.isArray(cell) && typeof cell === "object" ? cell.props : undefined;
+                  const cellClass = joinClasses(
+                    proseAlignClass(cellProps?.textAlignment),
+                    proseTextColorClass(cellProps?.textColor),
+                    proseBgColorClass(cellProps?.backgroundColor),
+                  );
+                  return (
+                    <td key={`${key}-bc-${rowIndex}-${cellIndex}`} className={cellClass}>
+                      {renderInline(extractTableCellInline(cell), `${key}-bc-${rowIndex}-${cellIndex}`)}
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    );
+  }
+
+  if (block.type === "codeBlock") {
+    const text =
+      typeof block.content === "string"
+        ? block.content
+        : Array.isArray(block.content)
+          ? block.content
+              .map((item) =>
+                item && typeof item === "object" && "text" in item && typeof item.text === "string" ? item.text : "",
+              )
+              .join("")
+          : "";
+    return (
+      <pre key={key}>
+        <code>{text}</code>
+      </pre>
     );
   }
 
   if (block.type === "checkListItem") {
-    const checked = block.props?.checked === true;
+    const checked = props.checked === true;
     return (
-      <p key={key} className="text-[length:17px] leading-7 text-[var(--text-primary)]">
-        {checked ? "☑" : "☐"} {inline}
+      <p key={key} className={blockClasses}>
+        {checked ? "☑" : "☐"} {renderInline(block.content, key)}
       </p>
     );
   }
 
   if (block.type === "image" || block.type === "video" || block.type === "file" || block.type === "audio") {
-    const url = typeof block.props?.url === "string" ? block.props.url : "";
-    const caption = typeof block.props?.caption === "string" ? block.props.caption : "";
+    const url = typeof props.url === "string" ? props.url : "";
+    const caption = typeof props.caption === "string" ? props.caption.trim() : "";
+    const alt = typeof props.alt === "string" ? props.alt.trim() : "";
     if (!url || !isSafeContentUrl(url)) {
       return (
         <p key={key} className="text-[length:14px] leading-5 text-[var(--text-muted)]">
@@ -112,32 +350,37 @@ function renderBlock(block: BlockNoteBlock, index: number): ReactNode {
       );
     }
     if (block.type === "image") {
+      const alignment = isImageAlignment(props.alignment)
+        ? props.alignment
+        : props.textAlignment === "center" || props.textAlignment === "right"
+          ? props.textAlignment
+          : "center";
+      const size = isImageSize(props.size) ? props.size : alignment === "full" ? "full" : "large";
       return (
-        <figure key={key} className="my-4">
+        <figure key={key} className="intraweb-figure" data-align={alignment} data-size={size}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={url} alt={caption || "Obrázek v obsahu"} className="max-w-full rounded-[var(--radius)]" />
-          {caption ? <figcaption className="mt-1 text-[length:12px] text-[var(--text-muted)]">{caption}</figcaption> : null}
+          <img src={url} alt={alt || caption || "Obrázek v obsahu"} loading="lazy" />
+          {caption ? <figcaption>{caption}</figcaption> : null}
         </figure>
       );
     }
     if (block.type === "video") {
       return (
-        <video key={key} className="my-4 max-w-full" controls src={url}>
+        <video key={key} className="my-4 max-w-full rounded-[var(--radius)]" controls src={url}>
           Váš prohlížeč video nepřehrává.
         </video>
       );
     }
     return (
       <p key={key}>
-        <a href={url} className="text-[var(--brand-primary)] underline underline-offset-4">
-          {caption || "Stáhnout soubor"}
-        </a>
+        <a href={url}>{caption || "Stáhnout soubor"}</a>
       </p>
     );
   }
 
+  const inline = renderInline(block.content, key);
   return (
-    <p key={key} className="text-[length:17px] leading-7 text-[var(--text-primary)]">
+    <p key={key} className={blockClasses}>
       {inline}
       {children}
     </p>
@@ -149,5 +392,5 @@ export function BlockNoteRenderer({ body }: { body: unknown }) {
   if (blocks.length === 0) {
     return <p className="text-[length:16px] leading-6 text-[var(--text-muted)]">Obsah zatím není vyplněný.</p>;
   }
-  return <div className="flex max-w-[var(--article-max)] flex-col gap-3">{blocks.map((block, index) => renderBlock(block, index))}</div>;
+  return <div className="intraweb-prose">{renderBlockList(blocks, "root")}</div>;
 }
