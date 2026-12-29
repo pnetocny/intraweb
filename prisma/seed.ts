@@ -501,24 +501,29 @@ async function main() {
     });
   }
 
-  const page = await prisma.page.upsert({
-    where: { slug: "provozni-rad" },
-    update: {
-      title: "Provozní řád",
-      status: "PUBLISHED",
-      publishedAt: new Date("2026-01-15T08:00:00.000Z"),
-      deletedAt: null,
-      body: [{ type: "paragraph", content: [{ type: "text", text: "Provozní řád intrawebu.", styles: {} }] }],
-    },
-    create: {
-      title: "Provozní řád",
-      slug: "provozni-rad",
-      body: [{ type: "paragraph", content: [{ type: "text", text: "Provozní řád intrawebu.", styles: {} }] }],
-      status: "PUBLISHED",
-      authorId,
-      publishedAt: new Date("2026-01-15T08:00:00.000Z"),
-    },
-  });
+  const existingProvozniRad = await prisma.page.findUnique({ where: { slug: "provozni-rad" } });
+  const page = existingProvozniRad
+    ? existingProvozniRad.deletedAt
+      ? existingProvozniRad
+      : await prisma.page.update({
+          where: { id: existingProvozniRad.id },
+          data: {
+            title: "Provozní řád",
+            status: "PUBLISHED",
+            publishedAt: new Date("2026-01-15T08:00:00.000Z"),
+            body: [{ type: "paragraph", content: [{ type: "text", text: "Provozní řád intrawebu.", styles: {} }] }],
+          },
+        })
+    : await prisma.page.create({
+        data: {
+          title: "Provozní řád",
+          slug: "provozni-rad",
+          body: [{ type: "paragraph", content: [{ type: "text", text: "Provozní řád intrawebu.", styles: {} }] }],
+          status: "PUBLISHED",
+          authorId,
+          publishedAt: new Date("2026-01-15T08:00:00.000Z"),
+        },
+      });
   await prisma.contentAudience.deleteMany({ where: { entityType: "PAGE", entityId: page.id } });
 
   const extraPages = [
@@ -534,16 +539,24 @@ async function main() {
     },
   ];
   for (const extra of extraPages) {
-    await prisma.page.upsert({
-      where: { slug: extra.slug },
-      update: {
-        title: extra.title,
-        status: "PUBLISHED",
-        publishedAt: new Date("2026-01-15T08:00:00.000Z"),
-        deletedAt: null,
-        body: [{ type: "paragraph", content: [{ type: "text", text: extra.text, styles: {} }] }],
-      },
-      create: {
+    const existing = await prisma.page.findUnique({ where: { slug: extra.slug } });
+    if (existing?.deletedAt) {
+      continue;
+    }
+    if (existing) {
+      await prisma.page.update({
+        where: { id: existing.id },
+        data: {
+          title: extra.title,
+          status: "PUBLISHED",
+          publishedAt: new Date("2026-01-15T08:00:00.000Z"),
+          body: [{ type: "paragraph", content: [{ type: "text", text: extra.text, styles: {} }] }],
+        },
+      });
+      continue;
+    }
+    await prisma.page.create({
+      data: {
         title: extra.title,
         slug: extra.slug,
         body: [{ type: "paragraph", content: [{ type: "text", text: extra.text, styles: {} }] }],

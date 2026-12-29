@@ -5,6 +5,7 @@ import { canReadPublishedContent } from "@/lib/content-access";
 import { hashIp, readClientIp } from "@/lib/ip-hash";
 import { writeAuditLog } from "@/lib/audit";
 import { isErrorResponse, requireModule, requireUser } from "@/lib/require-user";
+import { revalidateMandatorySurfaces } from "@/lib/revalidate-portal";
 
 export async function POST(req: Request, context: { params: Promise<{ id: string }> }) {
   const user = await requireUser(req);
@@ -62,5 +63,6 @@ export async function POST(req: Request, context: { params: Promise<{ id: string
     payload: { articleId: article.id, articleVersion: article.version },
   });
 
+  revalidateMandatorySurfaces();
   return apiSuccess({ data: receipt });
 }

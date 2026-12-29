@@ -11,6 +11,9 @@ import { Badge } from "@/components/ui/badge";
 import { TagChip } from "@/features/taxonomy/TagFilterBar";
 import { tagFilterSearchParams } from "@/lib/tag-query";
 import { formatPragueDate } from "@/lib/prague-time";
+import { prisma } from "@/lib/db";
+import { shouldRequireMandatoryRead } from "@/lib/read-receipts";
+import { MandatoryConfirmBar } from "@/features/news/MandatoryConfirmBar";
 
 export default async function ArticleDetailPage({ params }: { params: Promise<{ slug: string }> }) {
   const user = await requirePortalUser();
@@ -20,6 +23,16 @@ export default async function ArticleDetailPage({ params }: { params: Promise<{ 
   if (!article) {
     notFound();
   }
+  const receipts = await prisma.readReceipt.findMany({
+    where: { userId: user.id, articleId: article.id },
+    select: { articleVersion: true },
+  });
+  const needsMandatoryConfirm = shouldRequireMandatoryRead({
+    isMandatory: article.isMandatory,
+    status: article.status,
+    articleVersion: article.version,
+    receipts,
+  });
   const coverSrc = resolveArticleCoverSrc(article);
   const published = article.publishedAt ?? article.updatedAt;
 
@@ -34,6 +47,7 @@ export default async function ArticleDetailPage({ params }: { params: Promise<{ 
         </Link>
       </p>
       <PageHeader title={article.title} />
+      {needsMandatoryConfirm ? <MandatoryConfirmBar articleId={article.id} /> : null}
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <Badge variant="outline">{article.category.name}</Badge>
         {article.isMandatory ? (

@@ -1,6 +1,9 @@
+"use client";
+
 import Link from "next/link";
 import { ClipboardList } from "lucide-react";
-import { buttonVariants } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { requestOpenMandatoryArticle } from "@/lib/mandatory-open";
 
 export type MandatoryReadItem = {
   id: string;
@@ -44,25 +47,36 @@ export function MandatoryReadsWidget({ articles }: { articles: MandatoryReadItem
           <h2 className="text-[length:18px] font-semibold leading-[26px] text-[var(--text-primary)]">Povinné k přečtení</h2>
           <p className="mt-1 text-[length:14px] leading-5 text-[var(--text-muted)]">{pendingLabel(articles.length)}</p>
         </div>
-        <Link href={`/aktuality/${first.slug}`} className={buttonVariants()}>
+        <Button type="button" onClick={() => requestOpenMandatoryArticle(first.id)}>
           Přečíst a potvrdit
-        </Link>
+        </Button>
       </div>
       <ul className="mt-3 flex flex-col gap-2">
         {articles.map((article) => (
           <li key={article.id}>
-            <Link
-              href={`/aktuality/${article.slug}`}
-              className="block rounded-[var(--radius)] bg-[var(--surface)] px-3 py-2 hover:bg-[var(--surface-muted)]"
-            >
-              <span className="block text-[length:14px] font-semibold leading-5 text-[var(--text-primary)]">{article.title}</span>
-              {article.perex ? (
-                <span className="mt-1 block text-[length:12px] leading-4 text-[var(--text-muted)]">{article.perex}</span>
-              ) : null}
-            </Link>
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius)] bg-[var(--surface)] px-3 py-2">
+              <button
+                type="button"
+                className="min-w-0 flex-1 text-left"
+                onClick={() => requestOpenMandatoryArticle(article.id)}
+              >
+                <span className="block text-[length:14px] font-semibold leading-5 text-[var(--text-primary)]">{article.title}</span>
+                {article.perex ? (
+                  <span className="mt-1 block text-[length:12px] leading-4 text-[var(--text-muted)]">{article.perex}</span>
+                ) : null}
+              </button>
+              <Button type="button" size="sm" onClick={() => requestOpenMandatoryArticle(article.id)}>
+                Přečíst a potvrdit
+              </Button>
+            </div>
           </li>
         ))}
       </ul>
+      <p className="mt-3">
+        <Link href="/aktuality?povinne=1" className={buttonVariants({ variant: "link" })}>
+          Přehled povinných zpráv
+        </Link>
+      </p>
     </div>
   );
 }

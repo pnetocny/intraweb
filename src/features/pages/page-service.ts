@@ -27,7 +27,7 @@ export async function listReaderPages(user: CurrentUser) {
 }
 
 export async function getReaderPageBySlug(user: CurrentUser, slug: string) {
-  const page = await prisma.page.findFirst({ where: { slug, deletedAt: null } });
+  const page = await prisma.page.findFirst({ where: { slug, deletedAt: null, status: "PUBLISHED" } });
   if (!page) {
     return null;
   }

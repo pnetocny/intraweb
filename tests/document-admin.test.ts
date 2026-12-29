@@ -5,7 +5,7 @@ import type { CurrentUser } from "@/lib/current-user";
 import { moveContentToTrash } from "@/features/admin/trash-service";
 import { updateDocument } from "@/features/documents/document-service";
 import { buildStorageFileName, deleteStoredFile, saveUploadBytes, sha256Hex } from "@/lib/uploads";
-import { replaceDocumentTags } from "@/lib/tag-store";
+import { deleteOrphanTagsBySlugs, replaceDocumentTags } from "@/lib/tag-store";
 import { reindexDocument } from "@/lib/rag/index-item";
 import { POST as trashRoute } from "@/app/api/v1/admin/trash/route";
 import { GET as downloadRoute } from "@/app/api/v1/documents/[id]/download/route";
@@ -60,16 +60,16 @@ async function cleanupDocumentFixtures(): Promise<void> {
     select: { id: true, storagePath: true },
   });
   const ids = documents.map((document) => document.id);
-  if (ids.length === 0) {
-    return;
+  if (ids.length > 0) {
+    await prisma.documentChunk.deleteMany({ where: { documentId: { in: ids } } });
+    await prisma.documentTag.deleteMany({ where: { documentId: { in: ids } } });
+    await prisma.contentAudience.deleteMany({ where: { entityType: "DOCUMENT", entityId: { in: ids } } });
+    await prisma.document.deleteMany({ where: { id: { in: ids } } });
+    for (const document of documents) {
+      await deleteStoredFile(document.storagePath);
+    }
   }
-  await prisma.documentChunk.deleteMany({ where: { documentId: { in: ids } } });
-  await prisma.documentTag.deleteMany({ where: { documentId: { in: ids } } });
-  await prisma.contentAudience.deleteMany({ where: { entityType: "DOCUMENT", entityId: { in: ids } } });
-  await prisma.document.deleteMany({ where: { id: { in: ids } } });
-  for (const document of documents) {
-    await deleteStoredFile(document.storagePath);
-  }
+  await deleteOrphanTagsBySlugs(["doc-admin-stitetek", "stav-dokumentu"]);
 }
 
 async function createTestDocument(input: {

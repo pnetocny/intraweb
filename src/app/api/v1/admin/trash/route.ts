@@ -8,6 +8,7 @@ import {
   restoreContentFromTrash,
   type TrashEntityType,
 } from "@/features/admin/trash-service";
+import { revalidatePageSurfaces } from "@/lib/revalidate-portal";
 
 function isTrashEntityType(value: unknown): value is TrashEntityType {
   return value === "ARTICLE" || value === "DOCUMENT" || value === "PAGE" || value === "FORM";
@@ -79,6 +80,9 @@ export async function POST(req: Request) {
     if (!restored.ok) {
       return restored.issue === "forbidden" ? apiError("FORBIDDEN") : apiError("NOT_FOUND");
     }
+    if (body.entityType === "PAGE") {
+      revalidatePageSurfaces();
+    }
     return apiSuccess({ data: { id: singleId, restored: true } });
   }
 
@@ -95,6 +99,9 @@ export async function POST(req: Request) {
       });
       if (!purgedMany.ok) {
         return apiError("FORBIDDEN");
+      }
+      if (body.entityType === "PAGE") {
+        revalidatePageSurfaces();
       }
       return apiSuccess({
         data: {
@@ -117,6 +124,9 @@ export async function POST(req: Request) {
         return apiError("VALIDATION_ERROR", { details: [{ field: "id", issue: "not_in_trash" }] });
       }
       return apiError("NOT_FOUND");
+    }
+    if (body.entityType === "PAGE") {
+      revalidatePageSurfaces();
     }
     return apiSuccess({ data: { id: singleId, purged: true } });
   }

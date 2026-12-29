@@ -11,6 +11,12 @@ import {
   shouldOpenMandatoryModal,
   snoozeStorageKey,
 } from "@/lib/mandatory-snooze";
+import {
+  MANDATORY_OPEN_EVENT,
+  pendingMandatoryBannerAction,
+  pendingMandatoryBannerLabel,
+  type MandatoryOpenDetail,
+} from "@/lib/mandatory-open";
 
 export type PendingMandatoryArticle = {
   id: string;
@@ -44,6 +50,10 @@ function readSnoozedAt(userId: string, article: PendingMandatoryArticle): number
   }
 }
 
+function snoozeSnapshotFor(userId: string, articles: PendingMandatoryArticle[]): string {
+  return articles.map((article) => `${article.id}:${readSnoozedAt(userId, article) ?? ""}`).join("|");
+}
+
 export function MandatoryReadExperience({
   userId,
   reminderMinutes,
@@ -53,54 +63,122 @@ export function MandatoryReadExperience({
   reminderMinutes: number;
   articles: PendingMandatoryArticle[];
 }) {
-  const article = articles[0];
   const [forceOpen, setForceOpen] = useState(false);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const snoozeSnapshot = useSyncExternalStore(
     subscribeSnooze,
-    () => (article ? String(readSnoozedAt(userId, article) ?? "") : ""),
+    () => snoozeSnapshotFor(userId, articles),
     () => "",
   );
-  const snoozedAt = snoozeSnapshot ? Number(snoozeSnapshot) : null;
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 30_000);
     return () => window.clearInterval(timer);
   }, []);
 
-  if (!article) {
+  useEffect(() => {
+    function onOpen(event: Event) {
+      const detail = (event as CustomEvent<MandatoryOpenDetail>).detail;
+      if (!detail?.articleId) {
+        return;
+      }
+      if (!articles.some((article) => article.id === detail.articleId)) {
+        return;
+      }
+      setSelectedId(detail.articleId);
+      setForceOpen(true);
+    }
+    window.addEventListener(MANDATORY_OPEN_EVENT, onOpen);
+    return () => window.removeEventListener(MANDATORY_OPEN_EVENT, onOpen);
+  }, [articles]);
+
+  const firstUnsnoozed =
+    articles.find((article) => {
+      const snoozedAt = readSnoozedAt(userId, article);
+      return shouldOpenMandatoryModal({
+        snoozedAt,
+        now,
+        reminderMinutes,
+        forceOpen: false,
+      });
+    }) ?? null;
+  void snoozeSnapshot;
+
+  const selected =
+    (selectedId ? articles.find((article) => article.id === selectedId) : null) ?? firstUnsnoozed ?? articles[0] ?? null;
+
+  if (!selected || articles.length === 0) {
     return null;
   }
 
+  const selectedSnoozedAt = readSnoozedAt(userId, selected);
   const modalOpen = shouldOpenMandatoryModal({
-    snoozedAt: Number.isFinite(snoozedAt) ? snoozedAt : null,
+    snoozedAt: selectedSnoozedAt,
     now,
     reminderMinutes,
     forceOpen,
   });
+  const selectedIndex = Math.max(
+    0,
+    articles.findIndex((article) => article.id === selected.id),
+  );
+
+  function openQueue(articleId?: string) {
+    setSelectedId(articleId ?? firstUnsnoozed?.id ?? articles[0]?.id ?? null);
+    setForceOpen(true);
+  }
+
+  function moveSelection(offset: number) {
+    if (articles.length === 0) {
+      return;
+    }
+    const nextIndex = (selectedIndex + offset + articles.length) % articles.length;
+    const next = articles[nextIndex];
+    if (!next) {
+      return;
+    }
+    setSelectedId(next.id);
+    setForceOpen(true);
+  }
 
   return (
     <>
       <div
-        className="fixed inset-x-0 top-[var(--topbar-height)] z-30 border-b border-[var(--status-warning)] bg-[var(--status-warning-bg)] px-4 py-2"
+        className="border-b border-[var(--status-warning)] bg-[var(--status-warning-bg)] px-4 py-2"
         role="status"
       >
         <div className="mx-auto flex max-w-[var(--content-max)] flex-wrap items-center justify-between gap-2">
           <p className="text-[length:14px] font-semibold leading-5 text-[var(--text-primary)]">
-            Máte nepřečtenou povinnou zprávu: {article.title}
+            {pendingMandatoryBannerLabel(articles.length, articles[0]?.title ?? selected.title)}
           </p>
-          <Button type="button" size="sm" onClick={() => setForceOpen(true)}>
-            Přečíst a potvrdit
+          <Button type="button" size="sm" onClick={() => openQueue()}>
+            {pendingMandatoryBannerAction(articles.length)}
           </Button>
         </div>
       </div>
-      <div className="h-12" aria-hidden />
       {modalOpen ? (
         <MandatoryReadGate
+          key={`${selected.id}:${selected.version}`}
           userId={userId}
-          article={article}
+          article={selected}
+          queueIndex={selectedIndex + 1}
+          queueTotal={articles.length}
+          queueItems={articles.map((article) => ({ id: article.id, title: article.title }))}
+          onSelect={(articleId) => {
+            setSelectedId(articleId);
+            setForceOpen(true);
+          }}
+          onPrevious={() => moveSelection(-1)}
+          onNext={() => moveSelection(1)}
           onSnooze={() => {
             setForceOpen(false);
+            setNow(Date.now());
+          }}
+          onConfirmed={() => {
+            const remaining = articles.filter((article) => article.id !== selected.id);
+            setSelectedId(remaining[0]?.id ?? null);
+            setForceOpen(remaining.length > 0);
             setNow(Date.now());
           }}
         />
@@ -112,11 +190,25 @@ export function MandatoryReadExperience({
 export function MandatoryReadGate({
   userId,
   article,
+  queueIndex,
+  queueTotal,
+  queueItems,
+  onSelect,
+  onPrevious,
+  onNext,
   onSnooze,
+  onConfirmed,
 }: {
   userId: string;
   article: PendingMandatoryArticle;
+  queueIndex: number;
+  queueTotal: number;
+  queueItems: Array<{ id: string; title: string }>;
+  onSelect: (articleId: string) => void;
+  onPrevious: () => void;
+  onNext: () => void;
   onSnooze: () => void;
+  onConfirmed: () => void;
 }) {
   const router = useRouter();
   const [pending, setPending] = useState(false);
@@ -144,6 +236,7 @@ export function MandatoryReadGate({
         setError(body.error?.message ?? "Potvrzení se nepodařilo uložit.");
         return;
       }
+      onConfirmed();
       router.refresh();
     } finally {
       setPending(false);
@@ -181,6 +274,35 @@ export function MandatoryReadGate({
             Tuto zprávu musíte potvrdit. Prvních 10 sekund okno nelze odložit. Klávesa Esc ani kliknutí mimo okno nezavřou.
           </DialogDescription>
         </DialogHeader>
+        {queueTotal > 1 ? (
+          <div className="flex flex-col gap-2 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface-muted)] p-3">
+            <p className="text-[length:14px] font-semibold leading-5 text-[var(--text-primary)]">
+              Povinná zpráva {queueIndex} z {queueTotal}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" size="sm" variant="outline" onClick={onPrevious}>
+                Předchozí
+              </Button>
+              <Button type="button" size="sm" variant="outline" onClick={onNext}>
+                Další
+              </Button>
+            </div>
+            <label className="flex flex-col gap-1 text-[length:12px] leading-4 text-[var(--text-muted)]">
+              Vybrat zprávu z fronty
+              <select
+                className="h-8 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-2 text-[length:14px] text-[var(--text-primary)]"
+                value={article.id}
+                onChange={(event) => onSelect(event.target.value)}
+              >
+                {queueItems.map((item, index) => (
+                  <option key={item.id} value={item.id}>
+                    {index + 1}. {item.title}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+        ) : null}
         <h2 className="text-[length:22px] font-[650] leading-[30px] text-[var(--text-primary)]">{article.title}</h2>
         {article.perex ? <p className="intraweb-perex">{article.perex}</p> : null}
         <BlockNoteRenderer body={article.body} />

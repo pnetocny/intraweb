@@ -1,4 +1,5 @@
-import { apiError, apiSuccess } from "@/lib/api-error";
+import { apiError, apiSuccess, NO_STORE_CACHE } from "@/lib/api-error";
+import { revalidateTagSurfaces } from "@/lib/revalidate-portal";
 import { prisma } from "@/lib/db";
 import { isRecord, readJsonBody } from "@/lib/json-body";
 import { isErrorResponse, requireUser } from "@/lib/require-user";
@@ -26,7 +27,7 @@ export async function GET(req: Request) {
     take: query ? 20 : 100,
     select: { id: true, slug: true, name: true },
   });
-  return apiSuccess({ data });
+  return apiSuccess({ data }, { cacheControl: NO_STORE_CACHE });
 }
 
 export async function POST(req: Request) {
@@ -56,5 +57,6 @@ export async function POST(req: Request) {
     }
     return apiError("VALIDATION_ERROR", { details: [{ field: "name", issue: result.issue }] });
   }
+  revalidateTagSurfaces();
   return apiSuccess({ data: result.tag });
 }

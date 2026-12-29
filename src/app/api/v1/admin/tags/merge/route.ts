@@ -3,6 +3,7 @@ import { isRecord, readJsonBody } from "@/lib/json-body";
 import { isErrorResponse, requireUser } from "@/lib/require-user";
 import { requireAdmin } from "@/lib/require-editor";
 import { mergeTags } from "@/lib/tag-store";
+import { revalidateTagSurfaces } from "@/lib/revalidate-portal";
 import { canManageGlobalTags, canMergeGlobalTags } from "@/lib/tags";
 
 export async function POST(req: Request) {
@@ -39,5 +40,6 @@ export async function POST(req: Request) {
     }
     return apiError("VALIDATION_ERROR", { details: [{ field: "sourceTagId", issue: result.issue }] });
   }
+  revalidateTagSurfaces();
   return apiSuccess({ data: { merged: true } });
 }

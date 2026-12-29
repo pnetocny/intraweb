@@ -1,4 +1,5 @@
 import { apiError, apiSuccess } from "@/lib/api-error";
+import { revalidateTagSurfaces } from "@/lib/revalidate-portal";
 import { isRecord, readJsonBody } from "@/lib/json-body";
 import { isErrorResponse, requireUser } from "@/lib/require-user";
 import { requireAdmin } from "@/lib/require-editor";
@@ -50,6 +51,7 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
     }
     return apiError("VALIDATION_ERROR", { details: [{ field: "name", issue: result.issue }] });
   }
+  revalidateTagSurfaces();
   return apiSuccess({ data: result.tag });
 }
 
@@ -66,6 +68,7 @@ export async function DELETE(req: Request, context: { params: Promise<{ id: stri
   if (!result.ok) {
     return apiError("NOT_FOUND");
   }
+  revalidateTagSurfaces();
   return apiSuccess({
     data: {
       deleted: true,

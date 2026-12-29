@@ -72,12 +72,18 @@ export function apiError(
   });
 }
 
-export function apiSuccess<T>(data: T, init?: { status?: number; requestId?: string }): Response {
+export function apiSuccess<T>(
+  data: T,
+  init?: { status?: number; requestId?: string; cacheControl?: string },
+): Response {
   const requestId = init?.requestId ?? createRequestId();
   return Response.json(data, {
     status: init?.status ?? 200,
     headers: {
       "x-request-id": requestId,
+      ...(init?.cacheControl ? { "Cache-Control": init.cacheControl } : {}),
     },
   });
 }
+
+export const NO_STORE_CACHE = "private, no-store";

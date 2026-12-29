@@ -20,7 +20,7 @@ export function TagPicker({
 
   useEffect(() => {
     const controller = new AbortController();
-    void fetch("/api/v1/tags", { signal: controller.signal })
+    void fetch("/api/v1/tags", { signal: controller.signal, cache: "no-store" })
       .then((response) => response.json())
       .then((body: { data?: TagOption[] }) => {
         setAvailable(body.data ?? []);

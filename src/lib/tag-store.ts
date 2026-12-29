@@ -263,7 +263,58 @@ export async function deleteGlobalTag(input: {
     documentIds,
     actorId: input.actorId,
   });
+  await stripTagFromChunkMetadata(current.slug, current.name);
   return { ok: true, articleCount: articleIds.length, documentCount: documentIds.length };
+}
+
+async function stripTagFromChunkMetadata(slug: string, name: string): Promise<void> {
+  await prisma.$executeRaw`
+    UPDATE "DocumentChunk"
+    SET metadata = jsonb_set(
+      jsonb_set(
+        COALESCE(metadata, '{}'::jsonb),
+        '{tagSlugs}',
+        COALESCE(
+          (
+            SELECT jsonb_agg(value)
+            FROM jsonb_array_elements_text(COALESCE(metadata->'tagSlugs', '[]'::jsonb)) AS value
+            WHERE value <> ${slug}
+          ),
+          '[]'::jsonb
+        )
+      ),
+      '{tagNames}',
+      COALESCE(
+        (
+          SELECT jsonb_agg(value)
+          FROM jsonb_array_elements_text(COALESCE(metadata->'tagNames', '[]'::jsonb)) AS value
+          WHERE value <> ${name}
+        ),
+        '[]'::jsonb
+      )
+    )
+    WHERE COALESCE(metadata->'tagSlugs', '[]'::jsonb) ? ${slug}
+       OR COALESCE(metadata->'tagNames', '[]'::jsonb) ? ${name}
+  `;
+}
+
+export async function deleteOrphanTagsBySlugs(slugs: string[]): Promise<number> {
+  if (slugs.length === 0) {
+    return 0;
+  }
+  const orphans = await prisma.tag.findMany({
+    where: {
+      slug: { in: slugs },
+      articles: { none: {} },
+      documents: { none: {} },
+    },
+    select: { id: true, slug: true, name: true },
+  });
+  for (const tag of orphans) {
+    await prisma.tag.delete({ where: { id: tag.id } });
+    await stripTagFromChunkMetadata(tag.slug, tag.name);
+  }
+  return orphans.length;
 }
 
 export async function listGlobalTags() {

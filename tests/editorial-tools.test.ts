@@ -9,7 +9,7 @@ import { runBulkContentAction } from "@/features/admin/bulk-content";
 import { buildArticlesCsv, buildDocumentsCsv, canExportManagedContent } from "@/features/admin/content-csv";
 import { importEditorFile, markdownToBlockNote } from "@/lib/blocknote-import";
 import { reindexArticle } from "@/lib/rag/index-item";
-import { upsertTagsByNames } from "@/lib/tag-store";
+import { deleteOrphanTagsBySlugs, upsertTagsByNames } from "@/lib/tag-store";
 import { POST as trashRoute } from "@/app/api/v1/admin/trash/route";
 import { GET as articlesExportRoute } from "@/app/api/v1/articles/export/route";
 import { GET as documentsExportRoute } from "@/app/api/v1/documents/export/route";
@@ -63,14 +63,14 @@ async function cleanupEditorialFixtures(): Promise<void> {
     select: { id: true },
   });
   const ids = articles.map((article) => article.id);
-  if (ids.length === 0) {
-    return;
+  if (ids.length > 0) {
+    await prisma.documentChunk.deleteMany({ where: { articleId: { in: ids } } });
+    await prisma.articleTag.deleteMany({ where: { articleId: { in: ids } } });
+    await prisma.readReceipt.deleteMany({ where: { articleId: { in: ids } } });
+    await prisma.contentAudience.deleteMany({ where: { entityType: "ARTICLE", entityId: { in: ids } } });
+    await prisma.article.deleteMany({ where: { id: { in: ids } } });
   }
-  await prisma.documentChunk.deleteMany({ where: { articleId: { in: ids } } });
-  await prisma.articleTag.deleteMany({ where: { articleId: { in: ids } } });
-  await prisma.readReceipt.deleteMany({ where: { articleId: { in: ids } } });
-  await prisma.contentAudience.deleteMany({ where: { entityType: "ARTICLE", entityId: { in: ids } } });
-  await prisma.article.deleteMany({ where: { id: { in: ids } } });
+  await deleteOrphanTagsBySlugs(["alfa", "beta", "jedna", "dva", "tri", "ctyri", "pet", "hromadny-stitetek"]);
 }
 
 async function createPublishedArticle(input: {

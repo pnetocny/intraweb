@@ -1,4 +1,4 @@
-import { apiSuccess } from "@/lib/api-error";
+import { apiSuccess, NO_STORE_CACHE } from "@/lib/api-error";
 import { prisma } from "@/lib/db";
 import { isErrorResponse, requireUser } from "@/lib/require-user";
 import { requireAdmin } from "@/lib/require-editor";
@@ -18,5 +18,5 @@ export async function GET(req: Request) {
       _count: { select: { articles: true, documents: true } },
     },
   });
-  return apiSuccess({ data });
+  return apiSuccess({ data }, { cacheControl: NO_STORE_CACHE });
 }

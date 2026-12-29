@@ -3,6 +3,7 @@ import { isRecord, readJsonBody } from "@/lib/json-body";
 import { isErrorResponse, requireUser } from "@/lib/require-user";
 import { requireEditorAction } from "@/lib/require-editor";
 import { runBulkContentAction, type BulkAction } from "@/features/admin/bulk-content";
+import { revalidatePageSurfaces } from "@/lib/revalidate-portal";
 
 function isBulkAction(value: unknown): value is BulkAction {
   return (
@@ -45,5 +46,6 @@ export async function POST(req: Request) {
     ids,
     action: body.action,
   });
+  revalidatePageSurfaces();
   return apiSuccess({ data: result });
 }

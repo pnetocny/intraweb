@@ -32,7 +32,7 @@ export function ChatConversation({ compact = false }: { compact?: boolean }) {
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
 
   useEffect(() => {
-    void fetch("/api/v1/tags")
+    void fetch("/api/v1/tags", { cache: "no-store" })
       .then((response) => response.json())
       .then((body: { data?: Array<{ slug: string; name: string }> }) => setAvailableTags(body.data ?? []));
   }, []);

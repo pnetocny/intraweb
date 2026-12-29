@@ -51,6 +51,7 @@ export function CommandSearch({
       try {
         const response = await fetch(`/api/v1/search?q=${encodeURIComponent(query)}`, {
           signal: controller.signal,
+          cache: "no-store",
         });
         const body = (await response.json()) as {
           data?: SearchHit[];

@@ -1,4 +1,5 @@
-import { apiError, apiSuccess } from "@/lib/api-error";
+import { apiError, apiSuccess, NO_STORE_CACHE } from "@/lib/api-error";
+import { revalidatePageSurfaces } from "@/lib/revalidate-portal";
 import { isRecord, readJsonBody } from "@/lib/json-body";
 import { isErrorResponse, requireUser } from "@/lib/require-user";
 import { requireEditorAction } from "@/lib/require-editor";
@@ -34,7 +35,7 @@ export async function GET(req: Request, context: { params: Promise<{ id: string 
   if (!visible) {
     return apiError("NOT_FOUND");
   }
-  return apiSuccess({ data: visible });
+  return apiSuccess({ data: visible }, { cacheControl: NO_STORE_CACHE });
 }
 
 export async function PATCH(req: Request, context: { params: Promise<{ id: string }> }) {
@@ -68,6 +69,7 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
   if (!updated.ok) {
     return updated.issue === "not_found" ? apiError("NOT_FOUND") : apiError("VALIDATION_ERROR");
   }
+  revalidatePageSurfaces();
   return apiSuccess({ data: updated.page });
 }
 
@@ -85,5 +87,6 @@ export async function DELETE(req: Request, context: { params: Promise<{ id: stri
   if (!deleted.ok) {
     return deleted.issue === "forbidden" ? apiError("FORBIDDEN") : apiError("NOT_FOUND");
   }
+  revalidatePageSurfaces();
   return apiSuccess({ data: { id } });
 }

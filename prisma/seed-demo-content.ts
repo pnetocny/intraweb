@@ -674,24 +674,30 @@ export async function seedDemoContent(input: {
   ];
 
   for (const item of pages) {
-    const page = await prisma.page.upsert({
-      where: { slug: item.slug },
-      update: {
-        title: item.title,
-        body: item.body as Prisma.InputJsonValue,
-        status: "PUBLISHED",
-        publishedAt: new Date("2026-12-01T08:00:00.000Z"),
-        deletedAt: null,
-      },
-      create: {
-        title: item.title,
-        slug: item.slug,
-        body: item.body as Prisma.InputJsonValue,
-        status: "PUBLISHED",
-        authorId,
-        publishedAt: new Date("2026-12-01T08:00:00.000Z"),
-      },
-    });
+    const existing = await prisma.page.findUnique({ where: { slug: item.slug } });
+    if (existing?.deletedAt) {
+      continue;
+    }
+    const page = existing
+      ? await prisma.page.update({
+          where: { id: existing.id },
+          data: {
+            title: item.title,
+            body: item.body as Prisma.InputJsonValue,
+            status: "PUBLISHED",
+            publishedAt: new Date("2026-12-01T08:00:00.000Z"),
+          },
+        })
+      : await prisma.page.create({
+          data: {
+            title: item.title,
+            slug: item.slug,
+            body: item.body as Prisma.InputJsonValue,
+            status: "PUBLISHED",
+            authorId,
+            publishedAt: new Date("2026-12-01T08:00:00.000Z"),
+          },
+        });
     await replaceAudience(prisma, "PAGE", page.id, groups, []);
     const mediaResult = await validateAndAttachBodyMedia({
       user: admin,
