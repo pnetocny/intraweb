@@ -3,6 +3,7 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "../src/generated/prisma/client";
 import { MODULE_KEYS } from "../src/lib/module-keys";
 import { remapLegacyGroups, upsertGroupCatalog } from "../src/lib/group-remap";
+import { bootstrapAdminFromEnv } from "../src/lib/seed-guards";
 
 const connectionString = process.env.DATABASE_URL;
 if (!connectionString) {
@@ -46,6 +47,16 @@ function moduleEnabledByDefault(moduleKey: string): boolean {
   return true;
 }
 
+function defaultModuleSettings(moduleKey: string): Record<string, number> {
+  if (moduleKey === "news") {
+    return { mandatoryReminderMinutes: 60 };
+  }
+  if (moduleKey === "merch") {
+    return { creditToCzkRate: 1 };
+  }
+  return {};
+}
+
 async function main() {
   await upsertGroupCatalog(prisma);
   await remapLegacyGroups(prisma);
@@ -53,7 +64,7 @@ async function main() {
   for (const category of CATEGORY_SEED) {
     await prisma.category.upsert({
       where: { slug: category.slug },
-      update: { name: category.name, sortOrder: category.sortOrder, isActive: true },
+      update: {},
       create: { ...category, isActive: true },
     });
   }
@@ -66,18 +77,14 @@ async function main() {
         moduleKey,
         enabled: moduleEnabledByDefault(moduleKey),
         sortOrder: (index + 1) * 10,
-        settings: {},
+        settings: defaultModuleSettings(moduleKey),
       },
     });
   }
 
   await prisma.siteSettings.upsert({
     where: { id: 1 },
-    update: {
-      siteName: process.env.SITE_NAME ?? "Monet+ Intranet",
-      logoPath: "/icons/logo-monet-black.png",
-      faviconPath: "/icons/icon.svg",
-    },
+    update: {},
     create: {
       id: 1,
       siteName: process.env.SITE_NAME ?? "Monet+ Intranet",
@@ -98,12 +105,7 @@ async function main() {
         widgets: GLOBAL_WIDGETS,
       },
     });
-  } else if (globalLayouts.length === 1) {
-    await prisma.dashboardLayout.update({
-      where: { id: globalLayouts[0].id },
-      data: { widgets: GLOBAL_WIDGETS, userId: null, role: null },
-    });
-  } else {
+  } else if (globalLayouts.length > 1) {
     throw new Error("DashboardLayout obsahuje více než jeden GLOBAL řádek.");
   }
 
@@ -112,11 +114,22 @@ async function main() {
     throw new Error("Produkční seed musí založit právě jeden GLOBAL layout.");
   }
 
+  const bootstrap = await bootstrapAdminFromEnv(prisma, process.env);
+
+  const adminNote =
+    bootstrap.action === "created"
+      ? `Bootstrap ADMIN účtu: založen aktivní účet ${bootstrap.email} s adObjectId = null (spáruje se při prvním ADFS přihlášení).`
+      : bootstrap.action === "promoted"
+        ? `Bootstrap ADMIN účtu: existující účet ${bootstrap.email} povýšen na aktivního ADMINa (adObjectId beze změny).`
+        : bootstrap.action === "unchanged"
+          ? `Bootstrap ADMIN účtu: účet ${bootstrap.email} je už aktivní ADMIN.`
+          : "Bootstrap ADMIN účtu nebyl zadán (BOOTSTRAP_ADMIN_EMAIL není nastaveno). Pro první přihlášení přes ADFS nastavte BOOTSTRAP_ADMIN_EMAIL a spusťte seed znovu, nebo založte účet v tabulce User s adObjectId = NULL.";
+
   console.log(
     [
       "Produkční seed dokončen: ModuleConfig, Category, GroupDefinition, SiteSettings a GLOBAL DashboardLayout.",
       "Identity T1–T5, články C0–C8, mock kredity ani ukázkový merch se nezakládají.",
-      "První ADMIN: po úspěšném ADFS přihlášení nastavte roli ADMIN u konkrétního účtu v tabulce User (e-mail z ADFS). Seed žádného uživatele nevytváří.",
+      adminNote,
     ].join("\n"),
   );
 }

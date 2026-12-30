@@ -5,6 +5,7 @@ import { PageHeader } from "@/components/shared/PageHeader";
 import { requireEnabledModule, requirePortalUser } from "@/lib/portal-access";
 import { FormResultsBoard } from "@/features/forms/FormResultsBoard";
 import { listAssignableUsers, loadFormResults } from "@/features/forms/form-results";
+import { canManageFormResponses } from "@/features/forms/form-service";
 
 export default async function FormResponsesPage({ params }: { params: Promise<{ id: string }> }) {
   const user = await requirePortalUser();
@@ -27,6 +28,7 @@ export default async function FormResponsesPage({ params }: { params: Promise<{ 
         summary={result.summary}
         submissions={result.submissions}
         assignableUsers={assignableUsers}
+        canManageWorkflow={canManageFormResponses(user)}
       />
     </div>
   );

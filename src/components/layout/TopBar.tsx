@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Bot, LayoutDashboard, LogOut, Monitor, Moon, Search, Sun, UserRound } from "lucide-react";
@@ -15,8 +16,12 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { MobileNav } from "@/components/layout/MobileNav";
-import { DevIdentitySwitcher } from "@/components/layout/DevIdentitySwitcher";
 import { NotificationBell } from "@/components/layout/NotificationBell";
+
+const DevIdentitySwitcher = dynamic(
+  () => import("@/components/layout/DevIdentitySwitcher").then((mod) => mod.DevIdentitySwitcher),
+  { ssr: false },
+);
 import { ThemeLogo } from "@/components/layout/ThemeLogo";
 import { signOutAction } from "@/features/auth/auth-actions";
 import { DASHBOARD_EDITOR_HREF } from "@/lib/dashboard-editor";

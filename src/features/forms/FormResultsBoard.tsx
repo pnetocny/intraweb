@@ -67,12 +67,14 @@ export function FormResultsBoard({
   summary,
   submissions,
   assignableUsers,
+  canManageWorkflow = false,
 }: {
   formId: string;
   fields: FormFieldDefinition[];
   summary: FormResultsSummary;
   submissions: FormSubmissionView[];
   assignableUsers: Array<{ id: string; name: string }>;
+  canManageWorkflow?: boolean;
 }) {
   const router = useRouter();
   const [tab, setTab] = useState<"souhrn" | "odpovedi">("souhrn");
@@ -266,60 +268,68 @@ export function FormResultsBoard({
                             </div>
                           ))}
                         </dl>
-                        <label className="flex flex-col gap-1 text-[length:13px]">
-                          Stav
-                          <select
-                            className="h-8 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2"
-                            value={draft.status}
-                            onChange={(event) =>
-                              setDrafts((current) => ({
-                                ...current,
-                                [item.id]: { ...draft, status: event.target.value as FormWorkflowStatus },
-                              }))
-                            }
-                          >
-                            {FORM_WORKFLOW_STATUSES.map((status) => (
-                              <option key={status} value={status}>
-                                {FORM_WORKFLOW_STATUS_LABELS[status]}
-                              </option>
-                            ))}
-                          </select>
-                        </label>
-                        <label className="flex flex-col gap-1 text-[length:13px]">
-                          Řešitel
-                          <select
-                            className="h-8 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2"
-                            value={draft.assignedToId}
-                            onChange={(event) =>
-                              setDrafts((current) => ({
-                                ...current,
-                                [item.id]: { ...draft, assignedToId: event.target.value },
-                              }))
-                            }
-                          >
-                            <option value="">Nepřiřazeno</option>
-                            {assignableUsers.map((person) => (
-                              <option key={person.id} value={person.id}>
-                                {person.name}
-                              </option>
-                            ))}
-                          </select>
-                        </label>
-                        <label className="flex flex-col gap-1 text-[length:13px]">
-                          Interní poznámka
-                          <Textarea
-                            value={draft.note}
-                            onChange={(event) =>
-                              setDrafts((current) => ({
-                                ...current,
-                                [item.id]: { ...draft, note: event.target.value },
-                              }))
-                            }
-                          />
-                        </label>
-                        <Button type="button" disabled={pending} onClick={() => void saveWorkflow(item)}>
-                          Uložit zpracování
-                        </Button>
+                        {canManageWorkflow ? (
+                          <>
+                            <label className="flex flex-col gap-1 text-[length:13px]">
+                              Stav
+                              <select
+                                className="h-8 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2"
+                                value={draft.status}
+                                onChange={(event) =>
+                                  setDrafts((current) => ({
+                                    ...current,
+                                    [item.id]: { ...draft, status: event.target.value as FormWorkflowStatus },
+                                  }))
+                                }
+                              >
+                                {FORM_WORKFLOW_STATUSES.map((status) => (
+                                  <option key={status} value={status}>
+                                    {FORM_WORKFLOW_STATUS_LABELS[status]}
+                                  </option>
+                                ))}
+                              </select>
+                            </label>
+                            <label className="flex flex-col gap-1 text-[length:13px]">
+                              Řešitel
+                              <select
+                                className="h-8 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2"
+                                value={draft.assignedToId}
+                                onChange={(event) =>
+                                  setDrafts((current) => ({
+                                    ...current,
+                                    [item.id]: { ...draft, assignedToId: event.target.value },
+                                  }))
+                                }
+                              >
+                                <option value="">Nepřiřazeno</option>
+                                {assignableUsers.map((person) => (
+                                  <option key={person.id} value={person.id}>
+                                    {person.name}
+                                  </option>
+                                ))}
+                              </select>
+                            </label>
+                            <label className="flex flex-col gap-1 text-[length:13px]">
+                              Interní poznámka
+                              <Textarea
+                                value={draft.note}
+                                onChange={(event) =>
+                                  setDrafts((current) => ({
+                                    ...current,
+                                    [item.id]: { ...draft, note: event.target.value },
+                                  }))
+                                }
+                              />
+                            </label>
+                            <Button type="button" disabled={pending} onClick={() => void saveWorkflow(item)}>
+                              Uložit zpracování
+                            </Button>
+                          </>
+                        ) : (
+                          <p className="text-[length:13px] text-[var(--text-muted)]">
+                            Máte oprávnění pouze ke čtení odpovědí. Úprava stavu zpracování vyžaduje právo správy formulářů.
+                          </p>
+                        )}
                       </div>
                     ) : null}
                   </li>

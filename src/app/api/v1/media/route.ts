@@ -1,6 +1,6 @@
 import { apiError, apiSuccess } from "@/lib/api-error";
 import { isErrorResponse, requireUser } from "@/lib/require-user";
-import { isMediaEntityType, uploadMediaImage } from "@/features/media/media-service";
+import { isMediaEntityType, uploadMediaImage, type MediaEntityType } from "@/features/media/media-service";
 
 export async function POST(req: Request) {
   const user = await requireUser(req);
@@ -28,7 +28,16 @@ export async function POST(req: Request) {
 
   const rawEntityType = form.get("entityType");
   const rawEntityId = form.get("entityId");
-  const entityType = typeof rawEntityType === "string" && isMediaEntityType(rawEntityType) ? rawEntityType : undefined;
+  let entityType: MediaEntityType | undefined;
+  if (typeof rawEntityType === "string" && rawEntityType.trim()) {
+    if (!isMediaEntityType(rawEntityType)) {
+      return apiError("VALIDATION_ERROR", {
+        message: "Neplatný typ entity pro nahrání obrázku.",
+        details: [{ field: "entityType", issue: "invalid_entity_type" }],
+      });
+    }
+    entityType = rawEntityType;
+  }
   const entityId = typeof rawEntityId === "string" && rawEntityId.trim() ? rawEntityId.trim() : undefined;
 
   const bytes = new Uint8Array(await file.arrayBuffer());
@@ -44,6 +53,9 @@ export async function POST(req: Request) {
   if (!result.ok) {
     if (result.code === "FORBIDDEN") {
       return apiError("FORBIDDEN");
+    }
+    if (result.code === "MODULE_DISABLED") {
+      return apiError("MODULE_DISABLED");
     }
     if (result.code === "NOT_FOUND") {
       return apiError("NOT_FOUND");

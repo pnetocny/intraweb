@@ -6,7 +6,7 @@ Cíl: Red Hat Enterprise Linux, rootless Podman, SELinux enforcing, TLS na rever
 
 - RHEL 8/9 s `podman`, `podman compose` nebo `podman-compose`.
 - Uživatel bez root, linger (`loginctl enable-linger <user>`), pokud mají služby běžet bez přihlášení.
-- PostgreSQL 16 s rozšířením `vector`, Redis 7, Node image `node:22-bookworm-slim`.
+- PostgreSQL 16 s rozšířením `vector` (`docker.io/pgvector/pgvector:pg16`), Redis 7 (`docker.io/library/redis:7-alpine`), Node image `docker.io/library/node:22-bookworm-slim`.
 - `AUTH_MODE=ADFS`, `NODE_ENV=production`. `AUTH_MODE=DEV` v produkci nepoužívejte.
 - Tajemství jen v `.env` mimo Git nebo v Podman secrets.
 
@@ -59,9 +59,9 @@ Ruční alternativa:
 podman compose --env-file .env -f deploy/compose.prod.yaml run --rm migrator
 ```
 
-Seed v produkci nespouštějte automaticky (`RUN_DB_SEED=false`). `prisma db seed` / `prisma/seed.ts` je jen pro DEV a testy: zakládá identity T1–T5, články C0–C8, mock kredity a ukázkový merch. Při `AUTH_MODE=ADFS` nebo při `NODE_ENV=production` bez `AUTH_MODE=DEV` se vývojový seed odmítne.
+Seed v produkci nespouštějte automaticky (`RUN_DB_SEED=false`). `prisma db seed` / `prisma/seed.ts` je jen pro DEV a testy: zakládá identity T1–T5, články C0–C8, mock kredity a ukázkový merch. Při `AUTH_MODE=ADFS` nebo při `NODE_ENV=production` (včetně `AUTH_MODE=DEV`) se vývojový seed odmítne.
 
-Po migraci spusťte bezpečný produkční seed (jen `ModuleConfig`, `Category`, `GroupDefinition`, `SiteSettings` a výchozí `DashboardLayout`):
+Po migraci spusťte bezpečný produkční seed (jen `ModuleConfig`, `Category`, `GroupDefinition`, `SiteSettings` a výchozí `DashboardLayout`; při opakovaném běhu nepřepisuje adminem upravenou konfiguraci):
 
 ```
 podman compose --env-file .env -f deploy/compose.prod.yaml run --rm migrator npx tsx prisma/seed.prod.ts
@@ -69,7 +69,14 @@ podman compose --env-file .env -f deploy/compose.prod.yaml run --rm migrator npx
 
 Nebo lokálně proti produkční `DATABASE_URL`: `npm run db:seed:prod`.
 
-Produkční seed nevytváří žádného uživatele. První ADMIN: nechte daného člověka přihlásit přes ADFS a poté v tabulce `User` nastavte `role = ADMIN` u jeho e-mailu. Role se z ADFS skupin neodvozuje.
+**Bootstrap prvního `ADMIN` účtu (ADFS fail-closed):** `completeAdfsLogin()` neexistující uživatele v tabulce `User` fail-closed zamítá (žádný auto-provisioning). Pro založení prvního správce nastavte před spuštěním produkčního seedu volitelnou proměnnou `BOOTSTRAP_ADMIN_EMAIL` (a případně `BOOTSTRAP_ADMIN_NAME`):
+
+```
+BOOTSTRAP_ADMIN_EMAIL=admin@firma.cz BOOTSTRAP_ADMIN_NAME="Jméno Správce" \
+  podman compose --env-file .env -f deploy/compose.prod.yaml run --rm -e BOOTSTRAP_ADMIN_EMAIL -e BOOTSTRAP_ADMIN_NAME migrator npx tsx prisma/seed.prod.ts
+```
+
+Seed založí aktivního uživatele s `role = ADMIN` a `adObjectId = NULL`. Při prvním přihlášení přes ADFS s tímto e-mailem dojde k jednorázovému bezpečnému spárování `adObjectId`. Po bootstrapu lze proměnnou odebrat. Role se z ADFS skupin nikdy neodvozuje.
 
 Po migraci zaindexujte RAG:
 
@@ -151,7 +158,7 @@ Obnova: zastavte `app`, obnovte `pg_dump` a `UPLOAD_DIR`, spusťte migrator, pak
 - [ ] `:Z` a práva `UPLOAD_DIR` pro UID 1001
 - [ ] Migrace přes službu `migrator`
 - [ ] Produkční seed `prisma/seed.prod.ts` (žádné T1–T5, C0–C8, mock kredity ani ukázkový merch)
-- [ ] První ADMIN nastaven ručně po ADFS přihlášení
+- [ ] První ADMIN založen přes `BOOTSTRAP_ADMIN_EMAIL` v `prisma/seed.prod.ts` a spárován prvním ADFS přihlášením
 - [ ] RAG reindexace publikovaného obsahu
 - [ ] Záloha `pg_dump` + `UPLOAD_DIR`
 - [ ] Vypnutý modul zmizí z menu, hledání i API

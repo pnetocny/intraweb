@@ -33,6 +33,7 @@ export async function GET(req: Request, context: { params: Promise<{ id: string 
     headers: {
       "Content-Type": "text/csv; charset=utf-8",
       "Content-Disposition": `attachment; filename="povinne-cteni-${result.data.slug}.csv"`,
+      "X-Content-Type-Options": "nosniff",
       "Cache-Control": "private, no-store",
     },
   });

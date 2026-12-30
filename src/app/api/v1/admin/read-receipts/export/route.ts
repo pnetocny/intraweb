@@ -1,6 +1,6 @@
 import { apiError } from "@/lib/api-error";
 import { writeAuditLog } from "@/lib/audit";
-import { isErrorResponse, requireUser } from "@/lib/require-user";
+import { isErrorResponse, requireModule, requireUser } from "@/lib/require-user";
 import { requireAdmin } from "@/lib/require-editor";
 import { buildReadReceiptCsv, loadMandatoryReadReport } from "@/features/admin/read-receipt-report";
 import { isUuid } from "@/lib/uuid";
@@ -9,6 +9,10 @@ export async function GET(req: Request) {
   const user = await requireUser(req);
   if (isErrorResponse(user)) {
     return user;
+  }
+  const moduleCheck = await requireModule("news");
+  if (isErrorResponse(moduleCheck)) {
+    return moduleCheck;
   }
   if (user.role !== "ADMIN") {
     return apiError("FORBIDDEN");
@@ -38,6 +42,7 @@ export async function GET(req: Request) {
     headers: {
       "Content-Type": "text/csv; charset=utf-8",
       "Content-Disposition": 'attachment; filename="povinne-cteni.csv"',
+      "X-Content-Type-Options": "nosniff",
       "Cache-Control": "private, no-store",
     },
   });

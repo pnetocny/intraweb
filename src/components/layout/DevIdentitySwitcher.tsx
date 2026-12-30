@@ -1,9 +1,16 @@
 "use client";
 
-import { DEV_IDENTITIES } from "@/lib/dev-identities";
+import { useEffect, useState } from "react";
 import { switchDevIdentityAction } from "@/features/auth/auth-actions";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+
+type DevIdentityOption = {
+  key: string;
+  email: string;
+  name: string;
+  role: string;
+};
 
 export function DevIdentitySwitcher({
   currentEmail,
@@ -12,6 +19,32 @@ export function DevIdentitySwitcher({
   currentEmail: string;
   redirectTo: string;
 }) {
+  const [identities, setIdentities] = useState<DevIdentityOption[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    void fetch("/api/v1/auth/dev/identities", { cache: "no-store" })
+      .then(async (response) => {
+        if (!response.ok) {
+          return;
+        }
+        const payload = (await response.json()) as { data?: DevIdentityOption[] };
+        if (active && Array.isArray(payload.data)) {
+          setIdentities(payload.data);
+        }
+      })
+      .catch(() => {
+        // V ne-DEV prostředí endpoint vrací 404 a přepínač se nenačte.
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  if (identities.length === 0) {
+    return null;
+  }
+
   return (
     <div className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--status-warning-bg)] p-3">
       <div className="mb-2 flex items-center gap-2">
@@ -23,7 +56,7 @@ export function DevIdentitySwitcher({
         </p>
       </div>
       <div className="grid grid-cols-5 gap-1">
-        {DEV_IDENTITIES.map((identity) => {
+        {identities.map((identity) => {
           const active = identity.email === currentEmail;
           return (
             <form

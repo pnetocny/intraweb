@@ -35,6 +35,7 @@ export async function GET(req: Request, context: { params: Promise<{ id: string 
     status: 200,
     headers: {
       "Content-Type": image.mimeType,
+      "Content-Security-Policy": "default-src 'none'; sandbox",
       "X-Content-Type-Options": "nosniff",
       "Cache-Control": "private, no-store",
     },

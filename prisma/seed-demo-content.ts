@@ -98,34 +98,40 @@ async function upsertMedia(input: {
   brandFile: string;
   uploadedById: string;
 }): Promise<string> {
+  const existing = await input.prisma.mediaAsset.findUnique({ where: { id: input.id } });
+  if (existing?.deletedAt) {
+    return input.id;
+  }
   const image = await loadBrandImage(input.brandFile);
   const storagePath = `media/${input.id}${image.extension}`;
   const { mkdir, writeFile } = await import("node:fs/promises");
   await mkdir(path.join(input.uploadDir, "media"), { recursive: true });
   await writeFile(path.join(input.uploadDir, storagePath), image.bytes);
-  await input.prisma.mediaAsset.upsert({
-    where: { id: input.id },
-    update: {
-      fileName: image.originalName,
-      mimeType: image.mimeType,
-      byteSize: image.bytes.byteLength,
-      storagePath,
-      checksumSha256: createHash("sha256").update(image.bytes).digest("hex"),
-      uploadedById: input.uploadedById,
-      deletedAt: null,
-      entityType: null,
-      entityId: null,
-    },
-    create: {
-      id: input.id,
-      fileName: image.originalName,
-      mimeType: image.mimeType,
-      byteSize: image.bytes.byteLength,
-      storagePath,
-      checksumSha256: createHash("sha256").update(image.bytes).digest("hex"),
-      uploadedById: input.uploadedById,
-    },
-  });
+  if (existing) {
+    await input.prisma.mediaAsset.update({
+      where: { id: input.id },
+      data: {
+        fileName: image.originalName,
+        mimeType: image.mimeType,
+        byteSize: image.bytes.byteLength,
+        storagePath,
+        checksumSha256: createHash("sha256").update(image.bytes).digest("hex"),
+        uploadedById: input.uploadedById,
+      },
+    });
+  } else {
+    await input.prisma.mediaAsset.create({
+      data: {
+        id: input.id,
+        fileName: image.originalName,
+        mimeType: image.mimeType,
+        byteSize: image.bytes.byteLength,
+        storagePath,
+        checksumSha256: createHash("sha256").update(image.bytes).digest("hex"),
+        uploadedById: input.uploadedById,
+      },
+    });
+  }
   return input.id;
 }
 
@@ -311,11 +317,14 @@ async function writeBinaryDocument(input: {
   audience: Array<{ category: GroupCategory; code: string }>;
   isQuickLink?: boolean;
 }) {
-  const { writeFile } = await import("node:fs/promises");
-  await writeFile(path.join(input.uploadDir, input.storagePath), input.bytes);
   const existing = await input.prisma.document.findFirst({
     where: { OR: [{ storagePath: input.storagePath }, { fileName: input.fileName }] },
   });
+  if (existing?.deletedAt) {
+    return existing;
+  }
+  const { writeFile } = await import("node:fs/promises");
+  await writeFile(path.join(input.uploadDir, input.storagePath), input.bytes);
   const document = existing
     ? await input.prisma.document.update({
         where: { id: existing.id },
@@ -330,7 +339,6 @@ async function writeBinaryDocument(input: {
           status: "PUBLISHED",
           publishedAt: existing.publishedAt ?? new Date("2026-12-01T08:00:00.000Z"),
           archivedAt: null,
-          deletedAt: null,
           categoryId: input.categoryId,
           uploadedById: input.uploadedById,
           isQuickLink: input.isQuickLink ?? false,
@@ -546,33 +554,39 @@ export async function seedDemoContent(input: {
   ];
 
   for (const item of articles) {
-    const article = await prisma.article.upsert({
-      where: { slug: item.slug },
-      update: {
-        title: item.title,
-        perex: item.perex,
-        body: item.body as Prisma.InputJsonValue,
-        status: "PUBLISHED",
-        categoryId: item.categoryId,
-        isMandatory: item.mandatory ?? false,
-        coverPath: item.coverPath,
-        publishedAt: new Date("2026-12-20T08:00:00.000Z"),
-        deletedAt: null,
-      },
-      create: {
-        title: item.title,
-        slug: item.slug,
-        perex: item.perex,
-        body: item.body as Prisma.InputJsonValue,
-        status: "PUBLISHED",
-        categoryId: item.categoryId,
-        authorId,
-        coverPath: item.coverPath,
-        isMandatory: item.mandatory ?? false,
-        version: 1,
-        publishedAt: new Date("2026-12-20T08:00:00.000Z"),
-      },
-    });
+    const existing = await prisma.article.findUnique({ where: { slug: item.slug } });
+    if (existing?.deletedAt) {
+      continue;
+    }
+    const article = existing
+      ? await prisma.article.update({
+          where: { id: existing.id },
+          data: {
+            title: item.title,
+            perex: item.perex,
+            body: item.body as Prisma.InputJsonValue,
+            status: "PUBLISHED",
+            categoryId: item.categoryId,
+            isMandatory: item.mandatory ?? false,
+            coverPath: item.coverPath,
+            publishedAt: new Date("2026-12-20T08:00:00.000Z"),
+          },
+        })
+      : await prisma.article.create({
+          data: {
+            title: item.title,
+            slug: item.slug,
+            perex: item.perex,
+            body: item.body as Prisma.InputJsonValue,
+            status: "PUBLISHED",
+            categoryId: item.categoryId,
+            authorId,
+            coverPath: item.coverPath,
+            isMandatory: item.mandatory ?? false,
+            version: 1,
+            publishedAt: new Date("2026-12-20T08:00:00.000Z"),
+          },
+        });
     await replaceTags(prisma, "article", article.id, item.tagIds);
     await replaceAudience(prisma, "ARTICLE", article.id, groups, item.audience ?? []);
     const mediaResult = await validateAndAttachBodyMedia({
@@ -587,7 +601,7 @@ export async function seedDemoContent(input: {
   }
 
   const c4 = await prisma.article.findUnique({ where: { slug: "c4-did-zlin" } });
-  if (c4) {
+  if (c4 && !c4.deletedAt) {
     const c4Body: BlockNoteBlock[] = [
       heading(2, "C4 — DID a Zlín, Za Dvorem"),
       paragraph("Tento testovací článek je cílený na divizi DID a lokaci Zlín, Za Dvorem."),

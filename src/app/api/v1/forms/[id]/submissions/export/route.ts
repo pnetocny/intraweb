@@ -21,6 +21,7 @@ export async function GET(req: Request, context: { params: Promise<{ id: string 
     headers: {
       "Content-Type": "text/csv; charset=utf-8",
       "Content-Disposition": `attachment; filename="${result.slug}-odpovedi.csv"`,
+      "X-Content-Type-Options": "nosniff",
       "Cache-Control": "private, no-store",
     },
   });

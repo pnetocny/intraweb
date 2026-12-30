@@ -2,31 +2,18 @@ import "dotenv/config";
 import { createHash } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { crc32, deflateSync } from "node:zlib";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient, type GroupCategory, type Role } from "../src/generated/prisma/client";
 import { DEV_IDENTITIES } from "../src/lib/dev-identities";
 import { MODULE_KEYS } from "../src/lib/module-keys";
 import { remapLegacyGroups, upsertGroupCatalog } from "../src/lib/group-remap";
+import { assertDemoSeedAllowed } from "../src/lib/seed-guards";
 import { seedDemoContent } from "./seed-demo-content";
 
 const connectionString = process.env.DATABASE_URL;
 if (!connectionString) {
   throw new Error("DATABASE_URL není nastavená.");
-}
-
-function assertDemoSeedAllowed(): void {
-  const authMode = (process.env.AUTH_MODE ?? "").trim().toUpperCase();
-  const nodeEnv = (process.env.NODE_ENV ?? "").trim().toLowerCase();
-  if (authMode === "ADFS") {
-    throw new Error(
-      "Vývojový seed s identitami T1–T5 nelze spustit při AUTH_MODE=ADFS. V produkci použijte: npx tsx prisma/seed.prod.ts",
-    );
-  }
-  if (nodeEnv === "production" && authMode !== "DEV") {
-    throw new Error(
-      "Vývojový seed s identitami T1–T5 nelze spustit při NODE_ENV=production bez AUTH_MODE=DEV. Použijte: npx tsx prisma/seed.prod.ts",
-    );
-  }
 }
 
 const prisma = new PrismaClient({
@@ -343,31 +330,37 @@ async function main() {
   }
 
   for (const item of CONTENT_SEED) {
-    const article = await prisma.article.upsert({
-      where: { slug: item.slug },
-      update: {
-        title: item.title,
-        perex: item.perex,
-        status: "PUBLISHED",
-        isMandatory: item.key === "C4",
-        version: 1,
-        publishedAt: new Date("2026-01-15T08:00:00.000Z"),
-        deletedAt: null,
-        body: [{ type: "paragraph", content: [{ type: "text", text: item.title, styles: {} }] }],
-      },
-      create: {
-        title: item.title,
-        slug: item.slug,
-        perex: item.perex,
-        body: [{ type: "paragraph", content: [{ type: "text", text: item.title, styles: {} }] }],
-        status: "PUBLISHED",
-        categoryId: newsCategory.id,
-        authorId,
-        isMandatory: item.key === "C4",
-        version: 1,
-        publishedAt: new Date("2026-01-15T08:00:00.000Z"),
-      },
-    });
+    const existingArticle = await prisma.article.findUnique({ where: { slug: item.slug } });
+    if (existingArticle?.deletedAt) {
+      continue;
+    }
+    const article = existingArticle
+      ? await prisma.article.update({
+          where: { id: existingArticle.id },
+          data: {
+            title: item.title,
+            perex: item.perex,
+            status: "PUBLISHED",
+            isMandatory: item.key === "C4",
+            version: 1,
+            publishedAt: new Date("2026-01-15T08:00:00.000Z"),
+            body: [{ type: "paragraph", content: [{ type: "text", text: item.title, styles: {} }] }],
+          },
+        })
+      : await prisma.article.create({
+          data: {
+            title: item.title,
+            slug: item.slug,
+            perex: item.perex,
+            body: [{ type: "paragraph", content: [{ type: "text", text: item.title, styles: {} }] }],
+            status: "PUBLISHED",
+            categoryId: newsCategory.id,
+            authorId,
+            isMandatory: item.key === "C4",
+            version: 1,
+            publishedAt: new Date("2026-01-15T08:00:00.000Z"),
+          },
+        });
 
     await prisma.contentAudience.deleteMany({
       where: { entityType: "ARTICLE", entityId: article.id },
@@ -398,46 +391,53 @@ async function main() {
     });
   }
 
-  const editorMandatory = await prisma.article.upsert({
+  const existingEditorMandatory = await prisma.article.findUnique({
     where: { slug: "testovaci-povinna-zprava-editora" },
-    update: {
-      title: "Testovací povinná zpráva editora",
-      perex: "Povinná zpráva autora T4 pro kontrolu přehledu potvrzení.",
-      status: "PUBLISHED",
-      isMandatory: true,
-      version: 1,
-      publishedAt: new Date("2026-12-21T08:00:00.000Z"),
-      deletedAt: null,
-      authorId: editorId,
-      categoryId: newsCategory.id,
-      body: [
-        {
-          type: "paragraph",
-          content: [{ type: "text", text: "Testovací povinná zpráva editora T4.", styles: {} }],
-        },
-      ],
-    },
-    create: {
-      title: "Testovací povinná zpráva editora",
-      slug: "testovaci-povinna-zprava-editora",
-      perex: "Povinná zpráva autora T4 pro kontrolu přehledu potvrzení.",
-      body: [
-        {
-          type: "paragraph",
-          content: [{ type: "text", text: "Testovací povinná zpráva editora T4.", styles: {} }],
-        },
-      ],
-      status: "PUBLISHED",
-      categoryId: newsCategory.id,
-      authorId: editorId,
-      isMandatory: true,
-      version: 1,
-      publishedAt: new Date("2026-12-21T08:00:00.000Z"),
-    },
   });
-  await prisma.contentAudience.deleteMany({
-    where: { entityType: "ARTICLE", entityId: editorMandatory.id },
-  });
+  if (!existingEditorMandatory?.deletedAt) {
+    const editorMandatory = existingEditorMandatory
+      ? await prisma.article.update({
+          where: { id: existingEditorMandatory.id },
+          data: {
+            title: "Testovací povinná zpráva editora",
+            perex: "Povinná zpráva autora T4 pro kontrolu přehledu potvrzení.",
+            status: "PUBLISHED",
+            isMandatory: true,
+            version: 1,
+            publishedAt: new Date("2026-12-21T08:00:00.000Z"),
+            authorId: editorId,
+            categoryId: newsCategory.id,
+            body: [
+              {
+                type: "paragraph",
+                content: [{ type: "text", text: "Testovací povinná zpráva editora T4.", styles: {} }],
+              },
+            ],
+          },
+        })
+      : await prisma.article.create({
+          data: {
+            title: "Testovací povinná zpráva editora",
+            slug: "testovaci-povinna-zprava-editora",
+            perex: "Povinná zpráva autora T4 pro kontrolu přehledu potvrzení.",
+            body: [
+              {
+                type: "paragraph",
+                content: [{ type: "text", text: "Testovací povinná zpráva editora T4.", styles: {} }],
+              },
+            ],
+            status: "PUBLISHED",
+            categoryId: newsCategory.id,
+            authorId: editorId,
+            isMandatory: true,
+            version: 1,
+            publishedAt: new Date("2026-12-21T08:00:00.000Z"),
+          },
+        });
+    await prisma.contentAudience.deleteMany({
+      where: { entityType: "ARTICLE", entityId: editorMandatory.id },
+    });
+  }
 
   const tagSeeds = [
     { slug: "dovolena-2026", name: "Dovolená 2026" },
@@ -460,55 +460,57 @@ async function main() {
   const existingDocument = await prisma.document.findFirst({
     where: { storagePath: documentStorage },
   });
-  const document =
-    existingDocument ??
-    (await prisma.document.create({
-      data: {
-        title: "C4 dokument DID a Zlín",
-        description: "Testovací dokument cílený na DID a Zlín.",
-        categoryId: newsCategory.id,
-        fileName: "c4-did-zlin.txt",
-        mimeType: "text/plain",
-        byteSize: documentBytes.byteLength,
-        storagePath: documentStorage,
-        checksumSha256: createHash("sha256").update(documentBytes).digest("hex"),
-        status: "PUBLISHED",
-        publishedAt: new Date("2026-01-15T08:00:00.000Z"),
-        isQuickLink: true,
-        uploadedById: authorId,
-      },
-    }));
-  await prisma.document.update({
-    where: { id: document.id },
-    data: {
-      title: "C4 dokument DID a Zlín",
-      status: "PUBLISHED",
-      publishedAt: document.publishedAt ?? new Date("2026-01-15T08:00:00.000Z"),
-      archivedAt: null,
-      isQuickLink: true,
-      deletedAt: null,
-      uploadedById: authorId,
-    },
-  });
-  await prisma.contentAudience.deleteMany({ where: { entityType: "DOCUMENT", entityId: document.id } });
-  for (const target of [
-    { category: "division" as const, code: "DID" },
-    { category: "location" as const, code: "ZLIN_ZA_DVOREM" },
-  ]) {
-    const groupId = groups.get(`${target.category}:${target.code}`);
-    if (!groupId) {
-      throw new Error(`Chybí skupina ${target.category}:${target.code}`);
+  if (!existingDocument?.deletedAt) {
+    const document =
+      existingDocument ??
+      (await prisma.document.create({
+        data: {
+          title: "C4 dokument DID a Zlín",
+          description: "Testovací dokument cílený na DID a Zlín.",
+          categoryId: newsCategory.id,
+          fileName: "c4-did-zlin.txt",
+          mimeType: "text/plain",
+          byteSize: documentBytes.byteLength,
+          storagePath: documentStorage,
+          checksumSha256: createHash("sha256").update(documentBytes).digest("hex"),
+          status: "PUBLISHED",
+          publishedAt: new Date("2026-01-15T08:00:00.000Z"),
+          isQuickLink: true,
+          uploadedById: authorId,
+        },
+      }));
+    if (existingDocument) {
+      await prisma.document.update({
+        where: { id: document.id },
+        data: {
+          title: "C4 dokument DID a Zlín",
+          status: "PUBLISHED",
+          publishedAt: document.publishedAt ?? new Date("2026-01-15T08:00:00.000Z"),
+          archivedAt: null,
+          isQuickLink: true,
+          uploadedById: authorId,
+        },
+      });
     }
-    await prisma.contentAudience.create({
-      data: { entityType: "DOCUMENT", entityId: document.id, groupId },
-    });
+    await prisma.contentAudience.deleteMany({ where: { entityType: "DOCUMENT", entityId: document.id } });
+    for (const target of [
+      { category: "division" as const, code: "DID" },
+      { category: "location" as const, code: "ZLIN_ZA_DVOREM" },
+    ]) {
+      const groupId = groups.get(`${target.category}:${target.code}`);
+      if (!groupId) {
+        throw new Error(`Chybí skupina ${target.category}:${target.code}`);
+      }
+      await prisma.contentAudience.create({
+        data: { entityType: "DOCUMENT", entityId: document.id, groupId },
+      });
+    }
   }
 
   const existingProvozniRad = await prisma.page.findUnique({ where: { slug: "provozni-rad" } });
-  const page = existingProvozniRad
-    ? existingProvozniRad.deletedAt
-      ? existingProvozniRad
-      : await prisma.page.update({
+  if (!existingProvozniRad?.deletedAt) {
+    const page = existingProvozniRad
+      ? await prisma.page.update({
           where: { id: existingProvozniRad.id },
           data: {
             title: "Provozní řád",
@@ -518,18 +520,19 @@ async function main() {
             body: [{ type: "paragraph", content: [{ type: "text", text: "Provozní řád intrawebu.", styles: {} }] }],
           },
         })
-    : await prisma.page.create({
-        data: {
-          title: "Provozní řád",
-          slug: "provozni-rad",
-          body: [{ type: "paragraph", content: [{ type: "text", text: "Provozní řád intrawebu.", styles: {} }] }],
-          status: "PUBLISHED",
-          authorId,
-          publishedAt: new Date("2026-01-15T08:00:00.000Z"),
-          sortOrder: 60,
-        },
-      });
-  await prisma.contentAudience.deleteMany({ where: { entityType: "PAGE", entityId: page.id } });
+      : await prisma.page.create({
+          data: {
+            title: "Provozní řád",
+            slug: "provozni-rad",
+            body: [{ type: "paragraph", content: [{ type: "text", text: "Provozní řád intrawebu.", styles: {} }] }],
+            status: "PUBLISHED",
+            authorId,
+            publishedAt: new Date("2026-01-15T08:00:00.000Z"),
+            sortOrder: 60,
+          },
+        });
+    await prisma.contentAudience.deleteMany({ where: { entityType: "PAGE", entityId: page.id } });
+  }
 
   const extraPages = [
     {
@@ -576,40 +579,39 @@ async function main() {
     });
   }
 
-  const form = await prisma.formDefinition.upsert({
-    where: { slug: "zpetna-vazba" },
-    update: {
-      title: "Zpětná vazba",
-      status: "PUBLISHED",
-      publishedAt: new Date("2026-01-15T08:00:00.000Z"),
-      archivedAt: null,
-      deletedAt: null,
-      body: {
-        blocks: [{ type: "paragraph", content: [{ type: "text", text: "Napište nám zpětnou vazbu.", styles: {} }] }],
-        fields: [
-          { id: "jmeno", type: "text", label: "Jméno", required: true, options: [] },
-          { id: "souhlas", type: "checkbox", label: "Souhlasím se zpracováním", required: true, options: [] },
-          { id: "tema", type: "select", label: "Téma", required: true, options: ["IT", "HR"] },
-        ],
-      },
-    },
-    create: {
-      title: "Zpětná vazba",
-      slug: "zpetna-vazba",
-      status: "PUBLISHED",
-      publishedAt: new Date("2026-01-15T08:00:00.000Z"),
-      authorId,
-      body: {
-        blocks: [{ type: "paragraph", content: [{ type: "text", text: "Napište nám zpětnou vazbu.", styles: {} }] }],
-        fields: [
-          { id: "jmeno", type: "text", label: "Jméno", required: true, options: [] },
-          { id: "souhlas", type: "checkbox", label: "Souhlasím se zpracováním", required: true, options: [] },
-          { id: "tema", type: "select", label: "Téma", required: true, options: ["IT", "HR"] },
-        ],
-      },
-    },
-  });
-  await prisma.contentAudience.deleteMany({ where: { entityType: "FORM", entityId: form.id } });
+  const existingFeedbackForm = await prisma.formDefinition.findUnique({ where: { slug: "zpetna-vazba" } });
+  if (!existingFeedbackForm?.deletedAt) {
+    const feedbackBody = {
+      blocks: [{ type: "paragraph", content: [{ type: "text", text: "Napište nám zpětnou vazbu.", styles: {} }] }],
+      fields: [
+        { id: "jmeno", type: "text", label: "Jméno", required: true, options: [] },
+        { id: "souhlas", type: "checkbox", label: "Souhlasím se zpracováním", required: true, options: [] },
+        { id: "tema", type: "select", label: "Téma", required: true, options: ["IT", "HR"] },
+      ],
+    };
+    const form = existingFeedbackForm
+      ? await prisma.formDefinition.update({
+          where: { id: existingFeedbackForm.id },
+          data: {
+            title: "Zpětná vazba",
+            status: "PUBLISHED",
+            publishedAt: new Date("2026-01-15T08:00:00.000Z"),
+            archivedAt: null,
+            body: feedbackBody,
+          },
+        })
+      : await prisma.formDefinition.create({
+          data: {
+            title: "Zpětná vazba",
+            slug: "zpetna-vazba",
+            status: "PUBLISHED",
+            publishedAt: new Date("2026-01-15T08:00:00.000Z"),
+            authorId,
+            body: feedbackBody,
+          },
+        });
+    await prisma.contentAudience.deleteMany({ where: { entityType: "FORM", entityId: form.id } });
+  }
 
   const eventFormBody = {
     blocks: [
@@ -654,60 +656,67 @@ async function main() {
     notifyUserIds: [authorId],
     notifySlack: false,
   };
-  const eventForm = await prisma.formDefinition.upsert({
-    where: { slug: "zpetna-vazba-firemni-akce" },
-    update: {
-      title: "Zpětná vazba z firemní akce",
-      status: "PUBLISHED",
-      publishedAt: new Date("2026-01-15T08:00:00.000Z"),
-      archivedAt: null,
-      deletedAt: null,
-      body: eventFormBody,
-      workflowConfig: eventWorkflow,
-    },
-    create: {
-      title: "Zpětná vazba z firemní akce",
-      slug: "zpetna-vazba-firemni-akce",
-      status: "PUBLISHED",
-      publishedAt: new Date("2026-01-15T08:00:00.000Z"),
-      authorId,
-      body: eventFormBody,
-      workflowConfig: eventWorkflow,
-    },
-  });
-  await prisma.contentAudience.deleteMany({ where: { entityType: "FORM", entityId: eventForm.id } });
-  await prisma.formSubmission.deleteMany({ where: { formId: eventForm.id } });
-  const sampleRespondents = ["T1", "T2", "T3"]
-    .map((key) => users.get(key))
-    .filter((id): id is string => Boolean(id));
-  const samplePayloads = [
-    {
-      "celkova-spokojenost": 5,
-      "organizace-program": { prehlednost: 2, tempo: 2, uzitecnost: 1 },
-      komentar: "Skvělá organizace a program.",
-    },
-    {
-      "celkova-spokojenost": 4,
-      "organizace-program": { prehlednost: 2, tempo: 3, uzitecnost: 2 },
-      komentar: "Příště prosím kratší úvod.",
-    },
-    {
-      "celkova-spokojenost": 3,
-      "organizace-program": { prehlednost: 3, tempo: 4, uzitecnost: 2 },
-      komentar: "",
-    },
-  ];
-  for (const [index, userId] of sampleRespondents.entries()) {
-    await prisma.formSubmission.create({
-      data: {
-        formId: eventForm.id,
-        userId,
-        payload: samplePayloads[index] ?? samplePayloads[0]!,
-        workflowStatus: index === 0 ? "NEW" : index === 1 ? "IN_PROGRESS" : "RESOLVED",
-        assignedToId: index === 1 ? authorId : null,
-        internalNote: index === 1 ? "Ověřit kapacitu sálu." : null,
-      },
-    });
+  const existingEventForm = await prisma.formDefinition.findUnique({ where: { slug: "zpetna-vazba-firemni-akce" } });
+  if (!existingEventForm?.deletedAt) {
+    const eventForm = existingEventForm
+      ? await prisma.formDefinition.update({
+          where: { id: existingEventForm.id },
+          data: {
+            title: "Zpětná vazba z firemní akce",
+            status: "PUBLISHED",
+            publishedAt: new Date("2026-01-15T08:00:00.000Z"),
+            archivedAt: null,
+            body: eventFormBody,
+            workflowConfig: eventWorkflow,
+          },
+        })
+      : await prisma.formDefinition.create({
+          data: {
+            title: "Zpětná vazba z firemní akce",
+            slug: "zpetna-vazba-firemni-akce",
+            status: "PUBLISHED",
+            publishedAt: new Date("2026-01-15T08:00:00.000Z"),
+            authorId,
+            body: eventFormBody,
+            workflowConfig: eventWorkflow,
+          },
+        });
+    await prisma.contentAudience.deleteMany({ where: { entityType: "FORM", entityId: eventForm.id } });
+    const existingSubmissions = await prisma.formSubmission.count({ where: { formId: eventForm.id } });
+    if (existingSubmissions === 0) {
+      const sampleRespondents = ["T1", "T2", "T3"]
+        .map((key) => users.get(key))
+        .filter((id): id is string => Boolean(id));
+      const samplePayloads = [
+        {
+          "celkova-spokojenost": 5,
+          "organizace-program": { prehlednost: 2, tempo: 2, uzitecnost: 1 },
+          komentar: "Skvělá organizace a program.",
+        },
+        {
+          "celkova-spokojenost": 4,
+          "organizace-program": { prehlednost: 2, tempo: 3, uzitecnost: 2 },
+          komentar: "Příště prosím kratší úvod.",
+        },
+        {
+          "celkova-spokojenost": 3,
+          "organizace-program": { prehlednost: 3, tempo: 4, uzitecnost: 2 },
+          komentar: "",
+        },
+      ];
+      for (const [index, userId] of sampleRespondents.entries()) {
+        await prisma.formSubmission.create({
+          data: {
+            formId: eventForm.id,
+            userId,
+            payload: samplePayloads[index] ?? samplePayloads[0]!,
+            workflowStatus: index === 0 ? "NEW" : index === 1 ? "IN_PROGRESS" : "RESOLVED",
+            assignedToId: index === 1 ? authorId : null,
+            internalNote: index === 1 ? "Ověřit kapacitu sálu." : null,
+          },
+        });
+      }
+    }
   }
 
   const newsModule = await prisma.moduleConfig.findUnique({ where: { moduleKey: "news" } });
@@ -815,12 +824,43 @@ async function main() {
   });
 }
 
-function merchPlaceholderSvg(title: string): Buffer {
-  const safe = title.replace(/[<>&]/g, "");
-  return Buffer.from(
-    `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480" viewBox="0 0 640 480"><rect width="640" height="480" fill="#1b365d"/><text x="320" y="240" text-anchor="middle" fill="#ffffff" font-size="36" font-family="Segoe UI, sans-serif">${safe}</text></svg>`,
-    "utf8",
-  );
+function pngChunk(type: string, data: Buffer): Buffer {
+  const typeBuffer = Buffer.from(type, "ascii");
+  const length = Buffer.alloc(4);
+  length.writeUInt32BE(data.length, 0);
+  const checksum = Buffer.alloc(4);
+  checksum.writeUInt32BE(crc32(Buffer.concat([typeBuffer, data])) >>> 0, 0);
+  return Buffer.concat([length, typeBuffer, data, checksum]);
+}
+
+function merchPlaceholderPng(rgb: [number, number, number]): Buffer {
+  const width = 64;
+  const height = 48;
+  const raw = Buffer.alloc((width * 4 + 1) * height);
+  for (let y = 0; y < height; y += 1) {
+    const row = y * (width * 4 + 1);
+    raw[row] = 0;
+    for (let x = 0; x < width; x += 1) {
+      const i = row + 1 + x * 4;
+      const border = x < 4 || x >= width - 4 || y < 4 || y >= height - 4;
+      raw[i] = border ? 0xff : rgb[0];
+      raw[i + 1] = border ? 0xff : rgb[1];
+      raw[i + 2] = border ? 0xff : rgb[2];
+      raw[i + 3] = 255;
+    }
+  }
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(width, 0);
+  ihdr.writeUInt32BE(height, 4);
+  ihdr[8] = 8;
+  ihdr[9] = 6;
+  const signature = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  return Buffer.concat([
+    signature,
+    pngChunk("IHDR", ihdr),
+    pngChunk("IDAT", deflateSync(raw)),
+    pngChunk("IEND", Buffer.alloc(0)),
+  ]);
 }
 
 async function seedMerch(input: {
@@ -840,180 +880,200 @@ async function seedMerch(input: {
     });
   }
 
-  const hoodieImage = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1.svg";
-  const mugImage = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2.svg";
-  const poloImage = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa3.svg";
-  await writeFile(path.join(input.uploadDir, hoodieImage), merchPlaceholderSvg("Firemní mikina"));
-  await writeFile(path.join(input.uploadDir, mugImage), merchPlaceholderSvg("Termohrnek"));
-  await writeFile(path.join(input.uploadDir, poloImage), merchPlaceholderSvg("EPA polo"));
+  const hoodieImage = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1.png";
+  const mugImage = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2.png";
+  const poloImage = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa3.png";
+  await writeFile(path.join(input.uploadDir, hoodieImage), merchPlaceholderPng([0x1b, 0x36, 0x5d]));
+  await writeFile(path.join(input.uploadDir, mugImage), merchPlaceholderPng([0x0f, 0x5c, 0x6b]));
+  await writeFile(path.join(input.uploadDir, poloImage), merchPlaceholderPng([0x2f, 0x52, 0x80]));
 
-  const hoodie = await prisma.merchProduct.upsert({
-    where: { slug: "firemni-mikina" },
-    update: {
-      name: "Firemní mikina",
-      description: "Firemní mikina s kapucí. Vyberte barvu a velikost.",
-      creditPrice: 1200,
-      imagePath: hoodieImage,
-      status: "ACTIVE",
-      deletedAt: null,
-    },
-    create: {
-      name: "Firemní mikina",
-      slug: "firemni-mikina",
-      description: "Firemní mikina s kapucí. Vyberte barvu a velikost.",
-      creditPrice: 1200,
-      imagePath: hoodieImage,
-      status: "ACTIVE",
-    },
-  });
-  await prisma.contentAudience.deleteMany({ where: { entityType: "MERCH_PRODUCT", entityId: hoodie.id } });
+  const existingHoodie = await prisma.merchProduct.findUnique({ where: { slug: "firemni-mikina" } });
+  if (!existingHoodie?.deletedAt) {
+    const hoodie = existingHoodie
+      ? await prisma.merchProduct.update({
+          where: { id: existingHoodie.id },
+          data: {
+            name: "Firemní mikina",
+            description: "Firemní mikina s kapucí. Vyberte barvu a velikost.",
+            creditPrice: 1200,
+            imagePath: hoodieImage,
+            status: "ACTIVE",
+          },
+        })
+      : await prisma.merchProduct.create({
+          data: {
+            name: "Firemní mikina",
+            slug: "firemni-mikina",
+            description: "Firemní mikina s kapucí. Vyberte barvu a velikost.",
+            creditPrice: 1200,
+            imagePath: hoodieImage,
+            status: "ACTIVE",
+          },
+        });
+    await prisma.contentAudience.deleteMany({ where: { entityType: "MERCH_PRODUCT", entityId: hoodie.id } });
 
-  const sizes = ["XS", "S", "M", "L", "XL", "XXL"] as const;
-  const colors = ["bílá", "černá"] as const;
-  for (const color of colors) {
-    for (const size of sizes) {
-      const sku = `MIKINA-${size}-${color === "bílá" ? "BILA" : "CERNA"}`;
-      const soldOut = size === "XS" && color === "bílá";
+    const sizes = ["XS", "S", "M", "L", "XL", "XXL"] as const;
+    const colors = ["bílá", "černá"] as const;
+    for (const color of colors) {
+      for (const size of sizes) {
+        const sku = `MIKINA-${size}-${color === "bílá" ? "BILA" : "CERNA"}`;
+        const soldOut = size === "XS" && color === "bílá";
+        await prisma.merchProductVariant.upsert({
+          where: { sku },
+          update: {
+            productId: hoodie.id,
+            size,
+            color,
+            isActive: true,
+          },
+          create: {
+            productId: hoodie.id,
+            sku,
+            size,
+            color,
+            stock: soldOut ? 0 : 8,
+            isActive: true,
+          },
+        });
+      }
+    }
+  }
+
+  const existingMug = await prisma.merchProduct.findUnique({ where: { slug: "firemni-termohrnek" } });
+  if (!existingMug?.deletedAt) {
+    const mug = existingMug
+      ? await prisma.merchProduct.update({
+          where: { id: existingMug.id },
+          data: {
+            name: "Firemní termohrnek",
+            description: "Nerezový termohrnek s firemním logem.",
+            creditPrice: 350,
+            imagePath: mugImage,
+            status: "ACTIVE",
+          },
+        })
+      : await prisma.merchProduct.create({
+          data: {
+            name: "Firemní termohrnek",
+            slug: "firemni-termohrnek",
+            description: "Nerezový termohrnek s firemním logem.",
+            creditPrice: 350,
+            imagePath: mugImage,
+            status: "ACTIVE",
+          },
+        });
+    await prisma.contentAudience.deleteMany({ where: { entityType: "MERCH_PRODUCT", entityId: mug.id } });
+    await prisma.merchProductVariant.updateMany({
+      where: {
+        productId: mug.id,
+        OR: [{ sku: "HRNEK-DEFAULT" }, { size: null }, { color: null }],
+      },
+      data: { isActive: false },
+    });
+    for (const color of ["černá", "bílá"] as const) {
+      for (const size of ["350 ml", "500 ml"] as const) {
+        const sku = `HRNEK-${size.replace(/\s+/g, "")}-${color === "bílá" ? "BILA" : "CERNA"}`;
+        await prisma.merchProductVariant.upsert({
+          where: { sku },
+          update: { productId: mug.id, size, color, isActive: true },
+          create: {
+            productId: mug.id,
+            sku,
+            size,
+            color,
+            stock: 12,
+            isActive: true,
+          },
+        });
+      }
+    }
+  }
+
+  const existingLanyard = await prisma.merchProduct.findUnique({ where: { slug: "firemni-snurka" } });
+  if (!existingLanyard?.deletedAt) {
+    const lanyard = existingLanyard
+      ? await prisma.merchProduct.update({
+          where: { id: existingLanyard.id },
+          data: {
+            name: "Firemní šňůrka na krk",
+            description: "Šňůrka s karabinou v univerzální velikosti UNI.",
+            creditPrice: 80,
+            status: "ACTIVE",
+          },
+        })
+      : await prisma.merchProduct.create({
+          data: {
+            name: "Firemní šňůrka na krk",
+            slug: "firemni-snurka",
+            description: "Šňůrka s karabinou v univerzální velikosti UNI.",
+            creditPrice: 80,
+            status: "ACTIVE",
+          },
+        });
+    await prisma.contentAudience.deleteMany({ where: { entityType: "MERCH_PRODUCT", entityId: lanyard.id } });
+    for (const color of ["černá", "tmavě modrá"] as const) {
+      const sku = `SNURKA-UNI-${color === "černá" ? "CERNA" : "MODRA"}`;
       await prisma.merchProductVariant.upsert({
         where: { sku },
-        update: {
-          productId: hoodie.id,
-          size,
-          color,
-          isActive: true,
-        },
+        update: { productId: lanyard.id, size: "UNI", color, isActive: true },
         create: {
-          productId: hoodie.id,
+          productId: lanyard.id,
           sku,
-          size,
+          size: "UNI",
           color,
-          stock: soldOut ? 0 : 8,
+          stock: 40,
           isActive: true,
         },
       });
     }
   }
 
-  const mug = await prisma.merchProduct.upsert({
-    where: { slug: "firemni-termohrnek" },
-    update: {
-      name: "Firemní termohrnek",
-      description: "Nerezový termohrnek s firemním logem.",
-      creditPrice: 350,
-      imagePath: mugImage,
-      status: "ACTIVE",
-      deletedAt: null,
-    },
-    create: {
-      name: "Firemní termohrnek",
-      slug: "firemni-termohrnek",
-      description: "Nerezový termohrnek s firemním logem.",
-      creditPrice: 350,
-      imagePath: mugImage,
-      status: "ACTIVE",
-    },
-  });
-  await prisma.contentAudience.deleteMany({ where: { entityType: "MERCH_PRODUCT", entityId: mug.id } });
-  await prisma.merchProductVariant.updateMany({
-    where: {
-      productId: mug.id,
-      OR: [{ sku: "HRNEK-DEFAULT" }, { size: null }, { color: null }],
-    },
-    data: { isActive: false },
-  });
-  for (const color of ["černá", "bílá"] as const) {
-    for (const size of ["350 ml", "500 ml"] as const) {
-      const sku = `HRNEK-${size.replace(/\s+/g, "")}-${color === "bílá" ? "BILA" : "CERNA"}`;
+  const existingPolo = await prisma.merchProduct.findUnique({ where: { slug: "epa-polo-tricko" } });
+  if (!existingPolo?.deletedAt) {
+    const polo = existingPolo
+      ? await prisma.merchProduct.update({
+          where: { id: existingPolo.id },
+          data: {
+            name: "EPA polo tričko",
+            description: "Polo tričko určené jen pro divizi EPA.",
+            creditPrice: 600,
+            imagePath: poloImage,
+            status: "ACTIVE",
+          },
+        })
+      : await prisma.merchProduct.create({
+          data: {
+            name: "EPA polo tričko",
+            slug: "epa-polo-tricko",
+            description: "Polo tričko určené jen pro divizi EPA.",
+            creditPrice: 600,
+            imagePath: poloImage,
+            status: "ACTIVE",
+          },
+        });
+    await prisma.contentAudience.deleteMany({ where: { entityType: "MERCH_PRODUCT", entityId: polo.id } });
+    const epaGroupId = input.groups.get("division:EPA");
+    if (!epaGroupId) {
+      throw new Error("Chybí skupina division:EPA");
+    }
+    await prisma.contentAudience.create({
+      data: { entityType: "MERCH_PRODUCT", entityId: polo.id, groupId: epaGroupId },
+    });
+    for (const size of ["S", "M", "L", "XL", "XXL"] as const) {
+      const sku = `EPA-POLO-${size}-CERNA`;
       await prisma.merchProductVariant.upsert({
         where: { sku },
-        update: { productId: mug.id, size, color, isActive: true },
+        update: { productId: polo.id, size, color: "černá", isActive: true },
         create: {
-          productId: mug.id,
+          productId: polo.id,
           sku,
           size,
-          color,
-          stock: 12,
+          color: "černá",
+          stock: 6,
           isActive: true,
         },
       });
     }
-  }
-
-  const lanyard = await prisma.merchProduct.upsert({
-    where: { slug: "firemni-snurka" },
-    update: {
-      name: "Firemní šňůrka na krk",
-      description: "Šňůrka s karabinou v univerzální velikosti UNI.",
-      creditPrice: 80,
-      status: "ACTIVE",
-      deletedAt: null,
-    },
-    create: {
-      name: "Firemní šňůrka na krk",
-      slug: "firemni-snurka",
-      description: "Šňůrka s karabinou v univerzální velikosti UNI.",
-      creditPrice: 80,
-      status: "ACTIVE",
-    },
-  });
-  await prisma.contentAudience.deleteMany({ where: { entityType: "MERCH_PRODUCT", entityId: lanyard.id } });
-  for (const color of ["černá", "tmavě modrá"] as const) {
-    const sku = `SNURKA-UNI-${color === "černá" ? "CERNA" : "MODRA"}`;
-    await prisma.merchProductVariant.upsert({
-      where: { sku },
-      update: { productId: lanyard.id, size: "UNI", color, isActive: true },
-      create: {
-        productId: lanyard.id,
-        sku,
-        size: "UNI",
-        color,
-        stock: 40,
-        isActive: true,
-      },
-    });
-  }
-
-  const polo = await prisma.merchProduct.upsert({
-    where: { slug: "epa-polo-tricko" },
-    update: {
-      name: "EPA polo tričko",
-      description: "Polo tričko určené jen pro divizi EPA.",
-      creditPrice: 600,
-      imagePath: poloImage,
-      status: "ACTIVE",
-      deletedAt: null,
-    },
-    create: {
-      name: "EPA polo tričko",
-      slug: "epa-polo-tricko",
-      description: "Polo tričko určené jen pro divizi EPA.",
-      creditPrice: 600,
-      imagePath: poloImage,
-      status: "ACTIVE",
-    },
-  });
-  await prisma.contentAudience.deleteMany({ where: { entityType: "MERCH_PRODUCT", entityId: polo.id } });
-  const epaGroupId = input.groups.get("division:EPA");
-  if (!epaGroupId) {
-    throw new Error("Chybí skupina division:EPA");
-  }
-  await prisma.contentAudience.create({
-    data: { entityType: "MERCH_PRODUCT", entityId: polo.id, groupId: epaGroupId },
-  });
-  for (const size of ["S", "M", "L", "XL", "XXL"] as const) {
-    const sku = `EPA-POLO-${size}-CERNA`;
-    await prisma.merchProductVariant.upsert({
-      where: { sku },
-      update: { productId: polo.id, size, color: "černá", isActive: true },
-      create: {
-        productId: polo.id,
-        sku,
-        size,
-        color: "černá",
-        stock: 6,
-        isActive: true,
-      },
-    });
   }
 
   const t5 = input.users.get("T5");

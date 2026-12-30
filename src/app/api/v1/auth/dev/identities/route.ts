@@ -10,6 +10,7 @@ export async function GET() {
   return apiSuccess({
     data: DEV_IDENTITIES.map((identity) => ({
       key: identity.key,
+      email: identity.email,
       name: identity.name,
       role: identity.role,
     })),

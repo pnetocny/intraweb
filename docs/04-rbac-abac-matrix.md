@@ -22,7 +22,7 @@ Legenda: A = ADMIN, E = EDITOR s příslušným `EditorPermission`, U = USER, �
 | Správa uživatelů, rolí, skupin | ano | — | — |
 | Úprava firemních údajů adresáře a nadřízeného | ano | — | — |
 | Přidělit `EditorPermission` | ano | — | — |
-| Audit log, CSV ReadReceipt | ano | — | — |
+| Audit log, globální CSV ReadReceipt | ano | — (per-článkový CSV dle `news.canViewReceipts`/`canManage` nebo autorství) | — |
 | Číst publikovaný obsah ve své audience | ano | ano | ano |
 | Číst draft / archiv | ano | `canView` daného modulu | — |
 | Vytvořit obsah modulu | ano | `canCreate` | — |
@@ -155,7 +155,7 @@ T5 v chatu RAG dostane jen obsah, který by viděl jako čtenář dle svých sku
 - Interval opakovaného připomenutí (minuty) nastavuje jen `ADMIN` v Nastavení aplikace. Výchozí `60`, rozsah `0–1440`. `0` znamená neopakovat po odložení v rámci dne. Odložení se ukládá v `localStorage` pod klíčem `userId + articleId + articleVersion`.
 - Po zvýšení `Article.version` se povinné potvrzení vyžaduje znovu.
 - Správce (`ADMIN`) vidí přehled: kdo potvrdil / kdo ne, filtr podle skupin, CSV export. Export je `AuditLog`.
-- CSV export `ReadReceipt` zůstává jen pro `ADMIN`. EDITOR export nemá.
+- Globální přehled a CSV export `ReadReceipt` (`/api/v1/admin/read-receipts/export`) je jen pro `ADMIN`. Od `v0.4.0` je per-článkový přehled a CSV export (`/api/v1/mandatory-reads/[id]/export`) dostupný také autorovi daného povinného článku a roli `EDITOR` s oprávněním `news.canManage` nebo `news.canViewReceipts` (vždy se zápisem do `AuditLog`).
 - CSV buňky začínající `=`, `+`, `-` nebo `@` se escapují proti formula injection.
 
 ## 6. E-shop a srážka ze mzdy

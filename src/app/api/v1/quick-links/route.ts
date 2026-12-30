@@ -1,5 +1,5 @@
 import { apiError, apiSuccess } from "@/lib/api-error";
-import { isErrorResponse, requireUser } from "@/lib/require-user";
+import { isErrorResponse, requireModule, requireUser } from "@/lib/require-user";
 import { isRecord, readJsonBody } from "@/lib/json-body";
 import { writeAuditLog } from "@/lib/audit";
 import { createQuickLink, listQuickLinksForUser } from "@/features/dashboard/quick-link-service";
@@ -9,6 +9,10 @@ export async function GET(req: Request) {
   if (isErrorResponse(user)) {
     return user;
   }
+  const moduleCheck = await requireModule("dashboard");
+  if (isErrorResponse(moduleCheck)) {
+    return moduleCheck;
+  }
   const links = await listQuickLinksForUser(user);
   return apiSuccess({ data: links });
 }
@@ -17,6 +21,10 @@ export async function POST(req: Request) {
   const user = await requireUser(req);
   if (isErrorResponse(user)) {
     return user;
+  }
+  const moduleCheck = await requireModule("dashboard");
+  if (isErrorResponse(moduleCheck)) {
+    return moduleCheck;
   }
   const body = await readJsonBody(req);
   if (body instanceof Response) {

@@ -1,5 +1,6 @@
 import { writeAuditLog } from "@/lib/audit";
 import { sanitizeIntegrationError } from "@/lib/adapters/sanitize";
+import { assertHttpsUrlShape } from "@/lib/adapters/ssrf";
 import { recordIntegrationError, recordIntegrationSuccess } from "@/lib/adapters/sync-state";
 
 export type MandatoryNewsPayload = {
@@ -98,12 +99,17 @@ export function formSubmissionText(payload: FormSubmissionPayload): string {
 }
 
 async function postWebhook(webhookUrl: string, text: string): Promise<void> {
-  const response = await fetch(webhookUrl, {
+  const safeUrl = assertHttpsUrlShape(webhookUrl);
+  const response = await fetch(safeUrl, {
     method: "POST",
+    redirect: "manual",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ text }),
     signal: AbortSignal.timeout(slackTimeoutMs()),
   });
+  if (response.status >= 300 && response.status < 400) {
+    throw new Error("Slack webhook nesmí přesměrovávat.");
+  }
   if (!response.ok) {
     throw new Error(`Slack webhook vrátil HTTP ${response.status}.`);
   }

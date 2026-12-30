@@ -16,7 +16,7 @@ import {
   type FormFieldDefinition,
   type FormWorkflowStatus,
 } from "@/features/forms/form-schema";
-import { canViewFormResponses } from "@/features/forms/form-service";
+import { canManageFormResponses, canViewFormResponses } from "@/features/forms/form-service";
 
 export type FormRespondentView = {
   label: string;
@@ -148,7 +148,7 @@ export function buildFormStats(fields: FormFieldDefinition[], payloads: Array<Re
   return { total: payloads.length, ratings, semantics, choices };
 }
 
-async function loadManagedFormForResults(user: CurrentUser, formId: string) {
+async function loadManagedFormForResults(user: CurrentUser, formId: string, mode: "view" | "manage" = "view") {
   if (!isUuid(formId)) {
     return { ok: false as const, issue: "not_found" as const };
   }
@@ -156,7 +156,8 @@ async function loadManagedFormForResults(user: CurrentUser, formId: string) {
   if (!form) {
     return { ok: false as const, issue: "not_found" as const };
   }
-  if (!canViewFormResponses(user, form)) {
+  const allowed = mode === "manage" ? canManageFormResponses(user) : canViewFormResponses(user, form);
+  if (!allowed) {
     return { ok: false as const, issue: "forbidden" as const };
   }
   return { ok: true as const, form };
@@ -214,7 +215,7 @@ export async function updateFormSubmissionWorkflow(input: {
   assignedToId?: string | null;
   internalNote?: string | null;
 }) {
-  const loaded = await loadManagedFormForResults(input.user, input.formId);
+  const loaded = await loadManagedFormForResults(input.user, input.formId, "manage");
   if (!loaded.ok) {
     return loaded;
   }

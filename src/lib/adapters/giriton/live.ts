@@ -48,12 +48,16 @@ async function giritonGet(path: string): Promise<unknown> {
   const config = readGiritonLiveConfig();
   const response = await fetch(`${config.baseUrl}${path}`, {
     method: "GET",
+    redirect: "manual",
     headers: {
       Accept: "application/json",
       Authorization: `Bearer ${config.token}`,
     },
     signal: AbortSignal.timeout(config.timeoutMs),
   });
+  if (response.status >= 300 && response.status < 400) {
+    throw new Error("Giriton odpověď nesmí přesměrovávat.");
+  }
   if (!response.ok) {
     throw new Error(`Giriton vrátil HTTP ${response.status}.`);
   }

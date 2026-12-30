@@ -13,6 +13,7 @@ import {
 import type { Role } from "@/lib/permissions";
 
 const providers: NextAuthConfig["providers"] = [];
+const adfsPairedAccounts = new WeakMap<object, { id: string; role: Role }>();
 
 if (process.env.AUTH_MODE === "ADFS") {
   providers.push(...adfsAdapter.getAuthConfig().providers);
@@ -75,7 +76,11 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           return false;
         }
         const paired = await completeAdfsLogin((profile ?? {}) as Record<string, unknown>);
-        return Boolean(paired);
+        if (!paired) {
+          return false;
+        }
+        adfsPairedAccounts.set(account, { id: paired.id, role: paired.role as Role });
+        return true;
       }
       if (account?.provider === "dev-identity") {
         return isDevAuthEnabled();
@@ -84,6 +89,15 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     },
     async jwt({ token, user, account, profile }) {
       if (account?.provider === "adfs") {
+        const cached = adfsPairedAccounts.get(account);
+        if (cached) {
+          adfsPairedAccounts.delete(account);
+          token.id = cached.id;
+          token.sub = cached.id;
+          token.role = cached.role;
+          token.sid = await createRedisSession(cached.id);
+          return token;
+        }
         const paired = await completeAdfsLogin((profile ?? {}) as Record<string, unknown>);
         if (!paired) {
           return token;

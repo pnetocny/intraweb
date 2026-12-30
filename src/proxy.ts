@@ -1,9 +1,12 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
-
-function sessionCookieName(): string {
-  return process.env.NODE_ENV === "production" ? "__Secure-authjs.session-token" : "authjs.session-token";
-}
+import {
+  BASE_SECURITY_HEADERS,
+  HSTS_HEADER,
+  buildContentSecurityPolicy,
+  isSandboxBinaryPath,
+} from "@/lib/security-headers";
+import { isHttpsRequest, sessionCookieName } from "@/lib/session-cookie";
 
 function isPublicPath(pathname: string): boolean {
   return (
@@ -19,21 +22,34 @@ function isPublicPath(pathname: string): boolean {
   );
 }
 
+function applySecurityHeaders(response: NextResponse, request: NextRequest): NextResponse {
+  for (const header of BASE_SECURITY_HEADERS) {
+    response.headers.set(header.key, header.value);
+  }
+  if (!isSandboxBinaryPath(request.nextUrl.pathname)) {
+    response.headers.set("Content-Security-Policy", buildContentSecurityPolicy());
+  }
+  if (isHttpsRequest(request)) {
+    response.headers.set(HSTS_HEADER.key, HSTS_HEADER.value);
+  }
+  return response;
+}
+
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   if (isPublicPath(pathname) || pathname.startsWith("/api/")) {
-    return NextResponse.next();
+    return applySecurityHeaders(NextResponse.next(), request);
   }
 
-  const session = request.cookies.get(sessionCookieName())?.value;
+  const session = request.cookies.get(sessionCookieName(request))?.value;
   if (!session) {
     const loginUrl = request.nextUrl.clone();
     loginUrl.pathname = "/prihlaseni";
     loginUrl.search = "";
-    return NextResponse.redirect(loginUrl);
+    return applySecurityHeaders(NextResponse.redirect(loginUrl), request);
   }
 
-  return NextResponse.next();
+  return applySecurityHeaders(NextResponse.next(), request);
 }
 
 export const config = {

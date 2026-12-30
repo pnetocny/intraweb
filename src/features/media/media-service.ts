@@ -176,7 +176,11 @@ export async function uploadMediaImage(input: {
         byteSize: number;
       };
     }
-  | { ok: false; code: "FORBIDDEN" | "NOT_FOUND" | "VALIDATION_ERROR"; errors?: MediaValidationError[] }
+  | {
+      ok: false;
+      code: "FORBIDDEN" | "NOT_FOUND" | "MODULE_DISABLED" | "VALIDATION_ERROR";
+      errors?: MediaValidationError[];
+    }
 > {
   if (!canUserUploadMedia(input.user, input.entityType)) {
     return { ok: false, code: "FORBIDDEN" };
@@ -190,19 +194,50 @@ export async function uploadMediaImage(input: {
       return { ok: false, code: "VALIDATION_ERROR", errors: [{ field: "entityId", issue: "invalid_entity" }] };
     }
     const entity = await loadMediaEntityContext(boundEntityType, input.entityId);
-    if (!entity || !canPreviewContent({ user: input.user, ...entity })) {
+    if (!entity) {
+      return { ok: false, code: "NOT_FOUND" };
+    }
+    if (!entity.moduleEnabled) {
+      return { ok: false, code: "MODULE_DISABLED" };
+    }
+    if (!canPreviewContent({ user: input.user, ...entity })) {
       return { ok: false, code: "NOT_FOUND" };
     }
     boundEntityId = input.entityId;
   } else if (boundEntityType === "ARTICLE") {
     const enabled = await isModuleEnabled("news");
     if (!enabled) {
-      return { ok: false, code: "NOT_FOUND" };
+      return { ok: false, code: "MODULE_DISABLED" };
     }
   } else if (boundEntityType === "FORM") {
     const enabled = await isModuleEnabled("documents");
     if (!enabled) {
-      return { ok: false, code: "NOT_FOUND" };
+      return { ok: false, code: "MODULE_DISABLED" };
+    }
+  } else if (!boundEntityType) {
+    const [newsEnabled, documentsEnabled] = await Promise.all([
+      isModuleEnabled("news"),
+      isModuleEnabled("documents"),
+    ]);
+    if (input.user.role === "ADMIN") {
+      if (!newsEnabled && !documentsEnabled) {
+        return { ok: false, code: "MODULE_DISABLED" };
+      }
+    } else {
+      const hasEnabledPermission =
+        (newsEnabled &&
+          (hasEditorPermission(input.user, "news", "canCreate") ||
+            hasEditorPermission(input.user, "news", "canEdit"))) ||
+        (documentsEnabled &&
+          (hasEditorPermission(input.user, "documents", "canCreate") ||
+            hasEditorPermission(input.user, "documents", "canEdit") ||
+            hasEditorPermission(input.user, "forms", "canCreate") ||
+            hasEditorPermission(input.user, "forms", "canEdit"))) ||
+        hasEditorPermission(input.user, "pages", "canCreate") ||
+        hasEditorPermission(input.user, "pages", "canEdit");
+      if (!hasEnabledPermission) {
+        return { ok: false, code: "MODULE_DISABLED" };
+      }
     }
   }
 

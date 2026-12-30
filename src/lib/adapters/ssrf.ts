@@ -223,6 +223,42 @@ export async function fetchSafeHttps(input: {
       throw new Error(`ICS zdroj vrátil HTTP ${response.status}.`);
     }
 
+    const contentLengthHeader = response.headers.get("content-length");
+    if (contentLengthHeader) {
+      const declaredLength = Number(contentLengthHeader);
+      if (Number.isFinite(declaredLength) && declaredLength > input.maxBytes) {
+        await response.body?.cancel();
+        throw new Error("ICS odpověď překročila povolený limit velikosti.");
+      }
+    }
+
+    if (response.body) {
+      const reader = response.body.getReader();
+      const chunks: Uint8Array[] = [];
+      let totalBytes = 0;
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) {
+            break;
+          }
+          if (!value) {
+            continue;
+          }
+          totalBytes += value.byteLength;
+          if (totalBytes > input.maxBytes) {
+            await reader.cancel();
+            throw new Error("ICS odpověď překročila povolený limit velikosti.");
+          }
+          chunks.push(value);
+        }
+      } finally {
+        reader.releaseLock();
+      }
+      const buffer = Buffer.concat(chunks, totalBytes);
+      return { body: buffer.toString("utf8"), finalUrl: safeUrl.toString() };
+    }
+
     const buffer = Buffer.from(await response.arrayBuffer());
     if (buffer.byteLength > input.maxBytes) {
       throw new Error("ICS odpověď překročila povolený limit velikosti.");

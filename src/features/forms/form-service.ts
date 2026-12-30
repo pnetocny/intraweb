@@ -36,6 +36,19 @@ export function canViewFormResponses(user: CurrentUser, form: { authorId: string
   return hasEditorPermission(user, "forms", "canView") || hasEditorPermission(user, "forms", "canManage");
 }
 
+export function canManageFormResponses(user: CurrentUser): boolean {
+  if (!user.isActive) {
+    return false;
+  }
+  if (user.role === "ADMIN") {
+    return true;
+  }
+  if (user.role !== "EDITOR") {
+    return false;
+  }
+  return hasEditorPermission(user, "forms", "canManage");
+}
+
 export async function listReaderForms(user: CurrentUser) {
   if (!(await isModuleEnabled("documents"))) {
     return [];

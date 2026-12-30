@@ -1,7 +1,10 @@
 import { decode } from "next-auth/jwt";
 import { prisma } from "@/lib/db";
 import { bearerRedisKey, getRedis, sessionRedisKey } from "@/lib/redis";
+import { sessionCookieName } from "@/lib/session-cookie";
 import type { AccessGroup, AccessUser, Role } from "@/lib/permissions";
+
+export { sessionCookieName };
 
 export type CurrentUser = AccessUser & {
   email: string;
@@ -9,14 +12,6 @@ export type CurrentUser = AccessUser & {
 };
 
 const SESSION_MAX_AGE_SEC = 60 * 60 * 8;
-
-function isProduction(): boolean {
-  return process.env.NODE_ENV === "production";
-}
-
-export function sessionCookieName(): string {
-  return isProduction() ? "__Secure-authjs.session-token" : "authjs.session-token";
-}
 
 function readCookie(req: Request, name: string): string | null {
   const header = req.headers.get("cookie");
@@ -105,7 +100,7 @@ async function userIdFromSessionCookie(req: Request): Promise<string | null> {
     return null;
   }
 
-  const cookieName = sessionCookieName();
+  const cookieName = sessionCookieName(req);
   const raw = readCookie(req, cookieName);
   if (!raw) {
     return null;

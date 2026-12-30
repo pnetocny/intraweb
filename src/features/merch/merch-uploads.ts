@@ -1,27 +1,17 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { getMaxUploadBytes, getUploadDir } from "@/lib/uploads";
+import { extensionOf, getMaxUploadBytes, getUploadDir, isPathInsidePublicDir } from "@/lib/uploads";
+import { validateMediaImage } from "@/lib/media-uploads";
 
 const IMAGE_TYPES = {
   ".png": "image/png",
   ".jpg": "image/jpeg",
   ".jpeg": "image/jpeg",
   ".webp": "image/webp",
-  ".gif": "image/gif",
-  ".svg": "image/svg+xml",
 } as const;
 
 export type MerchImageExtension = keyof typeof IMAGE_TYPES;
-
-function extensionOf(fileName: string): string {
-  const base = path.basename(fileName).toLowerCase();
-  const index = base.lastIndexOf(".");
-  if (index <= 0 || index === base.length - 1) {
-    return "";
-  }
-  return base.slice(index);
-}
 
 export function isMerchImageExtension(extension: string): extension is MerchImageExtension {
   return extension in IMAGE_TYPES;
@@ -40,13 +30,16 @@ export function resolveMerchImagePath(storagePath: string): string | null {
   if (normalized.includes("..") || path.isAbsolute(normalized) || normalized.includes("/")) {
     return null;
   }
-  if (!/^[0-9a-f-]{36}\.(png|jpe?g|webp|gif|svg)$/i.test(normalized)) {
+  if (!/^[0-9a-f-]{36}\.(png|jpe?g|webp)$/i.test(normalized)) {
     return null;
   }
   const uploadDir = getUploadDir();
   const resolved = path.resolve(uploadDir, normalized);
   const relative = path.relative(uploadDir, resolved);
   if (!relative || relative.startsWith("..") || path.isAbsolute(relative)) {
+    return null;
+  }
+  if (isPathInsidePublicDir(resolved)) {
     return null;
   }
   return resolved;
@@ -57,22 +50,16 @@ export function validateMerchImage(input: {
   mimeType: string;
   bytes: Uint8Array;
 }): { ok: true; extension: MerchImageExtension; mimeType: string } | { ok: false; issue: string } {
-  const extension = extensionOf(input.originalName);
-  if (!isMerchImageExtension(extension)) {
-    return { ok: false, issue: "unsupported_extension" };
+  const validated = validateMediaImage({
+    originalName: input.originalName,
+    mimeType: input.mimeType,
+    bytes: input.bytes,
+    maxBytes: getMaxUploadBytes(),
+  });
+  if (!validated.ok) {
+    return { ok: false, issue: validated.errors[0]?.issue ?? "invalid_file" };
   }
-  if (input.bytes.byteLength === 0) {
-    return { ok: false, issue: "empty_file" };
-  }
-  if (input.bytes.byteLength > getMaxUploadBytes()) {
-    return { ok: false, issue: "file_too_large" };
-  }
-  const canonical = IMAGE_TYPES[extension];
-  const mime = input.mimeType.trim().toLowerCase();
-  if (mime && mime !== canonical && mime !== "application/octet-stream") {
-    return { ok: false, issue: "unsupported_mime" };
-  }
-  return { ok: true, extension, mimeType: canonical };
+  return { ok: true, extension: validated.extension, mimeType: validated.mimeType };
 }
 
 export function buildMerchImageFileName(extension: MerchImageExtension): string {

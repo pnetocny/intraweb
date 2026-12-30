@@ -105,6 +105,12 @@ export function buildStorageFileName(extension: AllowedExtension): string {
   return `${randomUUID()}${extension}`;
 }
 
+export function isPathInsidePublicDir(resolvedPath: string): boolean {
+  const publicDir = path.resolve(process.cwd(), "public");
+  const relative = path.relative(publicDir, resolvedPath);
+  return relative === "" || (!relative.startsWith("..") && !path.isAbsolute(relative));
+}
+
 export function resolveStoredFilePath(storagePath: string): string | null {
   if (!storagePath || storagePath.includes("\0")) {
     return null;
@@ -121,6 +127,9 @@ export function resolveStoredFilePath(storagePath: string): string | null {
   const resolved = path.resolve(uploadDir, normalized);
   const relative = path.relative(uploadDir, resolved);
   if (!relative || relative.startsWith("..") || path.isAbsolute(relative)) {
+    return null;
+  }
+  if (isPathInsidePublicDir(resolved)) {
     return null;
   }
   return resolved;

@@ -110,7 +110,7 @@ Dokud `package.json` neexistuje (tato základna), ověřuje se existence a form�
 **Vstupy:** Fáze 2, `docs/03`, `docs/04`, skill `taxonomy-and-tagging`.
 
 **Výstupní soubory:**
-`src/features/news`, `documents`, `people`, `dashboard`, `search`, `pages`, `forms`; BlockNote u článku, statické stránky i jednoduchého formuláře; upload PDF/DOCX/XLSX/TXT do `UPLOAD_DIR`; `GET /api/v1/documents/[id]/download`; kategorie a štítky; povinný modal + `ReadReceipt` s `articleVersion`; CSV export jen pro ADMIN, s escapováním formula injection.
+`src/features/news`, `documents`, `people`, `dashboard`, `search`, `pages`, `forms`; BlockNote u článku, statické stránky i jednoduchého formuláře; upload PDF/DOCX/XLSX/TXT do `UPLOAD_DIR`; `GET /api/v1/documents/[id]/download`; kategorie a štítky; povinný modal + `ReadReceipt` s `articleVersion`; globální CSV export pro ADMIN (a od `v0.4.0` per-článkový CSV export i pro autora či editora s `news.canManage`/`canViewReceipts`), s escapováním formula injection a `X-Content-Type-Options: nosniff`.
 
 **Akceptace:**
 - Max 5 štítků, slug bez diakritiky, duplicita se sloučí na existující slug.

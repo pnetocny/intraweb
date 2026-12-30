@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { BASE_SECURITY_HEADERS, HSTS_HEADER } from "./src/lib/security-headers";
 
 const nextConfig: NextConfig = {
   output: "standalone",
@@ -14,6 +15,19 @@ const nextConfig: NextConfig = {
     "xlsx",
     "@google/genai",
   ],
+  async headers() {
+    return [
+      {
+        source: "/(.*)",
+        headers: [...BASE_SECURITY_HEADERS],
+      },
+      {
+        source: "/(.*)",
+        has: [{ type: "header", key: "x-forwarded-proto", value: "https" }],
+        headers: [HSTS_HEADER],
+      },
+    ];
+  },
   turbopack: {
     rules: {
       "*.css": {

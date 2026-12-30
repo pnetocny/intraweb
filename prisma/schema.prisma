@@ -484,6 +484,9 @@ model MerchOrder {
   user                               User             @relation(fields: [userId], references: [id], onDelete: Cascade)
   items                              MerchOrderItem[]
   ledger                             MerchCreditLedger[]
+
+  @@index([archivedAt])
+  @@index([status, archivedAt])
 }
 
 model MerchOrderItem {
@@ -499,6 +502,8 @@ model MerchOrderItem {
   order           MerchOrder          @relation(fields: [orderId], references: [id], onDelete: Cascade)
   product         MerchProduct        @relation(fields: [productId], references: [id])
   variant         MerchProductVariant @relation(fields: [variantId], references: [id])
+
+  @@index([variantId])
 }
 
 model AuditLog {

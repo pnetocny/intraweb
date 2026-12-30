@@ -1,10 +1,23 @@
 import { deflateSync } from "node:zlib";
-import { writeFileSync, mkdirSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const outDir = path.join(root, "public", "icons");
+const targets = [path.join(outDir, "icon-192.png"), path.join(outDir, "icon-512.png")];
+const forcePlaceholder = process.argv.includes("--force-placeholder");
+
+if (!forcePlaceholder && targets.some((file) => existsSync(file))) {
+  console.error(
+    "Odmítnuto: soubory public/icons/icon-192.png nebo icon-512.png už existují (brandové ikony MONET +).",
+  );
+  console.error(
+    "Tento skript generuje jen nouzové geometrické zástupce. Pro vynucené přepsání předejte parametr --force-placeholder.",
+  );
+  process.exit(1);
+}
+
 mkdirSync(outDir, { recursive: true });
 
 function crc32(buffer) {

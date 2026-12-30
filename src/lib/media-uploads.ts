@@ -1,7 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { getMaxUploadBytes, getUploadDir, sha256Hex } from "@/lib/uploads";
+import { extensionOf, getMaxUploadBytes, getUploadDir, isPathInsidePublicDir, sha256Hex } from "@/lib/uploads";
+
+export { isPathInsidePublicDir };
 
 export const ALLOWED_MEDIA_IMAGES = {
   ".jpg": "image/jpeg",
@@ -27,15 +29,6 @@ export function getMaxMediaUploadBytes(): number {
       ? Math.floor(configuredRaw * 1024 * 1024)
       : MAX_INLINE_IMAGE_MB_DEFAULT * 1024 * 1024;
   return Math.min(globalMax, configuredBytes);
-}
-
-function extensionOf(fileName: string): string {
-  const base = path.basename(fileName).toLowerCase();
-  const index = base.lastIndexOf(".");
-  if (index <= 0 || index === base.length - 1) {
-    return "";
-  }
-  return base.slice(index);
 }
 
 export function isAllowedMediaExtension(extension: string): extension is AllowedMediaExtension {
@@ -122,12 +115,6 @@ export function validateMediaImage(input: {
 export function buildMediaStoragePath(extension: AllowedMediaExtension): string {
   const normalizedExt = extension === ".jpeg" ? ".jpg" : extension;
   return `media/${randomUUID()}${normalizedExt}`;
-}
-
-export function isPathInsidePublicDir(resolvedPath: string): boolean {
-  const publicDir = path.resolve(process.cwd(), "public");
-  const relative = path.relative(publicDir, resolvedPath);
-  return relative === "" || (!relative.startsWith("..") && !path.isAbsolute(relative));
 }
 
 export function resolveMediaStoragePath(storagePath: string): string | null {

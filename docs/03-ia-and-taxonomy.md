@@ -58,7 +58,7 @@ Nastavení aplikace            # jen ADMIN
   Integrace
   Audit
   Štítky (slučování jen ADMIN)
-  Povinné čtení (přehled + CSV jen ADMIN, interval připomenutí)
+  Povinné čtení (globální přehled + CSV pro ADMIN; pro konkrétní článek i autor nebo EDITOR s `news.canManage`/`canViewReceipts`, interval připomenutí jen ADMIN)
 ```
 
 Pravidla stromu:
@@ -138,4 +138,4 @@ Potvrzeno: Fáze 3 zahrnuje samostatné statické stránky mimo aktuality a jedn
 - Statická stránka není aktualita, nemá povinné čtení a žije na `/stranky/[slug]`.
 - Jednoduchý formulář je BlockNote obsah s poli text, checkbox a výběr. Odeslání ukládá `FormSubmission`.
 - Formuláře patří k modulu `documents`. Statické stránky nemají vlastní `ModuleConfig`; vidí je přihlášený uživatel po `canAccessContent`.
-- CSV export `ReadReceipt` zůstává jen pro `ADMIN`.
+- Globální CSV export `ReadReceipt` (`/api/v1/admin/read-receipts/export`) je jen pro `ADMIN`; per-článkový export (`/api/v1/mandatory-reads/[id]/export`, od `v0.4.0`) je dostupný i autorovi povinného článku a editorovi s `news.canManage` nebo `news.canViewReceipts` (vždy s auditem).
