@@ -2,10 +2,14 @@
 
 import {
   BlockNoteSchema,
+  addDefaultPropsExternalHTML,
+  createBlockSpec,
   createHeadingBlockSpec,
   createStyleSpec,
   defaultBlockSpecs,
+  defaultProps,
   defaultStyleSpecs,
+  parseDefaultProps,
 } from "@blocknote/core";
 import { createReactBlockSpec } from "@blocknote/react";
 import { AlertTriangle, BellRing, ImageIcon, Info, Lightbulb, Trash2 } from "lucide-react";
@@ -18,11 +22,15 @@ import {
   IMAGE_ALIGNMENT_OPTIONS,
   IMAGE_SIZES,
   IMAGE_SIZE_OPTIONS,
+  PARAGRAPH_INDENT_LEVELS,
   calloutVariantLabel,
   isCalloutBorderColor,
   isCalloutVariant,
   isImageAlignment,
   isImageSize,
+  isParagraphIndentLevel,
+  isProseBgColor,
+  isProseTextColor,
   type CalloutVariant,
 } from "@/lib/prose-tokens";
 import { isSafeContentUrl } from "@/lib/safe-url";
@@ -306,15 +314,116 @@ const linkTargetStyleSpec = createStyleSpec(
   },
 );
 
+const brandTextColorStyleSpec = createStyleSpec(
+  {
+    type: "textColor",
+    propSchema: "string",
+  },
+  {
+    render: (value) => {
+      const dom = document.createElement("span");
+      if (isProseTextColor(value) && value !== "default") {
+        dom.dataset.textColor = value;
+      }
+      return { dom, contentDOM: dom };
+    },
+    parse: (element) => {
+      const raw =
+        element.getAttribute("data-text-color") ??
+        (element.getAttribute("data-style-type") === "textColor"
+          ? element.getAttribute("data-value")
+          : null);
+      return raw && isProseTextColor(raw) && raw !== "default" ? raw : undefined;
+    },
+  },
+);
+
+const brandBgColorStyleSpec = createStyleSpec(
+  {
+    type: "backgroundColor",
+    propSchema: "string",
+  },
+  {
+    render: (value) => {
+      const dom = document.createElement("span");
+      if (isProseBgColor(value) && value !== "default") {
+        dom.dataset.backgroundColor = value;
+      }
+      return { dom, contentDOM: dom };
+    },
+    parse: (element) => {
+      const raw =
+        element.getAttribute("data-background-color") ??
+        (element.getAttribute("data-style-type") === "backgroundColor"
+          ? element.getAttribute("data-value")
+          : null);
+      return raw && isProseBgColor(raw) && raw !== "default" ? raw : undefined;
+    },
+  },
+);
+
+const createIndentedParagraphBlockSpec = createBlockSpec(
+  {
+    type: "paragraph",
+    propSchema: {
+      ...defaultProps,
+      indent: {
+        default: 0,
+        values: PARAGRAPH_INDENT_LEVELS,
+      },
+    },
+    content: "inline",
+  },
+  {
+    meta: { isolating: false },
+    runsBefore: ["default", "heading"],
+    parse: (element) => {
+      if (element.tagName === "P" && element.textContent?.trim()) {
+        const parsed = parseDefaultProps(element);
+        const rawIndent = Number(element.getAttribute("data-indent") ?? "0");
+        const indent = isParagraphIndentLevel(rawIndent) ? rawIndent : 0;
+        return {
+          textAlignment: parsed.textAlignment,
+          textColor: parsed.textColor && isProseTextColor(parsed.textColor) ? parsed.textColor : "default",
+          backgroundColor:
+            parsed.backgroundColor && isProseBgColor(parsed.backgroundColor)
+              ? parsed.backgroundColor
+              : "default",
+          indent,
+        };
+      }
+      return undefined;
+    },
+    render: (block) => {
+      const dom = document.createElement("p");
+      if (block.props.indent > 0) {
+        dom.dataset.indent = String(block.props.indent);
+      }
+      return { dom, contentDOM: dom };
+    },
+    toExternalHTML: (block) => {
+      const dom = document.createElement("p");
+      addDefaultPropsExternalHTML(block.props, dom);
+      if (block.props.indent > 0) {
+        dom.dataset.indent = String(block.props.indent);
+      }
+      return { dom, contentDOM: dom };
+    },
+  },
+);
+
 export const intrawebEditorSchema = BlockNoteSchema.create({
   blockSpecs: {
     ...defaultBlockSpecs,
+    paragraph: createIndentedParagraphBlockSpec(),
     heading: createHeadingBlockSpec({ levels: [1, 2, 3, 4] }),
     callout: createCalloutBlockSpec(),
     image: createContentImageBlockSpec(),
   },
   styleSpecs: {
     ...defaultStyleSpecs,
+    textColor: brandTextColorStyleSpec,
+    backgroundColor: brandBgColorStyleSpec,
     superscript: superscriptStyleSpec,
     subscript: subscriptStyleSpec,
     linkTarget: linkTargetStyleSpec,

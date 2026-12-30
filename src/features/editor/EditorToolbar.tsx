@@ -9,11 +9,15 @@ import {
   Code,
   Highlighter,
   ImagePlus,
+  IndentDecrease,
+  IndentIncrease,
   Italic,
   Link2,
   List,
   ListOrdered,
+  Maximize2,
   MessageSquareQuote,
+  Minimize2,
   Minus,
   Palette,
   Quote,
@@ -37,10 +41,12 @@ import {
   IMAGE_SIZE_OPTIONS,
   PROSE_BG_COLOR_OPTIONS,
   PROSE_TEXT_COLOR_OPTIONS,
+  isParagraphIndentLevel,
   type CalloutBorderColor,
   type CalloutVariant,
   type ImageAlignment,
   type ImageSize,
+  type ParagraphIndentLevel,
   type ProseBgColor,
   type ProseTextColor,
   type TextAlignment,
@@ -53,6 +59,9 @@ type ToolbarSnapshot = {
   blockType: string;
   headingLevel: number;
   textAlignment: string;
+  indentLevel: ParagraphIndentLevel;
+  canIndent: boolean;
+  canOutdent: boolean;
   bold: boolean;
   italic: boolean;
   underline: boolean;
@@ -69,6 +78,9 @@ const INITIAL_SNAPSHOT: ToolbarSnapshot = {
   blockType: "paragraph",
   headingLevel: 2,
   textAlignment: "left",
+  indentLevel: 0,
+  canIndent: true,
+  canOutdent: false,
   bold: false,
   italic: false,
   underline: false,
@@ -88,10 +100,19 @@ function readToolbarSnapshot(editor: IntrawebEditor): ToolbarSnapshot {
     const props = (block.props ?? {}) as Record<string, unknown>;
     const styles = editor.getActiveStyles() as Record<string, unknown>;
     const linkUrl = editor.getSelectedLinkUrl();
+    const indentLevel: ParagraphIndentLevel =
+      block.type === "paragraph" && isParagraphIndentLevel(props.indent) ? props.indent : 0;
+    const canNest = editor.canNestBlock();
+    const canUnnest = editor.canUnnestBlock();
+    const canIndent = block.type === "paragraph" ? indentLevel < 4 : canNest;
+    const canOutdent = block.type === "paragraph" ? indentLevel > 0 || canUnnest : canUnnest;
     return {
       blockType: block.type,
       headingLevel: typeof props.level === "number" ? props.level : 2,
       textAlignment: typeof props.textAlignment === "string" ? props.textAlignment : "left",
+      indentLevel,
+      canIndent,
+      canOutdent,
       bold: styles.bold === true,
       italic: styles.italic === true,
       underline: styles.underline === true,
@@ -118,10 +139,14 @@ export function EditorToolbar({
   editor,
   entityType,
   entityId,
+  expanded = false,
+  onToggleExpanded,
 }: {
   editor: IntrawebEditor;
   entityType?: MediaEntityType;
   entityId?: string;
+  expanded?: boolean;
+  onToggleExpanded?: () => void;
 }) {
   const [snap, setSnap] = useState<ToolbarSnapshot>(INITIAL_SNAPSHOT);
   const [textColorOpen, setTextColorOpen] = useState(false);
@@ -145,6 +170,19 @@ export function EditorToolbar({
   const [imageSize, setImageSize] = useState<ImageSize>("large");
   const [imageError, setImageError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const savedColorRangeRef = useRef<{ from: number; to: number } | null>(null);
+
+  function captureColorSelection() {
+    try {
+      const range = editor.transact((tr) => ({
+        from: tr.selection.from,
+        to: tr.selection.to,
+      }));
+      savedColorRangeRef.current = range;
+    } catch {
+      savedColorRangeRef.current = null;
+    }
+  }
 
   useEffect(() => {
     const sync = () => setSnap(readToolbarSnapshot(editor));
@@ -184,22 +222,67 @@ export function EditorToolbar({
     editor.focus();
   }
 
+  function applyColorMark(kind: "textColor" | "backgroundColor", color: string) {
+    editor.transact((tr) => {
+      const docSize = tr.doc.content.size;
+      const saved = savedColorRangeRef.current;
+      const hasCurrentSelection = tr.selection.from !== tr.selection.to;
+      const from = hasCurrentSelection
+        ? tr.selection.from
+        : saved
+          ? Math.max(0, Math.min(saved.from, docSize))
+          : tr.selection.from;
+      const to = hasCurrentSelection
+        ? tr.selection.to
+        : saved
+          ? Math.max(from, Math.min(saved.to, docSize))
+          : tr.selection.to;
+
+      // Vyčisti blokovou barvu (např. ze starého/vloženého HTML), aby nebránila přebarvení
+      tr.doc.nodesBetween(from, to, (node, pos) => {
+        const attrs = node.attrs as Record<string, unknown> | undefined;
+        if (attrs && kind in attrs && attrs[kind] !== "default") {
+          tr.setNodeAttribute(pos, kind, "default");
+        }
+        return true;
+      });
+      const resolved = tr.doc.resolve(from);
+      for (let depth = resolved.depth; depth >= 1; depth -= 1) {
+        const ancestor = resolved.node(depth);
+        const attrs = ancestor.attrs as Record<string, unknown> | undefined;
+        if (attrs && kind in attrs && attrs[kind] !== "default") {
+          tr.setNodeAttribute(resolved.before(depth), kind, "default");
+        }
+      }
+
+      const markType = editor.pmSchema.marks[kind];
+      if (!markType) {
+        return;
+      }
+
+      if (from < to) {
+        tr.removeMark(from, to, markType);
+        if (color !== "default") {
+          tr.addMark(from, to, markType.create({ stringValue: color }));
+        }
+      } else {
+        tr.removeStoredMark(markType);
+        if (color !== "default") {
+          tr.addStoredMark(markType.create({ stringValue: color }));
+        }
+      }
+    });
+    savedColorRangeRef.current = null;
+  }
+
   function applyTextColor(color: ProseTextColor) {
-    if (color === "default") {
-      editor.removeStyles({ textColor: snap.textColor } as never);
-    } else {
-      editor.addStyles({ textColor: color });
-    }
+    applyColorMark("textColor", color);
     setTextColorOpen(false);
     editor.focus();
   }
 
   function applyBgColor(color: ProseBgColor) {
-    if (color === "default") {
-      editor.removeStyles({ backgroundColor: snap.backgroundColor } as never);
-    } else {
-      editor.addStyles({ backgroundColor: color });
-    }
+    applyColorMark("backgroundColor", color);
     setBgColorOpen(false);
     editor.focus();
   }
@@ -214,6 +297,39 @@ export function EditorToolbar({
       block.type === "callout"
     ) {
       editor.updateBlock(block, { props: { textAlignment: alignment } as never });
+    }
+    editor.focus();
+  }
+
+  function adjustIndent(delta: 1 | -1) {
+    const selectionBlocks = editor.getSelection()?.blocks;
+    const blocks =
+      selectionBlocks && selectionBlocks.length > 0
+        ? selectionBlocks
+        : [editor.getTextCursorPosition().block];
+
+    const allParagraphs = blocks.every((entry) => entry.type === "paragraph");
+    if (allParagraphs) {
+      for (const entry of blocks) {
+        const currentProps = (entry.props ?? {}) as Record<string, unknown>;
+        const currentIndent = isParagraphIndentLevel(currentProps.indent) ? currentProps.indent : 0;
+        if (delta === -1 && currentIndent === 0 && editor.canUnnestBlock()) {
+          editor.unnestBlock();
+          continue;
+        }
+        const nextIndent = Math.max(0, Math.min(4, currentIndent + delta)) as ParagraphIndentLevel;
+        if (nextIndent !== currentIndent) {
+          editor.updateBlock(entry, { props: { indent: nextIndent } as never });
+        }
+      }
+      editor.focus();
+      return;
+    }
+
+    if (delta === 1 && editor.canNestBlock()) {
+      editor.nestBlock();
+    } else if (delta === -1 && editor.canUnnestBlock()) {
+      editor.unnestBlock();
     }
     editor.focus();
   }
@@ -417,7 +533,7 @@ export function EditorToolbar({
       <div
         role="toolbar"
         aria-label="Formátovací lišta editoru"
-        className="sticky top-[var(--topbar-height)] z-20 flex flex-wrap items-center gap-1 border-b border-[var(--border)] bg-[var(--surface-muted)] px-2.5 py-2"
+        className="shrink-0 flex flex-wrap items-center gap-1 border-b border-[var(--border)] bg-[var(--surface-muted)] px-2.5 py-2"
       >
         <select
           aria-label="Styl nadpisu nebo odstavce"
@@ -528,7 +644,15 @@ export function EditorToolbar({
 
         <span className="mx-1 h-5 w-px bg-[var(--border)]" aria-hidden />
 
-        <Popover open={textColorOpen} onOpenChange={setTextColorOpen}>
+        <Popover
+          open={textColorOpen}
+          onOpenChange={(open) => {
+            if (open) {
+              captureColorSelection();
+            }
+            setTextColorOpen(open);
+          }}
+        >
           <PopoverTrigger
             render={
               <Button
@@ -538,6 +662,10 @@ export function EditorToolbar({
                 aria-label="Barva textu"
                 title="Barva textu (brand paleta)"
                 className={activeBtnClass(snap.textColor !== "default")}
+                onMouseDown={(event) => {
+                  event.preventDefault();
+                  captureColorSelection();
+                }}
               />
             }
           >
@@ -552,7 +680,9 @@ export function EditorToolbar({
                   type="button"
                   onMouseDown={(event) => event.preventDefault()}
                   onClick={() => applyTextColor(option.value)}
-                  className="flex items-center gap-2 rounded px-2 py-1 text-left text-[length:13px] hover:bg-[var(--surface-muted)]"
+                  className={`flex items-center gap-2 rounded px-2 py-1 text-left text-[length:13px] hover:bg-[var(--surface-muted)] ${
+                    snap.textColor === option.value ? "bg-[var(--prose-highlight-primary)] font-semibold" : ""
+                  }`}
                 >
                   <span
                     className="size-3.5 shrink-0 rounded-full border border-[var(--border)]"
@@ -566,7 +696,15 @@ export function EditorToolbar({
           </PopoverContent>
         </Popover>
 
-        <Popover open={bgColorOpen} onOpenChange={setBgColorOpen}>
+        <Popover
+          open={bgColorOpen}
+          onOpenChange={(open) => {
+            if (open) {
+              captureColorSelection();
+            }
+            setBgColorOpen(open);
+          }}
+        >
           <PopoverTrigger
             render={
               <Button
@@ -576,6 +714,10 @@ export function EditorToolbar({
                 aria-label="Podbarvení textu"
                 title="Zvýraznění / podbarvení textu"
                 className={activeBtnClass(snap.backgroundColor !== "default")}
+                onMouseDown={(event) => {
+                  event.preventDefault();
+                  captureColorSelection();
+                }}
               />
             }
           >
@@ -590,7 +732,9 @@ export function EditorToolbar({
                   type="button"
                   onMouseDown={(event) => event.preventDefault()}
                   onClick={() => applyBgColor(option.value)}
-                  className="flex items-center gap-2 rounded px-2 py-1 text-left text-[length:13px] hover:bg-[var(--surface-muted)]"
+                  className={`flex items-center gap-2 rounded px-2 py-1 text-left text-[length:13px] hover:bg-[var(--surface-muted)] ${
+                    snap.backgroundColor === option.value ? "bg-[var(--prose-highlight-primary)] font-semibold" : ""
+                  }`}
                 >
                   <span
                     className="size-3.5 shrink-0 rounded border border-[var(--border)]"
@@ -644,6 +788,33 @@ export function EditorToolbar({
           onClick={() => applyAlignment("right")}
         >
           <AlignRight className="size-4" aria-hidden />
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          aria-label="Zmenšit odsazení zleva"
+          title="Zmenšit odsazení zleva"
+          disabled={!snap.canOutdent}
+          className={activeBtnClass(false)}
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => adjustIndent(-1)}
+        >
+          <IndentDecrease className="size-4" aria-hidden />
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          aria-label="Zvětšit odsazení zleva"
+          title="Zvětšit odsazení zleva"
+          disabled={!snap.canIndent}
+          aria-pressed={snap.indentLevel > 0}
+          className={activeBtnClass(snap.indentLevel > 0)}
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => adjustIndent(1)}
+        >
+          <IndentIncrease className="size-4" aria-hidden />
         </Button>
 
         <span className="mx-1 h-5 w-px bg-[var(--border)]" aria-hidden />
@@ -792,6 +963,27 @@ export function EditorToolbar({
           <ImagePlus className="size-4" aria-hidden />
           <span className="hidden sm:inline">Obrázek</span>
         </Button>
+
+        {onToggleExpanded ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            aria-label={expanded ? "Zmenšit okno editoru" : "Zvětšit okno editoru"}
+            title={expanded ? "Zmenšit okno editoru" : "Zvětšit okno editoru"}
+            aria-pressed={expanded}
+            className={`ml-auto ${activeBtnClass(expanded)}`}
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={onToggleExpanded}
+          >
+            {expanded ? (
+              <Minimize2 className="size-4" aria-hidden />
+            ) : (
+              <Maximize2 className="size-4" aria-hidden />
+            )}
+            <span className="hidden sm:inline">{expanded ? "Zmenšit" : "Zvětšit"}</span>
+          </Button>
+        ) : null}
       </div>
 
       {/* Dialog pro vložení / úpravu odkazu */}

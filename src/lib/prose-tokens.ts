@@ -49,6 +49,9 @@ export type ImageSize = (typeof IMAGE_SIZES)[number];
 export const TEXT_ALIGNMENTS = ["left", "center", "right"] as const;
 export type TextAlignment = (typeof TEXT_ALIGNMENTS)[number];
 
+export const PARAGRAPH_INDENT_LEVELS = [0, 1, 2, 3, 4] as const;
+export type ParagraphIndentLevel = (typeof PARAGRAPH_INDENT_LEVELS)[number];
+
 export const PROSE_TEXT_COLOR_OPTIONS: ReadonlyArray<{
   value: ProseTextColor;
   label: string;
@@ -161,6 +164,15 @@ export function isTextAlignment(value: unknown): value is TextAlignment {
   return typeof value === "string" && TEXT_ALIGNMENT_SET.has(value);
 }
 
+export function isParagraphIndentLevel(value: unknown): value is ParagraphIndentLevel {
+  return (
+    typeof value === "number" &&
+    Number.isInteger(value) &&
+    value >= 0 &&
+    value <= 4
+  );
+}
+
 const TEXT_COLOR_CLASS_MAP: Record<ProseTextColor, string> = {
   default: "",
   primary: "intraweb-text-primary",
@@ -200,6 +212,18 @@ export function proseBgColorClass(value: unknown): string {
 
 export function proseAlignClass(value: unknown): string {
   return isTextAlignment(value) ? TEXT_ALIGN_CLASS_MAP[value] : "";
+}
+
+const INDENT_CLASS_MAP: Record<ParagraphIndentLevel, string> = {
+  0: "",
+  1: "intraweb-indent-1",
+  2: "intraweb-indent-2",
+  3: "intraweb-indent-3",
+  4: "intraweb-indent-4",
+};
+
+export function proseIndentClass(value: unknown): string {
+  return isParagraphIndentLevel(value) ? INDENT_CLASS_MAP[value] : "";
 }
 
 export function calloutVariantLabel(variant: CalloutVariant): string {

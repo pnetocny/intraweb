@@ -3,10 +3,16 @@ import { describe, expect, it } from "vitest";
 import { isSafeContentUrl, isSafeLinkUrl } from "@/lib/safe-url";
 import {
   extractMediaIdsFromBody,
+  sanitizeBlockNoteColors,
   validateBlockNoteContent,
   validateBlockNoteUrls,
   type BlockNoteBlock,
 } from "@/lib/blocknote-content";
+import {
+  shouldPreferHtmlOverMarkdown,
+  stripDisallowedInlineCss,
+} from "@/features/editor/paste-normalize";
+import { proseIndentClass } from "@/lib/prose-tokens";
 import { extractArticleText } from "@/lib/rag/extract";
 import {
   buildMediaStoragePath,
@@ -90,6 +96,119 @@ describe("sanitizace URL a validace bloků editoru", () => {
     expect(validateBlockNoteUrls(blocks)).toEqual({ ok: true });
     expect(validateBlockNoteContent(blocks)).toEqual({ ok: true });
     expect(extractMediaIdsFromBody(blocks)).toEqual([mediaId]);
+  });
+
+  it("sanitizeBlockNoteColors odstraní cizí vložené barvy (rgb/hex/gray) na blocích, inline textu i v tabulkách a zachová povolené brand barvy", () => {
+    const pasted: BlockNoteBlock[] = [
+      {
+        type: "paragraph",
+        props: { textColor: "rgb(34, 34, 34)", backgroundColor: "#ffffff" },
+        content: [
+          {
+            type: "text",
+            text: "Vložený text",
+            styles: { bold: true, textColor: "#000000", backgroundColor: "rgb(255, 255, 0)" },
+          },
+          {
+            type: "text",
+            text: "Brand zvýraznění",
+            styles: { textColor: "primary", backgroundColor: "warning" },
+          },
+        ],
+      },
+      {
+        type: "table",
+        content: {
+          type: "tableContent",
+          rows: [
+            {
+              cells: [
+                {
+                  type: "tableCell",
+                  props: { textColor: "gray", backgroundColor: "#eeeeee" },
+                  content: [{ type: "text", text: "Buňka", styles: { textColor: "blue" } }],
+                },
+              ],
+            },
+          ],
+        },
+      },
+    ];
+
+    expect(validateBlockNoteContent(pasted).ok).toBe(false);
+    const cleaned = sanitizeBlockNoteColors(pasted);
+    expect(cleaned.changed).toBe(true);
+    expect(validateBlockNoteContent(cleaned.blocks)).toEqual({ ok: true });
+
+    const firstParagraph = cleaned.blocks[0];
+    expect(firstParagraph?.props?.textColor).toBe("default");
+    expect(firstParagraph?.props?.backgroundColor).toBe("default");
+    const firstContent = Array.isArray(firstParagraph?.content) ? firstParagraph.content : [];
+    expect(firstContent[0]).toMatchObject({ type: "text", text: "Vložený text", styles: { bold: true } });
+    expect((firstContent[0] as { styles?: Record<string, unknown> })?.styles?.textColor).toBeUndefined();
+    expect(firstContent[1]).toMatchObject({
+      type: "text",
+      text: "Brand zvýraznění",
+      styles: { textColor: "primary", backgroundColor: "warning" },
+    });
+  });
+
+  it("paste-normalize preferuje bohaté HTML (nadpisy, odkazy) před plain textem s odrážkami, ale čistý Markdown nechá jako Markdown", () => {
+    // Word / Google Docs / web má H1/H2/odkaz v HTML a "- bod" v text/plain -> MUSÍ zvolit HTML!
+    expect(
+      shouldPreferHtmlOverMarkdown(
+        '<h1 style="color:#000">Benefity</h1><h2>Stravenky</h2><p><a href="https://example.com">Odkaz</a></p><ul><li>Bod 1</li><li>Bod 2</li></ul>',
+        "Benefity\nStravenky\nOdkaz\n- Bod 1\n- Bod 2",
+      ),
+    ).toBe(true);
+
+    // Zkopírovaný čistý Markdown bez HTML -> nechá jako Markdown
+    expect(
+      shouldPreferHtmlOverMarkdown("", "# Benefity\n\n## Stravenky\n\n[Odkaz](https://example.com)"),
+    ).toBe(false);
+
+    // Markdown zkopírovaný z <pre>/<div> bez sémantických tagů -> nechá jako Markdown
+    expect(
+      shouldPreferHtmlOverMarkdown(
+        "<div># Benefity</div><div>[Odkaz](https://example.com)</div>",
+        "# Benefity\n[Odkaz](https://example.com)",
+      ),
+    ).toBe(false);
+
+    // stripDisallowedInlineCss smaže barvy a fonty, zachová tučné/kurzívu/zarovnání
+    expect(
+      stripDisallowedInlineCss(
+        "color: rgb(34, 34, 34); background-color: #ffffff; font-family: Arial; font-size: 14pt; font-weight: 700; font-style: italic; text-align: center;",
+      ),
+    ).toBe("font-weight: 700; font-style: italic; text-align: center");
+  });
+
+  it("validuje odsazení odstavce zleva (indent 0–4) a odmítne neplatnou úroveň", () => {
+    const validBlocks: BlockNoteBlock[] = [
+      {
+        type: "paragraph",
+        props: { indent: 2, textAlignment: "left" },
+        content: [{ type: "text", text: "Odsazený odstavec", styles: {} }],
+      },
+    ];
+    expect(validateBlockNoteContent(validBlocks)).toEqual({ ok: true });
+    expect(proseIndentClass(0)).toBe("");
+    expect(proseIndentClass(2)).toBe("intraweb-indent-2");
+    expect(proseIndentClass(4)).toBe("intraweb-indent-4");
+    expect(proseIndentClass(5)).toBe("");
+
+    const invalidBlocks: BlockNoteBlock[] = [
+      {
+        type: "paragraph",
+        props: { indent: 5 },
+        content: [{ type: "text", text: "Moc odsazený", styles: {} }],
+      },
+    ];
+    const invalid = validateBlockNoteContent(invalidBlocks);
+    expect(invalid.ok).toBe(false);
+    if (!invalid.ok) {
+      expect(invalid.issue).toBe("invalid_block");
+    }
   });
 
   it("odmítne javascript: URL i v tabulce a v odkazu", () => {

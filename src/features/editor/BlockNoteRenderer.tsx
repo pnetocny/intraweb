@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import { AlertTriangle, BellRing, Info, Lightbulb } from "lucide-react";
 import { isSafeContentUrl, isSafeLinkUrl } from "@/lib/safe-url";
 import {
@@ -11,6 +11,7 @@ import {
   isImageSize,
   proseAlignClass,
   proseBgColorClass,
+  proseIndentClass,
   proseTextColorClass,
   type CalloutVariant,
 } from "@/lib/prose-tokens";
@@ -193,7 +194,9 @@ function renderSingleBlock(block: BlockNoteBlock, fallbackKey: string, headingSt
     proseAlignClass(props.textAlignment),
     proseTextColorClass(props.textColor),
     proseBgColorClass(props.backgroundColor),
+    proseIndentClass(props.indent),
   );
+  const nestedChildren = children ? <div className="intraweb-nested">{children}</div> : null;
 
   if (block.type === "heading") {
     const levelRaw = typeof props.level === "number" ? props.level : 2;
@@ -204,31 +207,27 @@ function renderSingleBlock(block: BlockNoteBlock, fallbackKey: string, headingSt
         ? nextHeadingAnchorId(headingText, headingState.used)
         : undefined;
     const headingClass = joinClasses(blockClasses, headingId ? "scroll-mt-[calc(var(--topbar-height)+1rem)]" : null);
-    if (levelRaw === 1) {
-      return (
-        <h1 key={key} className={blockClasses}>
-          {inline}
-        </h1>
-      );
-    }
-    if (levelRaw === 2) {
-      return (
-        <h2 key={key} id={headingId} className={headingClass}>
+    const headingEl =
+      levelRaw === 1 ? (
+        <h1 className={blockClasses}>{inline}</h1>
+      ) : levelRaw === 2 ? (
+        <h2 id={headingId} className={headingClass}>
           {inline}
         </h2>
-      );
-    }
-    if (levelRaw === 3) {
-      return (
-        <h3 key={key} id={headingId} className={headingClass}>
+      ) : levelRaw === 3 ? (
+        <h3 id={headingId} className={headingClass}>
           {inline}
         </h3>
+      ) : (
+        <h4 id={headingId} className={headingClass}>
+          {inline}
+        </h4>
       );
-    }
     return (
-      <h4 key={key} id={headingId} className={headingClass}>
-        {inline}
-      </h4>
+      <Fragment key={key}>
+        {headingEl}
+        {nestedChildren}
+      </Fragment>
     );
   }
 
@@ -392,10 +391,10 @@ function renderSingleBlock(block: BlockNoteBlock, fallbackKey: string, headingSt
 
   const inline = renderInline(block.content, key);
   return (
-    <p key={key} className={blockClasses}>
-      {inline}
-      {children}
-    </p>
+    <Fragment key={key}>
+      <p className={blockClasses}>{inline}</p>
+      {nestedChildren}
+    </Fragment>
   );
 }
 

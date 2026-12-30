@@ -4,6 +4,7 @@ import {
   isCalloutVariant,
   isImageAlignment,
   isImageSize,
+  isParagraphIndentLevel,
   isProseBgColor,
   isProseTextColor,
 } from "@/lib/prose-tokens";
@@ -219,6 +220,10 @@ function collectBlockValidationIssues(blocks: BlockNoteBlock[], issues: BlockVal
       }
     }
 
+    if (props.indent !== undefined && !isParagraphIndentLevel(props.indent)) {
+      issues.push({ issue: "invalid_block", detail: `block.indent:${String(props.indent)}` });
+    }
+
     if (block.type === "callout") {
       if (props.variant !== undefined && !isCalloutVariant(props.variant)) {
         issues.push({ issue: "invalid_block", detail: `callout.variant:${String(props.variant)}` });
@@ -277,6 +282,165 @@ export function validateBlockNoteContent(
     issues.find((item) => item.issue === "invalid_color")?.issue ??
     "invalid_block";
   return { ok: false, issue: primary, issues };
+}
+
+function sanitizeInlineColors(content: BlockNoteInline[]): {
+  content: BlockNoteInline[];
+  changed: boolean;
+} {
+  let changed = false;
+  const next = content.map((item) => {
+    if (!isRecord(item)) {
+      return item;
+    }
+    let updated: BlockNoteInline = item;
+    if (item.type === "text" && isRecord(item.styles)) {
+      const styles = { ...item.styles };
+      let stylesChanged = false;
+      if (styles.textColor !== undefined && !isProseTextColor(styles.textColor)) {
+        delete styles.textColor;
+        stylesChanged = true;
+      }
+      if (styles.backgroundColor !== undefined && !isProseBgColor(styles.backgroundColor)) {
+        delete styles.backgroundColor;
+        stylesChanged = true;
+      }
+      if (stylesChanged) {
+        changed = true;
+        updated = { ...item, styles };
+      }
+    }
+    if ("content" in updated && Array.isArray(updated.content)) {
+      const inner = sanitizeInlineColors(updated.content as BlockNoteInline[]);
+      if (inner.changed) {
+        changed = true;
+        updated = { ...updated, content: inner.content };
+      }
+    }
+    return updated;
+  });
+  return { content: next, changed };
+}
+
+/**
+ * Odstraní z BlockNote bloků veškeré barvy mimo povolenou brand paletu
+ * (např. při vložení formátovaného textu z Wordu, Google Docs či webu).
+ * Platné sémantické barvy a ostatní formátování zůstanou zachovány.
+ */
+export function sanitizeBlockNoteColors(blocks: BlockNoteBlock[]): {
+  blocks: BlockNoteBlock[];
+  changed: boolean;
+} {
+  let changed = false;
+  const next = blocks.map((block) => {
+    let updated: BlockNoteBlock = block;
+
+    if (isRecord(block.props)) {
+      const props = { ...block.props };
+      let propsChanged = false;
+      if (props.textColor !== undefined && !isProseTextColor(props.textColor)) {
+        props.textColor = "default";
+        propsChanged = true;
+      }
+      if (props.backgroundColor !== undefined && !isProseBgColor(props.backgroundColor)) {
+        props.backgroundColor = "default";
+        propsChanged = true;
+      }
+      if (
+        block.type === "callout" &&
+        props.borderColor !== undefined &&
+        !isCalloutBorderColor(props.borderColor)
+      ) {
+        props.borderColor = "default";
+        propsChanged = true;
+      }
+      if (propsChanged) {
+        changed = true;
+        updated = { ...updated, props };
+      }
+    }
+
+    if (Array.isArray(updated.content)) {
+      const inner = sanitizeInlineColors(updated.content);
+      if (inner.changed) {
+        changed = true;
+        updated = { ...updated, content: inner.content };
+      }
+    } else if (isTableContent(updated.content)) {
+      let tableChanged = false;
+      const rows = updated.content.rows.map((row) => {
+        if (!row || !Array.isArray(row.cells)) {
+          return row;
+        }
+        let rowChanged = false;
+        const cells = row.cells.map((cell) => {
+          if (Array.isArray(cell)) {
+            const inner = sanitizeInlineColors(cell);
+            if (inner.changed) {
+              rowChanged = true;
+              return inner.content;
+            }
+            return cell;
+          }
+          if (isRecord(cell)) {
+            let nextCell = cell;
+            if (isRecord(cell.props)) {
+              const cellProps = { ...cell.props };
+              let cellPropsChanged = false;
+              if (cellProps.textColor !== undefined && !isProseTextColor(cellProps.textColor)) {
+                cellProps.textColor = "default";
+                cellPropsChanged = true;
+              }
+              if (
+                cellProps.backgroundColor !== undefined &&
+                !isProseBgColor(cellProps.backgroundColor)
+              ) {
+                cellProps.backgroundColor = "default";
+                cellPropsChanged = true;
+              }
+              if (cellPropsChanged) {
+                rowChanged = true;
+                nextCell = { ...nextCell, props: cellProps };
+              }
+            }
+            if (Array.isArray(nextCell.content)) {
+              const inner = sanitizeInlineColors(nextCell.content);
+              if (inner.changed) {
+                rowChanged = true;
+                nextCell = { ...nextCell, content: inner.content };
+              }
+            }
+            return nextCell;
+          }
+          return cell;
+        });
+        if (rowChanged) {
+          tableChanged = true;
+          return { ...row, cells };
+        }
+        return row;
+      });
+      if (tableChanged) {
+        changed = true;
+        updated = {
+          ...updated,
+          content: { ...updated.content, rows },
+        };
+      }
+    }
+
+    if (Array.isArray(updated.children)) {
+      const childRes = sanitizeBlockNoteColors(updated.children);
+      if (childRes.changed) {
+        changed = true;
+        updated = { ...updated, children: childRes.blocks };
+      }
+    }
+
+    return updated;
+  });
+
+  return { blocks: next, changed };
 }
 
 const MEDIA_URL_REGEX = /^\/api\/v1\/media\/([0-9a-f-]{36})(?:[/?#].*)?$/i;

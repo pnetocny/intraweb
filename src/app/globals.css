@@ -529,85 +529,102 @@ body {
 
 /* Sémantické barvy textu (allowlist) — 1:1 pro renderer i editor */
 .intraweb-text-default,
-.intraweb-editor-surface [data-text-color="default"] {
+.intraweb-editor-surface [data-text-color="default"],
+.intraweb-editor-surface [data-style-type="textColor"][data-value="default"] {
   color: var(--text-primary);
 }
 .intraweb-text-primary,
-.intraweb-editor-surface [data-text-color="primary"] {
+.intraweb-editor-surface [data-text-color="primary"],
+.intraweb-editor-surface [data-style-type="textColor"][data-value="primary"] {
   color: var(--brand-primary);
 }
 .intraweb-text-secondary,
-.intraweb-editor-surface [data-text-color="secondary"] {
+.intraweb-editor-surface [data-text-color="secondary"],
+.intraweb-editor-surface [data-style-type="textColor"][data-value="secondary"] {
   color: var(--brand-secondary);
 }
 .intraweb-text-accent,
-.intraweb-editor-surface [data-text-color="accent"] {
+.intraweb-editor-surface [data-text-color="accent"],
+.intraweb-editor-surface [data-style-type="textColor"][data-value="accent"] {
   color: var(--brand-accent);
 }
 .intraweb-text-muted,
-.intraweb-editor-surface [data-text-color="muted"] {
+.intraweb-editor-surface [data-text-color="muted"],
+.intraweb-editor-surface [data-style-type="textColor"][data-value="muted"] {
   color: var(--text-muted);
 }
 .intraweb-text-info,
-.intraweb-editor-surface [data-text-color="info"] {
+.intraweb-editor-surface [data-text-color="info"],
+.intraweb-editor-surface [data-style-type="textColor"][data-value="info"] {
   color: var(--status-info);
 }
 .intraweb-text-success,
-.intraweb-editor-surface [data-text-color="success"] {
+.intraweb-editor-surface [data-text-color="success"],
+.intraweb-editor-surface [data-style-type="textColor"][data-value="success"] {
   color: var(--status-success);
 }
 .intraweb-text-warning,
-.intraweb-editor-surface [data-text-color="warning"] {
+.intraweb-editor-surface [data-text-color="warning"],
+.intraweb-editor-surface [data-style-type="textColor"][data-value="warning"] {
   color: var(--status-warning);
 }
 .intraweb-text-danger,
-.intraweb-editor-surface [data-text-color="danger"] {
+.intraweb-editor-surface [data-text-color="danger"],
+.intraweb-editor-surface [data-style-type="textColor"][data-value="danger"] {
   color: var(--status-danger);
 }
 
 /* Sémantické podbarvení textu (allowlist) — 1:1 pro renderer i editor */
 .intraweb-bg-default,
-.intraweb-editor-surface [data-background-color="default"] {
+.intraweb-editor-surface [data-background-color="default"],
+.intraweb-editor-surface [data-style-type="backgroundColor"][data-value="default"] {
   background-color: transparent;
 }
 .intraweb-bg-primary,
-.intraweb-editor-surface [data-background-color="primary"] {
+.intraweb-editor-surface [data-background-color="primary"],
+.intraweb-editor-surface [data-style-type="backgroundColor"][data-value="primary"] {
   background-color: var(--prose-highlight-primary);
   border-radius: 3px;
   padding: 0 3px;
 }
 .intraweb-bg-accent,
-.intraweb-editor-surface [data-background-color="accent"] {
+.intraweb-editor-surface [data-background-color="accent"],
+.intraweb-editor-surface [data-style-type="backgroundColor"][data-value="accent"] {
   background-color: var(--prose-highlight-accent);
   border-radius: 3px;
   padding: 0 3px;
 }
 .intraweb-bg-muted,
-.intraweb-editor-surface [data-background-color="muted"] {
+.intraweb-editor-surface [data-background-color="muted"],
+.intraweb-editor-surface [data-style-type="backgroundColor"][data-value="muted"] {
   background-color: var(--surface-muted);
   border-radius: 3px;
   padding: 0 3px;
 }
 .intraweb-bg-info,
-.intraweb-editor-surface [data-background-color="info"] {
+.intraweb-editor-surface [data-background-color="info"],
+.intraweb-editor-surface [data-style-type="backgroundColor"][data-value="info"] {
   background-color: var(--status-info-bg);
   border-radius: 3px;
   padding: 0 3px;
 }
 .intraweb-bg-success,
-.intraweb-editor-surface [data-background-color="success"] {
+.intraweb-editor-surface [data-background-color="success"],
+.intraweb-editor-surface [data-style-type="backgroundColor"][data-value="success"] {
   background-color: var(--status-success-bg);
   border-radius: 3px;
   padding: 0 3px;
 }
 .intraweb-bg-warning,
-.intraweb-editor-surface [data-background-color="warning"] {
+.intraweb-editor-surface [data-background-color="warning"],
+.intraweb-editor-surface [data-style-type="backgroundColor"][data-value="warning"] {
   background-color: var(--status-warning-bg);
   border-radius: 3px;
   padding: 0 3px;
 }
 .intraweb-bg-danger,
-.intraweb-editor-surface [data-background-color="danger"] {
+.intraweb-editor-surface [data-background-color="danger"],
+.intraweb-editor-surface [data-style-type="backgroundColor"][data-value="danger"] {
   background-color: var(--status-danger-bg);
   border-radius: 3px;
   padding: 0 3px;
@@ -622,6 +639,32 @@ body {
 }
 .intraweb-align-right {
   text-align: right;
+}
+
+/* Odsazení odstavce zleva (1:1 pro renderer i editor) */
+.intraweb-indent-1,
+.intraweb-editor-surface [data-indent="1"] {
+  padding-left: 1.75rem;
+}
+.intraweb-indent-2,
+.intraweb-editor-surface [data-indent="2"] {
+  padding-left: 3.5rem;
+}
+.intraweb-indent-3,
+.intraweb-editor-surface [data-indent="3"] {
+  padding-left: 5.25rem;
+}
+.intraweb-indent-4,
+.intraweb-editor-surface [data-indent="4"] {
+  padding-left: 7rem;
+}
+
+.intraweb-nested {
+  padding-left: 1.75rem;
+  margin-top: 8px;
+}
+.intraweb-nested > * + * {
+  margin-top: 10px;
 }
 
 /* Obrázky v obsahu: zarovnání + velikost + bezpečný mobilní fallback */
@@ -698,13 +741,30 @@ body {
     min-width: 0;
     margin-inline: 0;
   }
+
+  .intraweb-indent-1,
+  .intraweb-editor-surface [data-indent="1"] {
+    padding-left: 1.25rem;
+  }
+  .intraweb-indent-2,
+  .intraweb-editor-surface [data-indent="2"] {
+    padding-left: 2.5rem;
+  }
+  .intraweb-indent-3,
+  .intraweb-editor-surface [data-indent="3"] {
+    padding-left: 3.75rem;
+  }
+  .intraweb-indent-4,
+  .intraweb-editor-surface [data-indent="4"] {
+    padding-left: 5rem;
+  }
 }
 
 /* Editor surface sladění s .intraweb-prose */
 .intraweb-editor-surface .bn-editor {
   padding-inline: 20px;
   padding-block: 16px;
-  min-height: 280px;
+  min-height: 100%;
   font-family: var(--font-source-sans), "Segoe UI", system-ui, sans-serif;
   font-size: 17px;
   line-height: 28px;
