@@ -172,6 +172,7 @@ export async function createDocumentFromUpload(input: {
   mimeType: string;
   bytes: Uint8Array;
   publish: boolean;
+  skipRagSync?: boolean;
 }) {
   const validation = validateUploadFile({
     originalName: input.originalName,
@@ -211,7 +212,9 @@ export async function createDocumentFromUpload(input: {
     return { ok: false as const, errors: [{ field: "tags", issue: tags.issue }] };
   }
   await replaceAudience("DOCUMENT", document.id, input.groupIds);
-  await syncDocumentIndexSafe(document.id, input.user.id);
+  if (!input.skipRagSync) {
+    await syncDocumentIndexSafe(document.id, input.user.id);
+  }
   return { ok: true as const, document };
 }
 

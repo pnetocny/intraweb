@@ -167,6 +167,7 @@ async function uniqueArticleSlug(base: string, excludeId?: string): Promise<stri
 export async function createArticle(input: {
   user: CurrentUser;
   title: string;
+  slug?: string;
   perex: string;
   body: unknown;
   categoryId: string;
@@ -174,6 +175,7 @@ export async function createArticle(input: {
   groupIds: string[];
   isMandatory: boolean;
   coverMediaId?: string | null;
+  skipRagSync?: boolean;
 }) {
   const body = parseBlockNoteBody(input.body) ?? EMPTY_BLOCKNOTE_BODY;
   const validation = validateBlockNoteContent(body);
@@ -181,7 +183,7 @@ export async function createArticle(input: {
     return { ok: false as const, issue: validation.issue };
   }
 
-  const slug = await uniqueArticleSlug(input.title);
+  const slug = await uniqueArticleSlug(input.slug?.trim() || input.title);
   const article = await prisma.article.create({
     data: {
       title: input.title.trim(),
@@ -223,7 +225,9 @@ export async function createArticle(input: {
     return { ok: false as const, issue: tagResult.issue };
   }
   await replaceAudience("ARTICLE", article.id, input.groupIds);
-  await syncArticleIndexSafe(article.id, input.user.id);
+  if (!input.skipRagSync) {
+    await syncArticleIndexSafe(article.id, input.user.id);
+  }
   return { ok: true as const, article };
 }
 

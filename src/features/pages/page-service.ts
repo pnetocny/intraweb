@@ -263,6 +263,7 @@ async function uniquePageSlug(base: string, excludeId?: string): Promise<string>
 export async function createPage(input: {
   user: CurrentUser;
   title: string;
+  slug?: string;
   body: unknown;
   groupIds: string[];
   parentId?: string | null;
@@ -286,7 +287,7 @@ export async function createPage(input: {
   const page = await prisma.page.create({
     data: {
       title: input.title.trim(),
-      slug: await uniquePageSlug(input.title),
+      slug: await uniquePageSlug(input.slug?.trim() || input.title),
       body: body as Prisma.InputJsonValue,
       authorId: input.user.id,
       status: "DRAFT",

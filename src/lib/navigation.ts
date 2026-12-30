@@ -1,4 +1,5 @@
 import {
+  canAccessContentImport,
   canManageCategories,
   canOpenMandatoryReadOverview,
   canViewManagedTags,
@@ -118,6 +119,12 @@ const MANAGEMENT_CHILDREN: ManagementChild[] = [
     href: "/sprava/formulare",
     moduleKey: "documents",
     visible: (user, enabled) => enabled.has("documents") && canManageEditorModule(user, "forms"),
+  },
+  {
+    id: "manage-import",
+    label: "Import obsahu",
+    href: "/sprava/import",
+    visible: (user, enabled) => canAccessContentImport(user, enabled.has("news")),
   },
   {
     id: "manage-quick-links",
