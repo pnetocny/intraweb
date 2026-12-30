@@ -20,7 +20,9 @@ function isActivePath(pathname: string, href: string): boolean {
 }
 
 function hasActiveChild(pathname: string, item: NavItem): boolean {
-  return Boolean(item.children?.some((child) => isActivePath(pathname, child.href)));
+  return Boolean(
+    item.children?.some((child) => isActivePath(pathname, child.href) || hasActiveChild(pathname, child)),
+  );
 }
 
 function parseStoredOpen(raw: string | null): Record<string, boolean> {
@@ -68,6 +70,67 @@ function writeNavOpen(next: Record<string, boolean>): void {
   } catch {
     // Úložiště menu není povinné.
   }
+}
+
+function NestedNavItems({
+  items,
+  pathname,
+  stored,
+  sessionOpen,
+  onToggle,
+}: {
+  items: NavItem[];
+  pathname: string;
+  stored: Record<string, boolean>;
+  sessionOpen: Record<string, boolean>;
+  onToggle: (id: string, currentlyOpen: boolean) => void;
+}) {
+  return (
+    <div className="ml-4 flex flex-col gap-1 border-l border-[var(--border)] pl-3">
+      {items.map((child) => {
+        const hasChildren = Boolean(child.children && child.children.length > 0);
+        const branchActive = hasActiveChild(pathname, child) || (hasChildren && isActivePath(pathname, child.href));
+        const storedOpen = sessionOpen[child.id] ?? stored[child.id];
+        const open = hasChildren ? (branchActive ? true : (storedOpen ?? false)) : false;
+        return (
+          <div key={child.id} className="flex flex-col gap-1">
+            <div className="flex min-w-0 items-center">
+              <Link
+                href={child.href}
+                title={child.title ?? child.label}
+                className={cn(
+                  "min-w-0 flex-1 truncate rounded-[var(--radius)] px-2 py-1.5 text-[length:14px] leading-5 text-[var(--text-muted)] hover:bg-[var(--surface)] hover:text-[var(--text-primary)]",
+                  isActivePath(pathname, child.href) && "text-[var(--brand-primary)]",
+                )}
+              >
+                {child.label}
+              </Link>
+              {hasChildren ? (
+                <button
+                  type="button"
+                  className="rounded-[var(--radius)] p-1.5 text-[var(--text-muted)] hover:bg-[var(--surface)] hover:text-[var(--text-primary)]"
+                  aria-expanded={open}
+                  aria-label={open ? `Sbalit ${child.label}` : `Rozbalit ${child.label}`}
+                  onClick={() => onToggle(child.id, open)}
+                >
+                  <ChevronDown className={cn("size-4 shrink-0 transition-transform", open && "rotate-180")} aria-hidden />
+                </button>
+              ) : null}
+            </div>
+            {hasChildren && open && child.children ? (
+              <NestedNavItems
+                items={child.children}
+                pathname={pathname}
+                stored={stored}
+                sessionOpen={sessionOpen}
+                onToggle={onToggle}
+              />
+            ) : null}
+          </div>
+        );
+      })}
+    </div>
+  );
 }
 
 export function SidebarNav({
@@ -134,22 +197,14 @@ export function SidebarNav({
                 </button>
               ) : null}
             </div>
-            {hasChildren && !collapsed && open ? (
-              <div className="ml-4 flex flex-col gap-1 border-l border-[var(--border)] pl-3">
-                {item.children?.map((child) => (
-                  <Link
-                    key={child.id}
-                    href={child.href}
-                    title={child.title ?? child.label}
-                    className={cn(
-                      "truncate rounded-[var(--radius)] px-2 py-1.5 text-[length:14px] leading-5 text-[var(--text-muted)] hover:bg-[var(--surface)] hover:text-[var(--text-primary)]",
-                      isActivePath(pathname, child.href) && "text-[var(--brand-primary)]",
-                    )}
-                  >
-                    {child.label}
-                  </Link>
-                ))}
-              </div>
+            {hasChildren && !collapsed && open && item.children ? (
+              <NestedNavItems
+                items={item.children}
+                pathname={pathname}
+                stored={stored}
+                sessionOpen={sessionOpen}
+                onToggle={toggle}
+              />
             ) : null}
           </div>
         );

@@ -48,25 +48,60 @@ export function statusForManageTab(tab: ManageStatusTab): ContentStatus | null {
   return null;
 }
 
-export type ManageSort = "nejnovejsi" | "nejstarsi" | "nazev" | "uprava";
+export type ManageSort = "nejnovejsi" | "nejstarsi" | "nazev" | "uprava" | "publikovano" | "vytvoreno" | "poradi";
 
 export function parseManageSort(value: string): ManageSort {
-  if (value === "nejstarsi" || value === "nazev" || value === "uprava") {
+  if (
+    value === "nejstarsi" ||
+    value === "nazev" ||
+    value === "uprava" ||
+    value === "publikovano" ||
+    value === "vytvoreno" ||
+    value === "poradi"
+  ) {
     return value;
   }
   return "nejnovejsi";
 }
 
-export function compareManagedItems<T extends { title: string; updatedAt: Date; publishedAt?: Date | null; createdAt?: Date }>(
-  left: T,
-  right: T,
-  sort: ManageSort,
-): number {
+export function compareManagedItems<
+  T extends {
+    title: string;
+    updatedAt: Date;
+    publishedAt?: Date | null;
+    createdAt?: Date;
+    sortOrder?: number;
+  },
+>(left: T, right: T, sort: ManageSort): number {
   if (sort === "nazev") {
     return left.title.localeCompare(right.title, "cs");
   }
   if (sort === "uprava") {
     return right.updatedAt.getTime() - left.updatedAt.getTime();
+  }
+  if (sort === "publikovano") {
+    const leftTime = left.publishedAt?.getTime() ?? 0;
+    const rightTime = right.publishedAt?.getTime() ?? 0;
+    if (leftTime !== rightTime) {
+      return rightTime - leftTime;
+    }
+    return left.title.localeCompare(right.title, "cs");
+  }
+  if (sort === "vytvoreno") {
+    const leftTime = (left.createdAt ?? left.updatedAt).getTime();
+    const rightTime = (right.createdAt ?? right.updatedAt).getTime();
+    if (leftTime !== rightTime) {
+      return rightTime - leftTime;
+    }
+    return left.title.localeCompare(right.title, "cs");
+  }
+  if (sort === "poradi") {
+    const leftOrder = left.sortOrder ?? 0;
+    const rightOrder = right.sortOrder ?? 0;
+    if (leftOrder !== rightOrder) {
+      return leftOrder - rightOrder;
+    }
+    return left.title.localeCompare(right.title, "cs");
   }
   const leftTime = (left.publishedAt ?? left.createdAt ?? left.updatedAt).getTime();
   const rightTime = (right.publishedAt ?? right.createdAt ?? right.updatedAt).getTime();

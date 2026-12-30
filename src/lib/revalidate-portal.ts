@@ -32,6 +32,21 @@ export function revalidatePageSurfaces(): void {
   safeRevalidate("/sprava/stranky/[id]", "page");
 }
 
+export function revalidateManageSurfaces(): void {
+  safeRevalidate("/", "layout");
+  safeRevalidate("/aktuality");
+  safeRevalidate("/aktuality/[slug]", "page");
+  safeRevalidate("/dokumenty");
+  safeRevalidate("/formulare");
+  safeRevalidate("/formulare/[slug]", "page");
+  safeRevalidate("/sprava/aktuality");
+  safeRevalidate("/sprava/aktuality/[id]", "page");
+  safeRevalidate("/sprava/dokumenty");
+  safeRevalidate("/sprava/formulare");
+  safeRevalidate("/sprava/formulare/[id]", "page");
+  revalidatePageSurfaces();
+}
+
 export function revalidateMandatorySurfaces(): void {
   safeRevalidate("/", "layout");
   safeRevalidate("/");

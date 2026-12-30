@@ -34,7 +34,14 @@ async function AuthenticatedPortal({ children }: { children: ReactNode }) {
   const navItems = buildSidebarNav(
     user,
     enabledModules,
-    pages.map((page) => ({ id: page.id, slug: page.slug, title: page.title })),
+    pages.map((page) => ({
+      id: page.id,
+      slug: page.slug,
+      title: page.title,
+      parentId: page.parentId,
+      sortOrder: page.sortOrder,
+      isHub: page.isHub,
+    })),
     { authoredMandatoryRead },
   );
   const bottom = buildBottomBar(enabledModules);

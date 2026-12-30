@@ -113,6 +113,10 @@ export default async function ManageNewsPage({
           status: article.status,
           deleted: query.trash,
           mandatoryLabel: article.isMandatory ? `Povinné (v${article.version})` : undefined,
+          createdAt: article.createdAt.toISOString(),
+          publishedAt: article.publishedAt ? article.publishedAt.toISOString() : null,
+          archivedAt: article.archivedAt ? article.archivedAt.toISOString() : null,
+          deletedAt: article.deletedAt ? article.deletedAt.toISOString() : null,
         }))}
       />
     </div>

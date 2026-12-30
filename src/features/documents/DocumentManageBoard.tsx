@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { DocumentEditSheet } from "@/features/documents/DocumentEditSheet";
 import { documentDownloadHref } from "@/lib/content-query";
+import { ManageLifecycleDates } from "@/features/admin/ManageLifecycleDates";
 
 export type DocumentManageItem = {
   id: string;
@@ -16,6 +17,10 @@ export type DocumentManageItem = {
   mimeType: string;
   status: "DRAFT" | "PUBLISHED" | "ARCHIVED";
   categoryName: string;
+  createdAt: string;
+  publishedAt: string | null;
+  archivedAt: string | null;
+  deletedAt: string | null;
 };
 
 const STATUS_LABELS: Record<DocumentManageItem["status"], string> = {
@@ -178,6 +183,12 @@ export function DocumentManageBoard({
               <p className="truncate text-[length:12px] text-[var(--text-muted)]">
                 {item.categoryName} · {item.fileName}
               </p>
+              <ManageLifecycleDates
+                createdAt={item.createdAt}
+                publishedAt={item.publishedAt}
+                archivedAt={item.archivedAt}
+                deletedAt={item.deletedAt}
+              />
               <a
                 href={documentDownloadHref(item.id, { disposition: "attachment", adminPreview: true })}
                 className="text-[length:14px] text-[var(--brand-primary)] underline-offset-4 hover:underline"

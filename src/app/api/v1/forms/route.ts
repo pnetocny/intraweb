@@ -1,4 +1,4 @@
-import { apiError, apiSuccess } from "@/lib/api-error";
+import { apiError, apiSuccess, NO_STORE_CACHE } from "@/lib/api-error";
 import { isRecord, readJsonBody } from "@/lib/json-body";
 import { isErrorResponse, requireModule, requireUser } from "@/lib/require-user";
 import { requireEditorAction } from "@/lib/require-editor";
@@ -26,9 +26,9 @@ export async function GET(req: Request) {
     if (isErrorResponse(permission)) {
       return permission;
     }
-    return apiSuccess({ data: await listManagedForms(user) });
+    return apiSuccess({ data: await listManagedForms(user) }, { cacheControl: NO_STORE_CACHE });
   }
-  return apiSuccess({ data: await listReaderForms(user) });
+  return apiSuccess({ data: await listReaderForms(user) }, { cacheControl: NO_STORE_CACHE });
 }
 
 export async function POST(req: Request) {
@@ -61,5 +61,5 @@ export async function POST(req: Request) {
   if (!created.ok) {
     return apiError("VALIDATION_ERROR", { details: [{ field: "body", issue: created.issue }] });
   }
-  return apiSuccess({ data: created.form }, { status: 201 });
+  return apiSuccess({ data: created.form }, { status: 201, cacheControl: NO_STORE_CACHE });
 }

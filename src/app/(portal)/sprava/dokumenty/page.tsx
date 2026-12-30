@@ -120,6 +120,10 @@ export default async function ManageDocumentsPage({
             meta: document.fileName,
             status: document.status,
             deleted: true,
+            createdAt: document.createdAt.toISOString(),
+            publishedAt: document.publishedAt ? document.publishedAt.toISOString() : null,
+            archivedAt: document.archivedAt ? document.archivedAt.toISOString() : null,
+            deletedAt: document.deletedAt ? document.deletedAt.toISOString() : null,
             downloadHref: documentDownloadHref(document.id, { disposition: "attachment", adminPreview: true }),
           }))}
         />
@@ -135,6 +139,10 @@ export default async function ManageDocumentsPage({
             mimeType: document.mimeType,
             status: document.status,
             categoryName: document.category.name,
+            createdAt: document.createdAt.toISOString(),
+            publishedAt: document.publishedAt ? document.publishedAt.toISOString() : null,
+            archivedAt: document.archivedAt ? document.archivedAt.toISOString() : null,
+            deletedAt: document.deletedAt ? document.deletedAt.toISOString() : null,
           }))}
         />
       )}

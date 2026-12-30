@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/dialog";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { ContentStatusBadge } from "@/features/admin/ContentStatusBadge";
+import { ManageLifecycleDates } from "@/features/admin/ManageLifecycleDates";
 
 export type ManageBulkItem = {
   id: string;
@@ -26,7 +27,31 @@ export type ManageBulkItem = {
   status?: string;
   deleted?: boolean;
   mandatoryLabel?: string;
+  createdAt?: string;
+  publishedAt?: string | null;
+  archivedAt?: string | null;
+  deletedAt?: string | null;
+  depth?: number;
+  childCount?: number;
+  canMoveUp?: boolean;
+  canMoveDown?: boolean;
+  isHub?: boolean;
 };
+
+export type PageReparentOption = {
+  id: string;
+  title: string;
+};
+
+function affectedChildLabel(count: number): string {
+  if (count === 1) {
+    return "podstránku";
+  }
+  if (count >= 2 && count <= 4) {
+    return "podstránky";
+  }
+  return "podstránek";
+}
 
 export function ManageBulkBoard({
   module,
@@ -37,6 +62,7 @@ export function ManageBulkBoard({
   canDelete,
   canPublish = false,
   isAdmin,
+  reparentOptions = [],
 }: {
   module: "articles" | "documents" | "pages";
   entityType: "ARTICLE" | "DOCUMENT" | "PAGE";
@@ -46,6 +72,7 @@ export function ManageBulkBoard({
   canDelete: boolean;
   canPublish?: boolean;
   isAdmin: boolean;
+  reparentOptions?: PageReparentOption[];
 }) {
   const router = useRouter();
   const [selected, setSelected] = useState<string[]>([]);
@@ -53,6 +80,9 @@ export function ManageBulkBoard({
   const [pending, setPending] = useState(false);
   const [summary, setSummary] = useState<string | null>(null);
   const [purgeIds, setPurgeIds] = useState<string[] | null>(null);
+  const [trashPrompt, setTrashPrompt] = useState<{ ids: string[]; childCount: number } | null>(null);
+  const [childrenAction, setChildrenAction] = useState<"detach" | "reparent">("detach");
+  const [reparentToId, setReparentToId] = useState("");
 
   const allSelected = items.length > 0 && selected.length === items.length;
   const selectedCount = selected.length;
@@ -108,18 +138,71 @@ export function ManageBulkBoard({
     }
   }
 
-  async function trashOne(id: string) {
+  function childCountFor(ids: string[]): number {
+    return ids.reduce((sum, id) => sum + (items.find((item) => item.id === id)?.childCount ?? 0), 0);
+  }
+
+  async function trashPages(ids: string[], action?: "detach" | "reparent", targetId?: string) {
     setPending(true);
     setSummary(null);
     try {
-      const response = await fetch(bulkUrl, {
+      if (ids.length === 1 && module === "pages") {
+        const response = await fetch(`/api/v1/pages/${ids[0]}`, {
+          method: "DELETE",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            childrenAction: action,
+            reparentToId: action === "reparent" ? targetId : null,
+          }),
+        });
+        if (!response.ok) {
+          const payload = (await response.json()) as { error?: { message: string } };
+          setSummary(payload.error?.message ?? "Přesun do koše se nezdařil.");
+          return;
+        }
+      } else {
+        const response = await fetch(bulkUrl, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ids, action: "trash" }),
+        });
+        if (!response.ok) {
+          const payload = (await response.json()) as { error?: { message: string } };
+          setSummary(payload.error?.message ?? "Přesun do koše se nezdařil.");
+          return;
+        }
+      }
+      setTrashPrompt(null);
+      setSelected([]);
+      router.refresh();
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function trashOne(id: string) {
+    const childCount = childCountFor([id]);
+    if (module === "pages" && childCount > 0) {
+      setChildrenAction("detach");
+      setReparentToId(reparentOptions.find((option) => option.id !== id)?.id ?? "");
+      setTrashPrompt({ ids: [id], childCount });
+      return;
+    }
+    await trashPages([id], childCount > 0 ? "detach" : undefined);
+  }
+
+  async function movePage(id: string, direction: "up" | "down") {
+    setPending(true);
+    setSummary(null);
+    try {
+      const response = await fetch("/api/v1/pages/reorder", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ids: [id], action: "trash" }),
+        body: JSON.stringify({ id, direction }),
       });
       if (!response.ok) {
         const payload = (await response.json()) as { error?: { message: string } };
-        setSummary(payload.error?.message ?? "Přesun do koše se nezdařil.");
+        setSummary(payload.error?.message ?? "Pořadí se nepodařilo změnit.");
         return;
       }
       router.refresh();
@@ -202,7 +285,21 @@ export function ManageBulkBoard({
               </Button>
             ) : null}
             {!trash && canDelete ? (
-              <Button type="button" size="sm" variant="outline" disabled={pending} onClick={() => void runBulk("trash")}>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={pending}
+                onClick={() => {
+                  const childCount = childCountFor(selected);
+                  if (module === "pages" && childCount > 0) {
+                    setChildrenAction("detach");
+                    setTrashPrompt({ ids: selected, childCount });
+                    return;
+                  }
+                  void runBulk("trash");
+                }}
+              >
                 Přesunout do koše
               </Button>
             ) : null}
@@ -245,7 +342,11 @@ export function ManageBulkBoard({
       </label>
       <ul className="flex flex-col gap-2">
         {items.map((item) => (
-          <li key={item.id} className="flex min-w-0 items-start gap-3 rounded-[var(--radius)] border border-[var(--border)] px-4 py-3">
+          <li
+            key={item.id}
+            className="flex min-w-0 flex-col gap-3 rounded-[var(--radius)] border border-[var(--border)] px-4 py-3 sm:flex-row sm:items-start"
+            style={item.depth ? { marginLeft: `${Math.min(item.depth, 6) * 16}px` } : undefined}
+          >
             <Checkbox
               checked={selectedSet.has(item.id)}
               onChange={(event) =>
@@ -264,6 +365,11 @@ export function ManageBulkBoard({
               )}
               <div className="mt-1 flex flex-wrap items-center gap-2">
                 {item.status ? <ContentStatusBadge status={item.status} deleted={item.deleted === true || trash} /> : null}
+                {item.isHub ? (
+                  <span className="inline-flex h-6 items-center rounded-full bg-[var(--surface-muted)] px-2 text-[length:12px] font-semibold leading-4 text-[var(--text-primary)]">
+                    Rozcestník
+                  </span>
+                ) : null}
                 {item.mandatoryLabel ? (
                   <span className="inline-flex h-6 items-center rounded-full bg-[var(--status-warning-bg)] px-2 text-[length:12px] font-semibold leading-4 text-[var(--status-warning)]">
                     {item.mandatoryLabel}
@@ -271,6 +377,15 @@ export function ManageBulkBoard({
                 ) : null}
               </div>
               <p className="truncate text-[length:12px] text-[var(--text-muted)]">{item.meta}</p>
+              {item.createdAt ? (
+                <ManageLifecycleDates
+                  createdAt={item.createdAt}
+                  publishedAt={item.publishedAt}
+                  archivedAt={item.archivedAt}
+                  deletedAt={item.deletedAt}
+                  trash={trash}
+                />
+              ) : null}
               {item.downloadHref && !trash ? (
                 <a
                   href={item.downloadHref}
@@ -295,6 +410,28 @@ export function ManageBulkBoard({
               </div>
             ) : (
               <div className="flex shrink-0 flex-wrap gap-2">
+                {module === "pages" && canEdit && !trash ? (
+                  <>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={pending || item.canMoveUp !== true}
+                      onClick={() => void movePage(item.id, "up")}
+                    >
+                      ↑ Nahoru
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={pending || item.canMoveDown !== true}
+                      onClick={() => void movePage(item.id, "down")}
+                    >
+                      ↓ Dolů
+                    </Button>
+                  </>
+                ) : null}
                 {item.href && canEdit ? (
                   <Link
                     href={item.href}
@@ -346,6 +483,76 @@ export function ManageBulkBoard({
           </li>
         ))}
       </ul>
+      <Dialog open={trashPrompt !== null} onOpenChange={(open) => (!open ? setTrashPrompt(null) : undefined)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Rozcestník má podstránky</DialogTitle>
+            <DialogDescription>
+              Přesun do koše ovlivní {trashPrompt?.childCount ?? 0}{" "}
+              {affectedChildLabel(trashPrompt?.childCount ?? 0)}. Zvolte, zda je uvolnit jako
+              samostatné stránky, nebo přeřadit pod jiný rozcestník.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex flex-col gap-3">
+            <label className="flex items-center gap-2 text-[length:14px] text-[var(--text-primary)]">
+              <input
+                type="radio"
+                name="children-action"
+                checked={childrenAction === "detach"}
+                onChange={() => setChildrenAction("detach")}
+              />
+              Uvolnit podstránky jako samostatné
+            </label>
+            <label className="flex items-center gap-2 text-[length:14px] text-[var(--text-primary)]">
+              <input
+                type="radio"
+                name="children-action"
+                checked={childrenAction === "reparent"}
+                onChange={() => setChildrenAction("reparent")}
+              />
+              Přeřadit pod jiný rozcestník
+            </label>
+            {childrenAction === "reparent" ? (
+              <select
+                className="h-9 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-2 text-[length:14px] text-[var(--text-primary)]"
+                value={reparentToId}
+                onChange={(event) => setReparentToId(event.target.value)}
+                aria-label="Cílový rozcestník"
+              >
+                <option value="">Vyberte rozcestník</option>
+                {reparentOptions
+                  .filter((option) => !trashPrompt?.ids.includes(option.id))
+                  .map((option) => (
+                    <option key={option.id} value={option.id}>
+                      {option.title}
+                    </option>
+                  ))}
+              </select>
+            ) : null}
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setTrashPrompt(null)}>
+              Zrušit
+            </Button>
+            <Button
+              type="button"
+              disabled={pending || (childrenAction === "reparent" && !reparentToId)}
+              onClick={() => {
+                if (!trashPrompt) {
+                  return;
+                }
+                if (trashPrompt.ids.length === 1) {
+                  void trashPages(trashPrompt.ids, childrenAction, reparentToId);
+                  return;
+                }
+                void trashPages(trashPrompt.ids, "detach");
+              }}
+            >
+              Přesunout do koše
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       <Dialog open={purgeIds !== null} onOpenChange={(open) => (!open ? setPurgeIds(null) : undefined)}>
         <DialogContent>
           <DialogHeader>

@@ -13,11 +13,12 @@ import { ContentFilterBar } from "@/features/taxonomy/ContentFilterBar";
 import {
   countManageTabs,
   filterManagedByTab,
-  MANAGE_SORT_OPTIONS,
   matchesQuery,
   parseManageListQuery,
-  sortManagedItems,
+  PAGE_MANAGE_SORT_OPTIONS,
 } from "@/features/admin/manage-list";
+import { arrangeManagedPages } from "@/features/pages/page-manage-tree";
+import { firstSearchParam } from "@/lib/content-query";
 
 export default async function ManagePagesPage({
   searchParams,
@@ -30,34 +31,40 @@ export default async function ManagePagesPage({
   }>;
 }) {
   const user = await requireManagementAccess("pages");
-  const query = parseManageListQuery(await searchParams);
+  const rawParams = await searchParams;
+  const query = parseManageListQuery(rawParams);
+  const sort = firstSearchParam(rawParams.razeni) ? query.sort : "poradi";
   const [active, trashItems, trashCount] = await Promise.all([
     listManagedPages(user),
     query.trash ? listManagedPages(user, { trash: true }) : Promise.resolve([]),
     countManagedTrash({ user, entityType: "PAGE" }),
   ]);
   const source = query.trash ? trashItems : active;
-  const filtered = sortManagedItems(
+  const filtered = arrangeManagedPages(
     filterManagedByTab(source, query.trash ? "vse" : query.tab).filter((page) => matchesQuery(page.title, query.query)),
-    query.sort,
+    sort,
+    query.trash,
   );
   const canCreate = user.role === "ADMIN" || hasEditorPermission(user, "pages", "canCreate");
   const canEdit = user.role === "ADMIN" || hasEditorPermission(user, "pages", "canEdit");
   const canDelete = user.role === "ADMIN" || hasEditorPermission(user, "pages", "canDelete");
   const canPublish = user.role === "ADMIN" || hasEditorPermission(user, "pages", "canPublish");
+  const reparentOptions = active
+    .filter((page) => page.isHub || page.childCount > 0)
+    .map((page) => ({ id: page.id, title: page.title }));
 
   return (
     <div>
       <PageHeader
         title="Správa stránek"
-        description="Statické stránky mimo aktuality, včetně cílení, publikace a koše."
+        description="Statické stránky mimo aktuality, včetně rozcestníků, pořadí, cílení, publikace a koše."
       />
       <ManageStatusTabs baseHref="/sprava/stranky" active={query.tab} counts={countManageTabs(active, trashCount)} />
       <Suspense fallback={null}>
         <ContentFilterBar
           searchPlaceholder="Hledat ve stránkách"
           tags={[]}
-          extraSelects={[{ name: "razeni", label: "Řazení", options: MANAGE_SORT_OPTIONS }]}
+          extraSelects={[{ name: "razeni", label: "Řazení", options: PAGE_MANAGE_SORT_OPTIONS }]}
         />
       </Suspense>
       <div className="mb-4 flex flex-wrap gap-3">
@@ -78,6 +85,7 @@ export default async function ManagePagesPage({
         canDelete={canDelete}
         canPublish={canPublish}
         isAdmin={user.role === "ADMIN"}
+        reparentOptions={reparentOptions}
         items={filtered.map((page) => ({
           id: page.id,
           title: page.title,
@@ -85,6 +93,15 @@ export default async function ManagePagesPage({
           href: `/sprava/stranky/${page.id}`,
           status: page.status,
           deleted: query.trash,
+          createdAt: page.createdAt.toISOString(),
+          publishedAt: page.publishedAt ? page.publishedAt.toISOString() : null,
+          archivedAt: page.archivedAt ? page.archivedAt.toISOString() : null,
+          deletedAt: page.deletedAt ? page.deletedAt.toISOString() : null,
+          depth: page.depth,
+          childCount: page.childCount,
+          canMoveUp: page.canMoveUp,
+          canMoveDown: page.canMoveDown,
+          isHub: page.isHub,
         }))}
       />
     </div>

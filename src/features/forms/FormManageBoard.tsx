@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/dialog";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { ContentStatusBadge } from "@/features/admin/ContentStatusBadge";
+import { ManageLifecycleDates } from "@/features/admin/ManageLifecycleDates";
 
 function formatSubmissionCount(count: number): string {
   const abs = Math.abs(count);
@@ -36,6 +37,10 @@ export type FormManageItem = {
   title: string;
   status: string;
   submissionCount: number;
+  createdAt: string;
+  publishedAt: string | null;
+  archivedAt: string | null;
+  deletedAt: string | null;
 };
 
 export function FormManageBoard({
@@ -161,6 +166,13 @@ export function FormManageBoard({
                   {formatSubmissionCount(item.submissionCount)}
                 </span>
               </div>
+              <ManageLifecycleDates
+                createdAt={item.createdAt}
+                publishedAt={item.publishedAt}
+                archivedAt={item.archivedAt}
+                deletedAt={item.deletedAt}
+                trash={trash}
+              />
             </div>
             <div className="flex shrink-0 flex-wrap items-center gap-2">
               {!trash ? (

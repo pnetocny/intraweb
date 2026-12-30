@@ -15,6 +15,7 @@ import { syncDocumentIndexSafe } from "@/lib/rag/lifecycle";
 import type { CurrentUser } from "@/lib/current-user";
 import { isUuid } from "@/lib/uuid";
 import { documentTagListWhere } from "@/lib/tag-query";
+import { lifecycleDatesForStatus } from "@/lib/content-lifecycle";
 
 export async function listReaderDocuments(user: CurrentUser, options?: { tagSlugs?: string[] }) {
   const moduleEnabled = await isModuleEnabled("documents");
@@ -195,6 +196,7 @@ export async function createDocumentFromUpload(input: {
       storagePath,
       checksumSha256: sha256Hex(input.bytes),
       status: input.publish ? "PUBLISHED" : "DRAFT",
+      publishedAt: input.publish ? new Date() : null,
       isQuickLink: input.isQuickLink,
       uploadedById: input.user.id,
     },
@@ -262,13 +264,22 @@ export async function updateDocument(input: {
     }
   }
 
+  const status = input.status ?? existing.status;
+  const dates = lifecycleDatesForStatus({
+    nextStatus: status,
+    previousStatus: existing.status,
+    publishedAt: existing.publishedAt,
+    archivedAt: existing.archivedAt,
+  });
   const document = await prisma.document.update({
     where: { id: existing.id },
     data: {
       title: input.title?.trim() || existing.title,
       description: input.description !== undefined ? input.description.trim() || null : existing.description,
       categoryId: input.categoryId ?? existing.categoryId,
-      status: input.status ?? existing.status,
+      status,
+      publishedAt: dates.publishedAt,
+      archivedAt: dates.archivedAt,
     },
   });
   if (input.tags) {

@@ -27,6 +27,9 @@ export type ReaderPageNavLink = {
   id: string;
   slug: string;
   title: string;
+  parentId?: string | null;
+  sortOrder?: number;
+  isHub?: boolean;
 };
 
 const MODULE_NAV: NavItem[] = [
@@ -205,13 +208,40 @@ function canManageModule(user: AccessUser, moduleKey: ModuleKey): boolean {
   return canManageEditorModule(user, moduleKey);
 }
 
+function compareReaderPages(left: ReaderPageNavLink, right: ReaderPageNavLink): number {
+  const leftOrder = left.sortOrder ?? 0;
+  const rightOrder = right.sortOrder ?? 0;
+  if (leftOrder !== rightOrder) {
+    return leftOrder - rightOrder;
+  }
+  return left.title.localeCompare(right.title, "cs");
+}
+
 export function pageNavChildren(pages: readonly ReaderPageNavLink[]): NavItem[] {
-  return pages.map((page) => ({
-    id: `page-${page.id}`,
-    label: page.title,
-    title: page.title,
-    href: `/stranky/${page.slug}`,
-  }));
+  const accessibleIds = new Set(pages.map((page) => page.id));
+  const childrenByParent = new Map<string | null, ReaderPageNavLink[]>();
+  for (const page of pages) {
+    const parentKey = page.parentId && accessibleIds.has(page.parentId) ? page.parentId : null;
+    const list = childrenByParent.get(parentKey) ?? [];
+    list.push(page);
+    childrenByParent.set(parentKey, list);
+  }
+
+  const attach = (parentId: string | null): NavItem[] => {
+    const siblings = [...(childrenByParent.get(parentId) ?? [])].sort(compareReaderPages);
+    return siblings.map((page) => {
+      const children = attach(page.id);
+      return {
+        id: `page-${page.id}`,
+        label: page.title,
+        title: page.title,
+        href: `/stranky/${page.slug}`,
+        children: children.length > 0 ? children : undefined,
+      };
+    });
+  };
+
+  return attach(null);
 }
 
 export function buildSidebarNav(
@@ -268,7 +298,7 @@ export function flattenNavItems(items: NavItem[]): NavItem[] {
   for (const item of items) {
     flat.push(item);
     if (item.children) {
-      flat.push(...item.children);
+      flat.push(...flattenNavItems(item.children));
     }
   }
   return flat;

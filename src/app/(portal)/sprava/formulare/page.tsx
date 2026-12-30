@@ -80,6 +80,10 @@ export default async function ManageFormsPage({
           title: form.title,
           status: form.status,
           submissionCount: form._count.submissions,
+          createdAt: form.createdAt.toISOString(),
+          publishedAt: form.publishedAt ? form.publishedAt.toISOString() : null,
+          archivedAt: form.archivedAt ? form.archivedAt.toISOString() : null,
+          deletedAt: form.deletedAt ? form.deletedAt.toISOString() : null,
         }))}
       />
     </div>

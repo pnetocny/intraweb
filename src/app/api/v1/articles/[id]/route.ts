@@ -1,4 +1,4 @@
-import { apiError, apiSuccess } from "@/lib/api-error";
+import { apiError, apiSuccess, NO_STORE_CACHE } from "@/lib/api-error";
 import { isRecord, readJsonBody } from "@/lib/json-body";
 import { isErrorResponse, requireModule, requireUser } from "@/lib/require-user";
 import { requireEditorAction } from "@/lib/require-editor";
@@ -6,6 +6,7 @@ import { getManagedArticle, getReaderArticleBySlug, softDeleteArticle, updateArt
 import { prisma } from "@/lib/db";
 import { canMarkMandatoryArticle, hasEditorPermission } from "@/lib/permissions";
 import { isUuid } from "@/lib/uuid";
+import { revalidateManageSurfaces } from "@/lib/revalidate-portal";
 
 function stringArray(value: unknown): string[] | undefined {
   if (value === undefined) {
@@ -38,7 +39,7 @@ export async function GET(req: Request, context: { params: Promise<{ id: string 
     if (!article) {
       return apiError("NOT_FOUND");
     }
-    return apiSuccess({ data: article });
+    return apiSuccess({ data: article }, { cacheControl: NO_STORE_CACHE });
   }
 
   const byId = isUuid(id)
@@ -49,7 +50,7 @@ export async function GET(req: Request, context: { params: Promise<{ id: string 
   if (!article) {
     return apiError("NOT_FOUND");
   }
-  return apiSuccess({ data: article });
+  return apiSuccess({ data: article }, { cacheControl: NO_STORE_CACHE });
 }
 
 export async function PATCH(req: Request, context: { params: Promise<{ id: string }> }) {
@@ -110,7 +111,8 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
     return apiError("VALIDATION_ERROR", { details: [{ field: "body", issue: updated.issue }] });
   }
 
-  return apiSuccess({ data: updated.article });
+  revalidateManageSurfaces();
+  return apiSuccess({ data: updated.article }, { cacheControl: NO_STORE_CACHE });
 }
 
 export async function DELETE(req: Request, context: { params: Promise<{ id: string }> }) {
@@ -131,5 +133,5 @@ export async function DELETE(req: Request, context: { params: Promise<{ id: stri
   if (!deleted) {
     return apiError("NOT_FOUND");
   }
-  return apiSuccess({ data: { id } });
+  return apiSuccess({ data: { id } }, { cacheControl: NO_STORE_CACHE });
 }

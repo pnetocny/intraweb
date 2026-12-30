@@ -1,4 +1,4 @@
-import { apiError, apiSuccess } from "@/lib/api-error";
+import { apiError, apiSuccess, NO_STORE_CACHE } from "@/lib/api-error";
 import { isRecord, readJsonBody } from "@/lib/json-body";
 import { isErrorResponse, requireUser } from "@/lib/require-user";
 import { requireEditorAction } from "@/lib/require-editor";
@@ -47,5 +47,5 @@ export async function POST(req: Request) {
     action: body.action,
   });
   revalidatePageSurfaces();
-  return apiSuccess({ data: result });
+  return apiSuccess({ data: result }, { cacheControl: NO_STORE_CACHE });
 }

@@ -1,4 +1,4 @@
-import { apiError, apiSuccess } from "@/lib/api-error";
+import { apiError, apiSuccess, NO_STORE_CACHE } from "@/lib/api-error";
 import { isRecord, readJsonBody } from "@/lib/json-body";
 import { isErrorResponse, requireModule, requireUser } from "@/lib/require-user";
 import { requireEditorAction } from "@/lib/require-editor";
@@ -7,6 +7,7 @@ import { prisma } from "@/lib/db";
 import { getManagedForm, getReaderFormBySlug, updateForm } from "@/features/forms/form-service";
 import { moveContentToTrash } from "@/features/admin/trash-service";
 import { isUuid } from "@/lib/uuid";
+import { revalidateManageSurfaces } from "@/lib/revalidate-portal";
 
 function stringArray(value: unknown): string[] | undefined {
   if (value === undefined) {
@@ -40,13 +41,13 @@ export async function GET(req: Request, context: { params: Promise<{ id: string 
     if (!managed) {
       return apiError("NOT_FOUND");
     }
-    return apiSuccess({ data: managed });
+    return apiSuccess({ data: managed }, { cacheControl: NO_STORE_CACHE });
   }
   const visible = await getReaderFormBySlug(user, form.slug);
   if (!visible) {
     return apiError("NOT_FOUND");
   }
-  return apiSuccess({ data: visible });
+  return apiSuccess({ data: visible }, { cacheControl: NO_STORE_CACHE });
 }
 
 export async function PATCH(req: Request, context: { params: Promise<{ id: string }> }) {
@@ -89,7 +90,8 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
   if (!updated.ok) {
     return updated.issue === "not_found" ? apiError("NOT_FOUND") : apiError("VALIDATION_ERROR");
   }
-  return apiSuccess({ data: updated.form });
+  revalidateManageSurfaces();
+  return apiSuccess({ data: updated.form }, { cacheControl: NO_STORE_CACHE });
 }
 
 export async function DELETE(req: Request, context: { params: Promise<{ id: string }> }) {
@@ -110,5 +112,5 @@ export async function DELETE(req: Request, context: { params: Promise<{ id: stri
   if (!deleted.ok) {
     return deleted.issue === "forbidden" ? apiError("FORBIDDEN") : apiError("NOT_FOUND");
   }
-  return apiSuccess({ data: { id } });
+  return apiSuccess({ data: { id } }, { cacheControl: NO_STORE_CACHE });
 }

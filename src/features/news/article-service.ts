@@ -7,6 +7,7 @@ import { isModuleEnabled } from "@/lib/modules";
 import { replaceArticleTags } from "@/lib/tag-store";
 import { slugifyTitle } from "@/lib/slug";
 import { nextArticleVersion } from "@/lib/read-receipts";
+import { lifecycleDatesForStatus } from "@/lib/content-lifecycle";
 import { writeAuditLog } from "@/lib/audit";
 import { notifyMandatoryNewsSafe } from "@/lib/adapters/slack";
 import { syncArticleIndexSafe } from "@/lib/rag/lifecycle";
@@ -264,6 +265,12 @@ export async function updateArticle(input: {
   });
 
   const status = input.status ?? existing.status;
+  const dates = lifecycleDatesForStatus({
+    nextStatus: status,
+    previousStatus: existing.status,
+    publishedAt: existing.publishedAt,
+    archivedAt: existing.archivedAt,
+  });
   const article = await prisma.article.update({
     where: { id: existing.id },
     data: {
@@ -275,7 +282,8 @@ export async function updateArticle(input: {
       isMandatory: input.isMandatory ?? existing.isMandatory,
       status,
       version,
-      publishedAt: status === "PUBLISHED" ? (existing.publishedAt ?? new Date()) : existing.publishedAt,
+      publishedAt: dates.publishedAt,
+      archivedAt: dates.archivedAt,
     },
   });
 

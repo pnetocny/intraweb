@@ -328,6 +328,8 @@ async function writeBinaryDocument(input: {
           checksumSha256: createHash("sha256").update(input.bytes).digest("hex"),
           storagePath: input.storagePath,
           status: "PUBLISHED",
+          publishedAt: existing.publishedAt ?? new Date("2026-12-01T08:00:00.000Z"),
+          archivedAt: null,
           deletedAt: null,
           categoryId: input.categoryId,
           uploadedById: input.uploadedById,
@@ -345,6 +347,7 @@ async function writeBinaryDocument(input: {
           storagePath: input.storagePath,
           checksumSha256: createHash("sha256").update(input.bytes).digest("hex"),
           status: "PUBLISHED",
+          publishedAt: new Date("2026-12-01T08:00:00.000Z"),
           uploadedById: input.uploadedById,
           isQuickLink: input.isQuickLink ?? false,
         },
@@ -609,10 +612,11 @@ export async function seedDemoContent(input: {
     }
   }
 
-  const pages: Array<{ slug: string; title: string; body: BlockNoteBlock[] }> = [
+  const pages: Array<{ slug: string; title: string; sortOrder: number; body: BlockNoteBlock[] }> = [
     {
       slug: "benefity-pro-zamestnance",
       title: "Benefity pro zaměstnance",
+      sortOrder: 20,
       body: [
         heading(2, "Přehled benefitů"),
         paragraph("Rozcestník firemních benefitů. Podrobnosti jsou v tabulce níže."),
@@ -632,6 +636,7 @@ export async function seedDemoContent(input: {
     {
       slug: "brand-logomanual-sablony",
       title: "Brand, logomanuál a šablony",
+      sortOrder: 40,
       body: [
         heading(2, "Pravidla značky"),
         paragraph("Logo používejte v černé variantě na světlém pozadí a v bílé na tmavém."),
@@ -642,6 +647,7 @@ export async function seedDemoContent(input: {
     {
       slug: "pobocka-zlin-za-dvorem",
       title: "Pobočka Zlín, Za Dvorem",
+      sortOrder: 10,
       body: [
         heading(2, "Adresa a provoz"),
         paragraph("Za Dvorem 12, 760 01 Zlín. Recepce je otevřená v pracovní dny 7:00–17:00."),
@@ -654,6 +660,7 @@ export async function seedDemoContent(input: {
     {
       slug: "pobocka-praha-flow",
       title: "Pobočka Praha, Flow",
+      sortOrder: 20,
       body: [
         heading(2, "Adresa a provoz"),
         paragraph("Flow Building, Praha 4. Recepce je v 8. patře."),
@@ -665,6 +672,7 @@ export async function seedDemoContent(input: {
     {
       slug: "archiv-firemnich-akci",
       title: "Archiv firemních akcí",
+      sortOrder: 50,
       body: [
         heading(2, "Proběhlé akce"),
         linkParagraph("Reportáž z firemní akce", "/aktuality/reportaz-firemni-akce"),
@@ -686,6 +694,7 @@ export async function seedDemoContent(input: {
             body: item.body as Prisma.InputJsonValue,
             status: "PUBLISHED",
             publishedAt: new Date("2026-12-01T08:00:00.000Z"),
+            sortOrder: item.sortOrder,
           },
         })
       : await prisma.page.create({
@@ -696,6 +705,7 @@ export async function seedDemoContent(input: {
             status: "PUBLISHED",
             authorId,
             publishedAt: new Date("2026-12-01T08:00:00.000Z"),
+            sortOrder: item.sortOrder,
           },
         });
     await replaceAudience(prisma, "PAGE", page.id, groups, []);
@@ -709,6 +719,8 @@ export async function seedDemoContent(input: {
       throw new Error(`Média stránky ${item.slug} se nepodařilo připojit: ${mediaResult.issue}`);
     }
   }
+
+  await seedPobockyHub(prisma, authorId);
 
   await writeTextDocument({
     prisma,
@@ -849,4 +861,57 @@ export async function seedDemoContent(input: {
     groups,
     audience: [],
   });
+}
+
+async function seedPobockyHub(prisma: SeedPrisma, authorId: string): Promise<void> {
+  const existingHub = await prisma.page.findUnique({ where: { slug: "pobocky" } });
+  if (existingHub?.deletedAt) {
+    return;
+  }
+  const hub =
+    existingHub ??
+    (await prisma.page.create({
+      data: {
+        title: "Pobočky",
+        slug: "pobocky",
+        body: [
+          {
+            type: "paragraph",
+            content: [{ type: "text", text: "Rozcestník firemních poboček. Vyberte lokalitu.", styles: {} }],
+          },
+        ],
+        status: "PUBLISHED",
+        isHub: true,
+        sortOrder: 30,
+        authorId,
+        publishedAt: new Date("2026-12-01T08:00:00.000Z"),
+      },
+    }));
+  if (existingHub) {
+    await prisma.page.update({
+      where: { id: existingHub.id },
+      data: {
+        isHub: true,
+        sortOrder: 30,
+      },
+    });
+  }
+
+  const children = [
+    { slug: "pobocka-zlin-za-dvorem", sortOrder: 10 },
+    { slug: "pobocka-praha-flow", sortOrder: 20 },
+  ];
+  for (const child of children) {
+    const page = await prisma.page.findUnique({ where: { slug: child.slug } });
+    if (!page || page.deletedAt) {
+      continue;
+    }
+    await prisma.page.update({
+      where: { id: page.id },
+      data: {
+        parentId: page.parentId ?? hub.id,
+        sortOrder: child.sortOrder,
+      },
+    });
+  }
 }

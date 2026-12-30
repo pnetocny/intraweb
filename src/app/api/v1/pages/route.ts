@@ -12,6 +12,16 @@ function stringArray(value: unknown): string[] {
   return value.filter((item): item is string => typeof item === "string");
 }
 
+function parentIdFromBody(value: unknown): string | null | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+  if (value === null || value === "") {
+    return null;
+  }
+  return typeof value === "string" ? value : undefined;
+}
+
 export async function GET(req: Request) {
   const user = await requireUser(req);
   if (isErrorResponse(user)) {
@@ -49,10 +59,13 @@ export async function POST(req: Request) {
     title: body.title,
     body: body.body,
     groupIds: stringArray(body.groupIds),
+    parentId: parentIdFromBody(body.parentId) ?? null,
+    sortOrder: body.sortOrder,
+    isHub: body.isHub === true,
   });
   if (!created.ok) {
-    return apiError("VALIDATION_ERROR", { details: [{ field: "body", issue: created.issue }] });
+    return apiError("VALIDATION_ERROR", { details: [{ field: "page", issue: created.issue }] });
   }
   revalidatePageSurfaces();
-  return apiSuccess({ data: created.page }, { status: 201 });
+  return apiSuccess({ data: created.page }, { status: 201, cacheControl: NO_STORE_CACHE });
 }

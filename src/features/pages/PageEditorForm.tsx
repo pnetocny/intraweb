@@ -9,18 +9,53 @@ import { BlockNoteRenderer } from "@/features/editor/BlockNoteRenderer";
 import { EditorImportButton } from "@/features/editor/EditorImportButton";
 import { AudiencePicker } from "@/features/taxonomy/AudiencePicker";
 import { EMPTY_BLOCKNOTE_BODY, parseBlockNoteBody, type BlockNoteBlock } from "@/lib/blocknote-content";
+import { Switch } from "@/components/ui/switch";
+import { Label } from "@/components/ui/label";
+
+type ParentOption = { id: string; title: string; parentId: string | null };
 
 export function PageEditorForm({ pageId, canPublish }: { pageId?: string; canPublish: boolean }) {
   const router = useRouter();
   const [title, setTitle] = useState("");
   const [body, setBody] = useState<BlockNoteBlock[]>(EMPTY_BLOCKNOTE_BODY);
   const [groupIds, setGroupIds] = useState<string[]>([]);
+  const [parentId, setParentId] = useState("");
+  const [sortOrder, setSortOrder] = useState("0");
+  const [isHub, setIsHub] = useState(false);
+  const [parentOptions, setParentOptions] = useState<ParentOption[]>([]);
   const [loadedPageId, setLoadedPageId] = useState<string | null>(null);
   const [editorKey, setEditorKey] = useState(0);
   const editorReady = !pageId || loadedPageId === pageId;
   const [mode, setMode] = useState<"edit" | "preview">("edit");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (pageId) {
+      return;
+    }
+    let cancelled = false;
+    void fetch(`/api/v1/pages?view=adminPreview`)
+      .then((response) => response.json())
+      .then((payload: { data?: Array<Record<string, unknown>> }) => {
+        if (cancelled) {
+          return;
+        }
+        setParentOptions(
+          (payload.data ?? [])
+            .filter((item) => typeof item.id === "string")
+            .map((item) => ({
+              id: String(item.id),
+              title: String(item.title ?? ""),
+              parentId: typeof item.parentId === "string" ? item.parentId : null,
+            })),
+        );
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [pageId]);
 
   useEffect(() => {
     if (!pageId) {
@@ -33,14 +68,27 @@ export function PageEditorForm({ pageId, canPublish }: { pageId?: string; canPub
         if (cancelled) {
           return;
         }
-        const page = payload.data?.find((item) => item.id === pageId);
+        const pages = payload.data ?? [];
+        setParentOptions(
+          pages
+            .filter((item) => typeof item.id === "string" && item.id !== pageId)
+            .map((item) => ({
+              id: String(item.id),
+              title: String(item.title ?? ""),
+              parentId: typeof item.parentId === "string" ? item.parentId : null,
+            })),
+        );
+        const page = pages.find((item) => item.id === pageId);
         if (!page) {
-          setLoadedPageId(pageId);
+          setLoadedPageId(pageId ?? null);
           return;
         }
         setTitle(String(page.title ?? ""));
         setBody(parseBlockNoteBody(page.body) ?? EMPTY_BLOCKNOTE_BODY);
         setGroupIds(Array.isArray(page.groupIds) ? page.groupIds.filter((id): id is string => typeof id === "string") : []);
+        setParentId(typeof page.parentId === "string" ? page.parentId : "");
+        setSortOrder(String(typeof page.sortOrder === "number" ? page.sortOrder : 0));
+        setIsHub(page.isHub === true);
         setEditorKey((current) => current + 1);
         setLoadedPageId(pageId);
       })
@@ -61,7 +109,15 @@ export function PageEditorForm({ pageId, canPublish }: { pageId?: string; canPub
       const response = await fetch(pageId ? `/api/v1/pages/${pageId}` : "/api/v1/pages", {
         method: pageId ? "PATCH" : "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ title, body, groupIds, status }),
+        body: JSON.stringify({
+          title,
+          body,
+          groupIds,
+          status,
+          parentId: parentId || null,
+          sortOrder: Number(sortOrder),
+          isHub,
+        }),
       });
       const payload = (await response.json()) as {
         data?: { id: string };
@@ -74,7 +130,15 @@ export function PageEditorForm({ pageId, canPublish }: { pageId?: string; canPub
             ? "Obsah obsahuje nepovolenou URL adresu."
             : issue === "invalid_color"
               ? "Obsah používá barvu mimo povolenou brand paletu."
-              : (payload.error?.message ?? "Stránku se nepodařilo uložit.");
+              : issue === "self_parent"
+                ? "Stránka nemůže být nadřazená sama sobě."
+                : issue === "cycle"
+                  ? "Toto zařazení by vytvořilo cyklus ve stromu stránek."
+                  : issue === "parent_not_found"
+                    ? "Nadřazená stránka nebyla nalezena."
+                    : issue === "invalid_sort_order"
+                      ? "Pořadí musí být celé číslo od 0 do 9999."
+                      : (payload.error?.message ?? "Stránku se nepodařilo uložit.");
         setError(message);
         return;
       }
@@ -109,6 +173,35 @@ export function PageEditorForm({ pageId, canPublish }: { pageId?: string; canPub
         Název *
         <Input value={title} onChange={(event) => setTitle(event.target.value)} required />
       </label>
+      <label className="flex flex-col gap-1 text-[length:14px] font-medium">
+        Nadřazená stránka (rozcestník)
+        <select
+          className="h-9 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-2 text-[length:14px] text-[var(--text-primary)]"
+          value={parentId}
+          onChange={(event) => setParentId(event.target.value)}
+        >
+          <option value="">Žádná — stránka je v kořeni</option>
+          {parentOptions.map((option) => (
+            <option key={option.id} value={option.id}>
+              {option.title}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="flex flex-col gap-1 text-[length:14px] font-medium">
+        Pořadí (sortOrder)
+        <Input
+          type="number"
+          min={0}
+          max={9999}
+          value={sortOrder}
+          onChange={(event) => setSortOrder(event.target.value)}
+        />
+      </label>
+      <div className="flex items-center gap-3">
+        <Switch checked={isHub} onCheckedChange={(checked) => setIsHub(checked === true)} id="page-is-hub" />
+        <Label htmlFor="page-is-hub">Rozcestník pro podstránky</Label>
+      </div>
       <AudiencePicker value={groupIds} onChange={setGroupIds} />
       <div>
         <div className="mb-2 flex items-center justify-between gap-2">

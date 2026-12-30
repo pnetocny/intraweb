@@ -473,6 +473,7 @@ async function main() {
         storagePath: documentStorage,
         checksumSha256: createHash("sha256").update(documentBytes).digest("hex"),
         status: "PUBLISHED",
+        publishedAt: new Date("2026-01-15T08:00:00.000Z"),
         isQuickLink: true,
         uploadedById: authorId,
       },
@@ -482,6 +483,8 @@ async function main() {
     data: {
       title: "C4 dokument DID a Zlín",
       status: "PUBLISHED",
+      publishedAt: document.publishedAt ?? new Date("2026-01-15T08:00:00.000Z"),
+      archivedAt: null,
       isQuickLink: true,
       deletedAt: null,
       uploadedById: authorId,
@@ -511,6 +514,7 @@ async function main() {
             title: "Provozní řád",
             status: "PUBLISHED",
             publishedAt: new Date("2026-01-15T08:00:00.000Z"),
+            sortOrder: 60,
             body: [{ type: "paragraph", content: [{ type: "text", text: "Provozní řád intrawebu.", styles: {} }] }],
           },
         })
@@ -522,6 +526,7 @@ async function main() {
           status: "PUBLISHED",
           authorId,
           publishedAt: new Date("2026-01-15T08:00:00.000Z"),
+          sortOrder: 60,
         },
       });
   await prisma.contentAudience.deleteMany({ where: { entityType: "PAGE", entityId: page.id } });
@@ -531,11 +536,13 @@ async function main() {
       slug: "benefity",
       title: "Benefity a stravenky",
       text: "Přehled zaměstnaneckých benefitů a stravenkového programu.",
+      sortOrder: 10,
     },
     {
       slug: "logomanual",
       title: "Logomanuál značky Monet+ pro interní komunikaci",
       text: "Pravidla použití loga Monet+ v interních materiálech.",
+      sortOrder: 45,
     },
   ];
   for (const extra of extraPages) {
@@ -550,6 +557,7 @@ async function main() {
           title: extra.title,
           status: "PUBLISHED",
           publishedAt: new Date("2026-01-15T08:00:00.000Z"),
+          sortOrder: extra.sortOrder,
           body: [{ type: "paragraph", content: [{ type: "text", text: extra.text, styles: {} }] }],
         },
       });
@@ -563,6 +571,7 @@ async function main() {
         status: "PUBLISHED",
         authorId,
         publishedAt: new Date("2026-01-15T08:00:00.000Z"),
+        sortOrder: extra.sortOrder,
       },
     });
   }
@@ -572,6 +581,8 @@ async function main() {
     update: {
       title: "Zpětná vazba",
       status: "PUBLISHED",
+      publishedAt: new Date("2026-01-15T08:00:00.000Z"),
+      archivedAt: null,
       deletedAt: null,
       body: {
         blocks: [{ type: "paragraph", content: [{ type: "text", text: "Napište nám zpětnou vazbu.", styles: {} }] }],
@@ -586,6 +597,7 @@ async function main() {
       title: "Zpětná vazba",
       slug: "zpetna-vazba",
       status: "PUBLISHED",
+      publishedAt: new Date("2026-01-15T08:00:00.000Z"),
       authorId,
       body: {
         blocks: [{ type: "paragraph", content: [{ type: "text", text: "Napište nám zpětnou vazbu.", styles: {} }] }],
@@ -647,6 +659,8 @@ async function main() {
     update: {
       title: "Zpětná vazba z firemní akce",
       status: "PUBLISHED",
+      publishedAt: new Date("2026-01-15T08:00:00.000Z"),
+      archivedAt: null,
       deletedAt: null,
       body: eventFormBody,
       workflowConfig: eventWorkflow,
@@ -655,6 +669,7 @@ async function main() {
       title: "Zpětná vazba z firemní akce",
       slug: "zpetna-vazba-firemni-akce",
       status: "PUBLISHED",
+      publishedAt: new Date("2026-01-15T08:00:00.000Z"),
       authorId,
       body: eventFormBody,
       workflowConfig: eventWorkflow,

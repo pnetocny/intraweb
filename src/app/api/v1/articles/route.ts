@@ -1,4 +1,4 @@
-import { apiError, apiSuccess } from "@/lib/api-error";
+import { apiError, apiSuccess, NO_STORE_CACHE } from "@/lib/api-error";
 import { isRecord, readJsonBody } from "@/lib/json-body";
 import { isErrorResponse, requireModule, requireUser } from "@/lib/require-user";
 import { requireEditorAction } from "@/lib/require-editor";
@@ -33,11 +33,11 @@ export async function GET(req: Request) {
       return permission;
     }
     const data = await listManagedArticles(user);
-    return apiSuccess({ data });
+    return apiSuccess({ data }, { cacheControl: NO_STORE_CACHE });
   }
 
   const data = await listReaderArticles(user, { mandatoryOnly });
-  return apiSuccess({ data });
+  return apiSuccess({ data }, { cacheControl: NO_STORE_CACHE });
 }
 
 export async function POST(req: Request) {
@@ -91,5 +91,5 @@ export async function POST(req: Request) {
     });
   }
 
-  return apiSuccess({ data: created.article }, { status: 201 });
+  return apiSuccess({ data: created.article }, { status: 201, cacheControl: NO_STORE_CACHE });
 }

@@ -91,6 +91,10 @@ function timeZoneOffsetMs(date: Date, timeZone: string): number {
   return asUtc - date.getTime();
 }
 
+export function formatPragueDateTimeMinutes(value: Date): string {
+  return `${formatPragueDate(value)} ${formatPragueTime(value)}`;
+}
+
 export function formatPragueDateTime(value: Date): string {
   const parts = new Intl.DateTimeFormat("en-GB", {
     timeZone: PRAGUE_TIME_ZONE,

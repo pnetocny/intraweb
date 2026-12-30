@@ -71,10 +71,15 @@ export function matchesQuery(haystack: string, query: string): boolean {
   return haystack.toLocaleLowerCase("cs-CZ").includes(query.toLocaleLowerCase("cs-CZ"));
 }
 
-export function sortManagedItems<T extends { title: string; updatedAt: Date; publishedAt?: Date | null; createdAt?: Date }>(
-  items: T[],
-  sort: ManageSort,
-): T[] {
+export function sortManagedItems<
+  T extends {
+    title: string;
+    updatedAt: Date;
+    publishedAt?: Date | null;
+    createdAt?: Date;
+    sortOrder?: number;
+  },
+>(items: T[], sort: ManageSort): T[] {
   return [...items].sort((left, right) => compareManagedItems(left, right, sort));
 }
 
@@ -83,4 +88,11 @@ export const MANAGE_SORT_OPTIONS = [
   { value: "nejstarsi", label: "Nejstarší" },
   { value: "nazev", label: "Název A–Z" },
   { value: "uprava", label: "Poslední úprava" },
+  { value: "publikovano", label: "Publikováno" },
+  { value: "vytvoreno", label: "Vytvořeno" },
+];
+
+export const PAGE_MANAGE_SORT_OPTIONS = [
+  { value: "poradi", label: "Pořadí ve stromu" },
+  ...MANAGE_SORT_OPTIONS,
 ];

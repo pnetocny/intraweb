@@ -1,8 +1,9 @@
-import { apiError, apiSuccess } from "@/lib/api-error";
+import { apiError, apiSuccess, NO_STORE_CACHE } from "@/lib/api-error";
 import { isRecord, readJsonBody } from "@/lib/json-body";
 import { isErrorResponse, requireModule, requireUser } from "@/lib/require-user";
 import { requireEditorAction } from "@/lib/require-editor";
 import { runBulkContentAction, type BulkAction } from "@/features/admin/bulk-content";
+import { revalidateManageSurfaces } from "@/lib/revalidate-portal";
 
 function isBulkAction(value: unknown): value is BulkAction {
   return value === "archive" || value === "trash" || value === "restore" || value === "addTag" || value === "removeTag";
@@ -40,5 +41,6 @@ export async function POST(req: Request) {
     action: body.action,
     tag: typeof body.tag === "string" ? body.tag : undefined,
   });
-  return apiSuccess({ data: result });
+  revalidateManageSurfaces();
+  return apiSuccess({ data: result }, { cacheControl: NO_STORE_CACHE });
 }

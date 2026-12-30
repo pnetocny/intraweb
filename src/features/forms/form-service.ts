@@ -18,6 +18,7 @@ import {
   type FormWorkflowConfig,
 } from "@/features/forms/form-schema";
 import { notifyFormSubmissionSafe } from "@/lib/adapters/slack";
+import { lifecycleDatesForStatus } from "@/lib/content-lifecycle";
 
 export function canViewFormResponses(user: CurrentUser, form: { authorId: string }): boolean {
   if (!user.isActive) {
@@ -265,6 +266,13 @@ export async function updateForm(input: {
     workflowJson = workflow as unknown as Prisma.InputJsonValue;
   }
 
+  const status = input.status ?? form.status;
+  const dates = lifecycleDatesForStatus({
+    nextStatus: status,
+    previousStatus: form.status,
+    publishedAt: form.publishedAt,
+    archivedAt: form.archivedAt,
+  });
   const updated = await prisma.formDefinition.update({
     where: { id: form.id },
     data: {
@@ -275,7 +283,9 @@ export async function updateForm(input: {
           : form.slug,
       body: bodyJson ?? (form.body as Prisma.InputJsonValue),
       workflowConfig: workflowJson ?? (form.workflowConfig as Prisma.InputJsonValue),
-      status: input.status ?? form.status,
+      status,
+      publishedAt: dates.publishedAt,
+      archivedAt: dates.archivedAt,
     },
   });
   if (input.groupIds) {

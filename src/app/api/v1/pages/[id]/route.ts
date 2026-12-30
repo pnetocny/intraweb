@@ -5,8 +5,7 @@ import { isErrorResponse, requireUser } from "@/lib/require-user";
 import { requireEditorAction } from "@/lib/require-editor";
 import { hasEditorPermission } from "@/lib/permissions";
 import { prisma } from "@/lib/db";
-import { getReaderPageBySlug, updatePage } from "@/features/pages/page-service";
-import { moveContentToTrash } from "@/features/admin/trash-service";
+import { getReaderPageBySlug, trashPageWithChildren, updatePage } from "@/features/pages/page-service";
 import { isUuid } from "@/lib/uuid";
 
 function stringArray(value: unknown): string[] | undefined {
@@ -17,6 +16,16 @@ function stringArray(value: unknown): string[] | undefined {
     return [];
   }
   return value.filter((item): item is string => typeof item === "string");
+}
+
+function parentIdFromBody(value: unknown): string | null | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+  if (value === null || value === "") {
+    return null;
+  }
+  return typeof value === "string" ? value : undefined;
 }
 
 export async function GET(req: Request, context: { params: Promise<{ id: string }> }) {
@@ -65,12 +74,17 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
     body: body.body,
     groupIds: stringArray(body.groupIds),
     status: body.status === "DRAFT" || body.status === "PUBLISHED" || body.status === "ARCHIVED" ? body.status : undefined,
+    parentId: parentIdFromBody(body.parentId),
+    sortOrder: body.sortOrder,
+    isHub: typeof body.isHub === "boolean" ? body.isHub : undefined,
   });
   if (!updated.ok) {
-    return updated.issue === "not_found" ? apiError("NOT_FOUND") : apiError("VALIDATION_ERROR");
+    return updated.issue === "not_found"
+      ? apiError("NOT_FOUND")
+      : apiError("VALIDATION_ERROR", { details: [{ field: "page", issue: updated.issue }] });
   }
   revalidatePageSurfaces();
-  return apiSuccess({ data: updated.page });
+  return apiSuccess({ data: updated.page }, { cacheControl: NO_STORE_CACHE });
 }
 
 export async function DELETE(req: Request, context: { params: Promise<{ id: string }> }) {
@@ -83,10 +97,41 @@ export async function DELETE(req: Request, context: { params: Promise<{ id: stri
     return permission;
   }
   const { id } = await context.params;
-  const deleted = await moveContentToTrash({ user, entityType: "PAGE", id });
+  let childrenAction: "detach" | "reparent" | undefined;
+  let reparentToId: string | null | undefined;
+  const contentType = req.headers.get("content-type") ?? "";
+  if (contentType.includes("application/json")) {
+    const body = await readJsonBody(req);
+    if (!(body instanceof Response) && isRecord(body)) {
+      if (body.childrenAction === "detach" || body.childrenAction === "reparent") {
+        childrenAction = body.childrenAction;
+      }
+      if (typeof body.reparentToId === "string" || body.reparentToId === null) {
+        reparentToId = body.reparentToId;
+      }
+    }
+  }
+  const deleted = await trashPageWithChildren({
+    user,
+    id,
+    childrenAction,
+    reparentToId,
+  });
   if (!deleted.ok) {
-    return deleted.issue === "forbidden" ? apiError("FORBIDDEN") : apiError("NOT_FOUND");
+    if (deleted.issue === "forbidden") {
+      return apiError("FORBIDDEN");
+    }
+    if (deleted.issue === "not_found") {
+      return apiError("NOT_FOUND");
+    }
+    return apiError("VALIDATION_ERROR", {
+      details: [{ field: "childrenAction", issue: deleted.issue }],
+      message:
+        deleted.issue === "children_action_required"
+          ? "Rozcestník má podstránky. Zvolte, zda je uvolnit, nebo přeřadit."
+          : undefined,
+    });
   }
   revalidatePageSurfaces();
-  return apiSuccess({ data: { id } });
+  return apiSuccess({ data: { id } }, { cacheControl: NO_STORE_CACHE });
 }

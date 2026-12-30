@@ -9,6 +9,7 @@ import { syncArticleIndexSafe, syncDocumentIndexSafe } from "@/lib/rag/lifecycle
 import { moveContentToTrash, restoreContentFromTrash } from "@/features/admin/trash-service";
 import type { CurrentUser } from "@/lib/current-user";
 import { isUuid } from "@/lib/uuid";
+import { lifecycleDatesForStatus } from "@/lib/content-lifecycle";
 
 export type BulkModule = "articles" | "documents" | "pages";
 export type BulkAction = "archive" | "trash" | "restore" | "addTag" | "removeTag" | "publish" | "draft";
@@ -129,6 +130,15 @@ async function applyBulkItem(input: {
   tag: string;
 }): Promise<"updated" | string> {
   if (input.action === "trash") {
+    if (input.module === "pages") {
+      const { trashPageWithChildren } = await import("@/features/pages/page-service");
+      const moved = await trashPageWithChildren({
+        user: input.user,
+        id: input.id,
+        childrenAction: "detach",
+      });
+      return moved.ok ? "updated" : moved.issue;
+    }
     const moved = await moveContentToTrash({
       user: input.user,
       entityType: trashEntity(input.module),
@@ -168,7 +178,16 @@ async function applyBulkItem(input: {
       if (page.status === "ARCHIVED") {
         return "already_archived";
       }
-      await prisma.page.update({ where: { id: page.id }, data: { status: "ARCHIVED" } });
+      const dates = lifecycleDatesForStatus({
+        nextStatus: "ARCHIVED",
+        previousStatus: page.status,
+        publishedAt: page.publishedAt,
+        archivedAt: page.archivedAt,
+      });
+      await prisma.page.update({
+        where: { id: page.id },
+        data: { status: "ARCHIVED", publishedAt: dates.publishedAt, archivedAt: dates.archivedAt },
+      });
       await writeAuditLog({
         actorId: input.user.id,
         action: "PAGE_ARCHIVE",
@@ -178,9 +197,15 @@ async function applyBulkItem(input: {
       return "updated";
     }
     if (input.action === "publish") {
+      const dates = lifecycleDatesForStatus({
+        nextStatus: "PUBLISHED",
+        previousStatus: page.status,
+        publishedAt: page.publishedAt,
+        archivedAt: page.archivedAt,
+      });
       await prisma.page.update({
         where: { id: page.id },
-        data: { status: "PUBLISHED", publishedAt: page.publishedAt ?? new Date() },
+        data: { status: "PUBLISHED", publishedAt: dates.publishedAt, archivedAt: dates.archivedAt },
       });
       await writeAuditLog({
         actorId: input.user.id,
@@ -191,7 +216,16 @@ async function applyBulkItem(input: {
       return "updated";
     }
     if (input.action === "draft") {
-      await prisma.page.update({ where: { id: page.id }, data: { status: "DRAFT" } });
+      const dates = lifecycleDatesForStatus({
+        nextStatus: "DRAFT",
+        previousStatus: page.status,
+        publishedAt: page.publishedAt,
+        archivedAt: page.archivedAt,
+      });
+      await prisma.page.update({
+        where: { id: page.id },
+        data: { status: "DRAFT", publishedAt: dates.publishedAt, archivedAt: dates.archivedAt },
+      });
       await writeAuditLog({
         actorId: input.user.id,
         action: "PAGE_DRAFT",
@@ -227,7 +261,16 @@ async function applyBulkItem(input: {
       if (article.status === "ARCHIVED") {
         return "already_archived";
       }
-      await prisma.article.update({ where: { id: article.id }, data: { status: "ARCHIVED" } });
+      const dates = lifecycleDatesForStatus({
+        nextStatus: "ARCHIVED",
+        previousStatus: article.status,
+        publishedAt: article.publishedAt,
+        archivedAt: article.archivedAt,
+      });
+      await prisma.article.update({
+        where: { id: article.id },
+        data: { status: "ARCHIVED", publishedAt: dates.publishedAt, archivedAt: dates.archivedAt },
+      });
       await syncArticleIndexSafe(article.id, input.user.id);
       await writeAuditLog({
         actorId: input.user.id,
@@ -266,7 +309,16 @@ async function applyBulkItem(input: {
     if (document.status === "ARCHIVED") {
       return "already_archived";
     }
-    await prisma.document.update({ where: { id: document.id }, data: { status: "ARCHIVED" } });
+    const dates = lifecycleDatesForStatus({
+      nextStatus: "ARCHIVED",
+      previousStatus: document.status,
+      publishedAt: document.publishedAt,
+      archivedAt: document.archivedAt,
+    });
+    await prisma.document.update({
+      where: { id: document.id },
+      data: { status: "ARCHIVED", publishedAt: dates.publishedAt, archivedAt: dates.archivedAt },
+    });
     await syncDocumentIndexSafe(document.id, input.user.id);
     await writeAuditLog({
       actorId: input.user.id,

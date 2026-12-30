@@ -1,9 +1,10 @@
-import { apiError, apiSuccess } from "@/lib/api-error";
+import { apiError, apiSuccess, NO_STORE_CACHE } from "@/lib/api-error";
 import { isRecord, readJsonBody } from "@/lib/json-body";
 import { isErrorResponse, requireModule, requireUser } from "@/lib/require-user";
 import { requireEditorAction } from "@/lib/require-editor";
 import { hasEditorPermission } from "@/lib/permissions";
 import { getManagedDocument, softDeleteDocument, updateDocument } from "@/features/documents/document-service";
+import { revalidateManageSurfaces } from "@/lib/revalidate-portal";
 
 export async function GET(req: Request, context: { params: Promise<{ id: string }> }) {
   const user = await requireUser(req);
@@ -23,7 +24,7 @@ export async function GET(req: Request, context: { params: Promise<{ id: string 
   if (!document) {
     return apiError("NOT_FOUND");
   }
-  return apiSuccess({ data: document });
+  return apiSuccess({ data: document }, { cacheControl: NO_STORE_CACHE });
 }
 
 function stringArray(value: unknown): string[] | undefined {
@@ -93,7 +94,8 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
   }
   const { storagePath: _storagePath, ...publicDocument } = updated.document;
   void _storagePath;
-  return apiSuccess({ data: publicDocument });
+  revalidateManageSurfaces();
+  return apiSuccess({ data: publicDocument }, { cacheControl: NO_STORE_CACHE });
 }
 
 export async function DELETE(req: Request, context: { params: Promise<{ id: string }> }) {
@@ -114,5 +116,5 @@ export async function DELETE(req: Request, context: { params: Promise<{ id: stri
   if (!deleted) {
     return apiError("NOT_FOUND");
   }
-  return apiSuccess({ data: { id } });
+  return apiSuccess({ data: { id } }, { cacheControl: NO_STORE_CACHE });
 }
