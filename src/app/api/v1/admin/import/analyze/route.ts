@@ -5,7 +5,11 @@ import { isModuleEnabled } from "@/lib/modules";
 import { canAccessContentImport } from "@/lib/permissions";
 import { GeminiConfigError } from "@/lib/adapters/gemini";
 import { AnalyzeImportRequestSchema } from "@/features/import/import-schema";
-import { analyzeImportContent } from "@/features/import/import-analyzer";
+import {
+  ImportAnalyzeError,
+  analyzeImportContent,
+  formatGeminiErrorCzech,
+} from "@/features/import/import-analyzer";
 
 export async function POST(req: Request) {
   const user = await requireUser(req);
@@ -41,11 +45,19 @@ export async function POST(req: Request) {
     });
     return apiSuccess({ data: result }, { cacheControl: NO_STORE_CACHE });
   } catch (error) {
-    if (error instanceof GeminiConfigError) {
-      return apiError("INTEGRATION_UNAVAILABLE", {
+    if (error instanceof ImportAnalyzeError) {
+      return apiError(error.code, {
         message: error.message,
+        details: error.details,
       });
     }
-    return apiError("INTERNAL_ERROR");
+    if (error instanceof GeminiConfigError) {
+      return apiError("INTEGRATION_UNAVAILABLE", {
+        message: formatGeminiErrorCzech(error),
+      });
+    }
+    return apiError("INTERNAL_ERROR", {
+      message: "Rozbor obsahu se nepodařilo dokončit. Zkuste to prosím znovu.",
+    });
   }
 }

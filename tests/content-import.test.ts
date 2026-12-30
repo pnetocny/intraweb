@@ -11,7 +11,12 @@ import {
   detectAttachmentHints,
   extractAndClassifyLinks,
 } from "@/features/import/import-links";
-import { findPossibleDuplicatePage } from "@/features/import/import-analyzer";
+import {
+  enforceSplitStrategy,
+  findPossibleDuplicatePage,
+  formatGeminiErrorCzech,
+  type LoadedImportContext,
+} from "@/features/import/import-analyzer";
 import { POST as analyzeImportRoute } from "@/app/api/v1/admin/import/analyze/route";
 import { POST as commitImportRoute } from "@/app/api/v1/admin/import/commit/route";
 import { POST as parseFileRoute } from "@/app/api/v1/admin/import/parse-file/route";
@@ -145,7 +150,7 @@ afterEach(async () => {
     await prisma.auditLog.deleteMany({
       where: {
         actorId: { in: actors },
-        action: "CONTENT_IMPORT_COMMIT",
+        action: { in: ["CONTENT_IMPORT_COMMIT", "CONTENT_IMPORT_APPEND"] },
       },
     });
   }
@@ -230,8 +235,8 @@ describe("Import obsahu — klasifikátor URL, nebezpečné odkazy a připomenut
 
   it("rozpozná podobnou existující stránku (benefity vs. benefity-pro-zamestnance)", () => {
     const duplicate = findPossibleDuplicatePage("Benefity pro zaměstnance", "benefity-pro-zamestnance", [
-      { id: "11111111-1111-4111-8111-111111111111", title: "Benefity", slug: "benefity", parentId: null, isHub: true },
-      { id: "22222222-2222-4222-8222-222222222222", title: "IT podpora", slug: "it-podpora", parentId: null, isHub: false },
+      { id: "11111111-1111-4111-8111-111111111111", title: "Benefity", slug: "benefity", parentId: null, isHub: true, status: "PUBLISHED" },
+      { id: "22222222-2222-4222-8222-222222222222", title: "IT podpora", slug: "it-podpora", parentId: null, isHub: false, status: "PUBLISHED" },
     ]);
     expect(duplicate?.slug).toBe("benefity");
   });
@@ -630,5 +635,490 @@ describe("Import obsahu — MOCK analýza bez klíče, LIVE fail-closed, duplici
       orderBy: { createdAt: "desc" },
     });
     expect(audit).not.toBeNull();
+  });
+});
+
+describe("Import obsahu — české chyby Gemini, strategie dělení, post-validace a APPEND_TO_EXISTING", () => {
+  it("překládá chyby Gemini API (402/kredit, 429, 401/403, timeout, ostatní) do krátké češtiny bez syrového JSONu", () => {
+    expect(
+      formatGeminiErrorCzech({
+        status: 402,
+        message: '{"error":{"code":402,"status":"RESOURCE_EXHAUSTED","message":"Prepayment credits exhausted"}}',
+      }),
+    ).toBe("Vyčerpaný předplacený kredit Gemini API — zkontrolujte fakturaci v Google AI Studio.");
+
+    expect(
+      formatGeminiErrorCzech(
+        new Error('429 RESOURCE_EXHAUSTED: Prepayment credit balance is zero'),
+      ),
+    ).toBe("Vyčerpaný předplacený kredit Gemini API — zkontrolujte fakturaci v Google AI Studio.");
+
+    expect(formatGeminiErrorCzech({ status: 429, message: "Too Many Requests / quota exceeded" })).toBe(
+      "Překročen limit dotazů Gemini API (rate limit / kvóta). Chvíli počkejte a zkuste to znovu.",
+    );
+
+    expect(formatGeminiErrorCzech({ status: 403, message: "API_KEY_INVALID" })).toBe(
+      "API klíč Gemini byl odmítnut nebo nemá oprávnění.",
+    );
+
+    const timeoutErr = new Error("The operation was aborted due to timeout");
+    timeoutErr.name = "TimeoutError";
+    expect(formatGeminiErrorCzech(timeoutErr)).toContain("GEMINI_TIMEOUT_MS");
+
+    const unknownMsg = formatGeminiErrorCzech(
+      new Error('{"error":{"code":500,"detail":"internal secret AIzaSyFakeKey123"}}'),
+    );
+    expect(unknownMsg).not.toContain("{");
+    expect(unknownMsg).not.toContain("AIzaSyFakeKey123");
+  });
+
+  it("tvrdá serverová post-validace vynutí SINGLE_PAGE, SUBPAGES_UNDER_PARENT i SPLIT_INTO_EXISTING_PAGES i proti neposlušnému výstupu LLM", () => {
+    const pageA = {
+      id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1",
+      title: "Stravenky",
+      slug: "stravenky",
+      parentId: null,
+      isHub: false,
+      status: "DRAFT" as const,
+    };
+    const pageB = {
+      id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb2",
+      title: "MultiSport",
+      slug: "multisport",
+      parentId: null,
+      isHub: false,
+      status: "PUBLISHED" as const,
+    };
+    const hubParent = {
+      id: "cccccccc-cccc-4ccc-8ccc-ccccccccccc3",
+      title: "Benefity",
+      slug: "benefity",
+      parentId: null,
+      isHub: true,
+      status: "PUBLISHED" as const,
+    };
+
+    const fakeContext: LoadedImportContext = {
+      pages: [pageA, pageB, hubParent],
+      categories: [{ id: "dddddddd-dddd-4ddd-8ddd-ddddddddddd4", slug: "hr", name: "HR" }],
+      tags: [{ id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeee5", slug: "benefity", name: "Benefity" }],
+      capabilities: {
+        canCreatePages: true,
+        canEditPages: true,
+        canPublishPages: true,
+        canCreateNews: true,
+        canCreateDocuments: true,
+        newsModuleEnabled: true,
+        documentsModuleEnabled: true,
+      },
+      canTargetPages: true,
+      canTargetNews: true,
+    };
+
+    const baseItem = {
+      suggestedParentId: null,
+      suggestedParentTempId: null,
+      suggestedParentTitle: null,
+      possibleDuplicatePageId: null,
+      possibleDuplicatePageTitle: null,
+      possibleDuplicatePageSlug: null,
+      summary: "Shrnutí",
+      categoryId: null,
+      categoryName: null,
+      tags: [],
+      confidence: "high" as const,
+      reason: "Důvod",
+      detectedLinks: [],
+      attachmentHints: [],
+    };
+
+    // 1. SINGLE_PAGE sloučí 2 položky (vč. NEW_HUB) do jediné NEW_PAGE a přezkoumá BLOCKED_UNSAFE
+    const singleResult = enforceSplitStrategy({
+      items: [
+        { ...baseItem, clientId: "i1", targetType: "NEW_HUB", title: "Hlavní", slug: "hlavni", contentMarkdown: "Úvod." },
+        {
+          ...baseItem,
+          clientId: "i2",
+          targetType: "NEW_PAGE",
+          title: "Podsekce",
+          slug: "podsekce",
+          contentMarkdown: "Detail a [xss](javascript:alert(1)).",
+        },
+      ],
+      request: {
+        sourceText: "Úvod",
+        defaultTopic: "",
+        defaultParentPageId: null,
+        splitStrategy: "SINGLE_PAGE",
+        targetExistingPageIds: [],
+        userInstructions: "",
+        preserveSourceText: true,
+      },
+      context: fakeContext,
+      targetPages: [],
+    });
+    expect(singleResult.items).toHaveLength(1);
+    expect(singleResult.items[0]?.targetType).toBe("NEW_PAGE");
+    expect(singleResult.strategyAppliedNote).toBeTruthy();
+    expect(
+      singleResult.items[0]?.detectedLinks.some((link) => link.kind === "BLOCKED_UNSAFE"),
+    ).toBe(true);
+
+    // 2. SUBPAGES_UNDER_PARENT odstraní NEW_HUB a přemapuje pod rodiče
+    const subpagesResult = enforceSplitStrategy({
+      items: [
+        { ...baseItem, clientId: "h1", targetType: "NEW_HUB", title: "Hub", slug: "hub", contentMarkdown: "Hub" },
+        { ...baseItem, clientId: "p1", targetType: "NEW_PAGE", title: "Karta 1", slug: "karta-1", contentMarkdown: "Text 1" },
+      ],
+      request: {
+        sourceText: "Text 1",
+        defaultTopic: "",
+        defaultParentPageId: hubParent.id,
+        splitStrategy: "SUBPAGES_UNDER_PARENT",
+        targetExistingPageIds: [],
+        userInstructions: "",
+        preserveSourceText: true,
+      },
+      context: fakeContext,
+      targetPages: [],
+    });
+    expect(subpagesResult.items).toHaveLength(1);
+    expect(subpagesResult.items[0]?.targetType).toBe("NEW_SUBPAGE_OF_EXISTING");
+    expect(subpagesResult.items[0]?.suggestedParentId).toBe(hubParent.id);
+
+    // 3. SPLIT_INTO_EXISTING_PAGES nepustí NEW_PAGE, zachová pořadí 2 vybraných stránek a sloučí nadbytečný text s unmatchedWarning
+    const existingResult = enforceSplitStrategy({
+      items: [
+        {
+          ...baseItem,
+          clientId: "m1",
+          targetType: "EXISTING_PAGE",
+          targetPageId: pageA.id,
+          title: "Stravenky",
+          slug: "stravenky",
+          contentMarkdown: "Paušál 120 Kč.",
+        },
+        {
+          ...baseItem,
+          clientId: "m2",
+          targetType: "NEW_PAGE",
+          title: "Nechtěná nová stránka",
+          slug: "nechtena",
+          contentMarkdown: "Extra text [bad](javascript:alert(1)) a [doc](https://docs.google.com/document/d/1/edit).",
+        },
+      ],
+      request: {
+        sourceText: "Paušál 120 Kč. Extra text.",
+        defaultTopic: "",
+        defaultParentPageId: null,
+        splitStrategy: "SPLIT_INTO_EXISTING_PAGES",
+        targetExistingPageIds: [pageA.id, pageB.id],
+        userInstructions: "",
+        preserveSourceText: true,
+      },
+      context: fakeContext,
+      targetPages: [
+        { id: pageA.id, title: pageA.title, slug: pageA.slug, status: pageA.status, headings: [], excerpt: "" },
+        { id: pageB.id, title: pageB.title, slug: pageB.slug, status: pageB.status, headings: [], excerpt: "" },
+      ],
+    });
+    expect(existingResult.items).toHaveLength(2);
+    expect(existingResult.items.map((item) => item.targetPageId)).toEqual([pageA.id, pageB.id]);
+    expect(existingResult.items.every((item) => item.targetType === "EXISTING_PAGE")).toBe(true);
+    expect(existingResult.items[1]?.unmatchedWarning).toBe(true);
+    expect(existingResult.items[1]?.contentMarkdown).toContain("Extra text");
+    expect(existingResult.strategyAppliedNote).toBeTruthy();
+    expect(
+      existingResult.items[1]?.detectedLinks.some((link) => link.kind === "BLOCKED_UNSAFE"),
+    ).toBe(true);
+    expect(
+      existingResult.items[1]?.detectedLinks.some((link) => link.kind === "GOOGLE_DRIVE_DOC"),
+    ).toBe(true);
+  });
+
+  it("SPLIT_INTO_EXISTING_PAGES v MOCK režimu, COPY_ONLY bez zápisu do DB a bezpečné APPEND_TO_EXISTING s potvrzením a AuditLogem", async () => {
+    const admin = await requireIdentity("t5@intraweb.local");
+    const editor = await requireIdentity("t4@intraweb.local");
+    createdAuditActorIds.push(admin.id, editor.id);
+    process.env.GEMINI_MODE = "mock";
+    process.env.GEMINI_API_KEY = "";
+
+    const draftTarget = await prisma.page.create({
+      data: {
+        title: "QA Cíl Stravenky",
+        slug: `qa-cil-stravenky-${Date.now()}`,
+        body: [
+          { type: "paragraph", content: [{ type: "text", text: "Původní blok konceptu", styles: {} }] },
+        ],
+        status: "DRAFT",
+        authorId: admin.id,
+      },
+    });
+    const publishedTarget = await prisma.page.create({
+      data: {
+        title: "QA Cíl MultiSport",
+        slug: `qa-cil-multisport-${Date.now()}`,
+        body: [
+          { type: "paragraph", content: [{ type: "text", text: "Původní publikovaný blok", styles: {} }] },
+        ],
+        status: "PUBLISHED",
+        publishedAt: new Date(),
+        authorId: admin.id,
+      },
+    });
+    const deletedTarget = await prisma.page.create({
+      data: {
+        title: "QA Smazaný cíl",
+        slug: `qa-smazany-cil-${Date.now()}`,
+        body: [],
+        status: "DRAFT",
+        deletedAt: new Date(),
+        authorId: admin.id,
+      },
+    });
+    createdPageIds.push(draftTarget.id, publishedTarget.id, deletedTarget.id);
+
+    authState.user = admin;
+
+    // 1. Prázdné targetExistingPageIds -> 422
+    const emptyTargetsRes = await analyzeImportRoute(
+      new Request("http://localhost:3000/api/v1/admin/import/analyze", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          sourceText: "Text",
+          splitStrategy: "SPLIT_INTO_EXISTING_PAGES",
+          targetExistingPageIds: [],
+        }),
+      }),
+    );
+    expect(emptyTargetsRes.status).toBe(422);
+
+    // 2. Smazaná cílová stránka (deletedAt != null) -> 422
+    const deletedTargetRes = await analyzeImportRoute(
+      new Request("http://localhost:3000/api/v1/admin/import/analyze", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          sourceText: "Text",
+          splitStrategy: "SPLIT_INTO_EXISTING_PAGES",
+          targetExistingPageIds: [deletedTarget.id],
+        }),
+      }),
+    );
+    expect(deletedTargetRes.status).toBe(422);
+
+    // 3. MOCK analýza rozdělí text přesně mezi 2 vybrané existující stránky
+    const splitRes = await analyzeImportRoute(
+      new Request("http://localhost:3000/api/v1/admin/import/analyze", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          sourceText: [
+            "## Stravenky a příspěvek na stravování",
+            "Každý zaměstnanec dostává stravenkový paušál.",
+            "## MultiSport karta pro sport",
+            "Kartu MultiSport objednáte přes HR.",
+          ].join("\n\n"),
+          splitStrategy: "SPLIT_INTO_EXISTING_PAGES",
+          targetExistingPageIds: [draftTarget.id, publishedTarget.id],
+          userInstructions: "Rozděl přesně podle tématu.",
+          preserveSourceText: true,
+        }),
+      }),
+    );
+    expect(splitRes.status).toBe(200);
+    const splitData = (await splitRes.json()) as { data: AnalyzeImportResponse };
+    expect(splitData.data.splitStrategy).toBe("SPLIT_INTO_EXISTING_PAGES");
+    expect(splitData.data.items).toHaveLength(2);
+    expect(splitData.data.items.map((item) => item.targetPageId)).toEqual([
+      draftTarget.id,
+      publishedTarget.id,
+    ]);
+    expect(splitData.data.items.every((item) => item.targetType === "EXISTING_PAGE")).toBe(true);
+
+    // 4. COPY_ONLY nic neuloží do DB
+    const copyRes = await commitImportRoute(
+      new Request("http://localhost:3000/api/v1/admin/import/commit", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          items: [
+            {
+              clientId: "copy-1",
+              targetType: "EXISTING_PAGE",
+              targetPageId: draftTarget.id,
+              existingPageAction: "COPY_ONLY",
+              title: draftTarget.title,
+              contentMarkdown: "Nový text jen ke zkopírování.",
+            },
+          ],
+        }),
+      }),
+    );
+    expect(copyRes.status).toBe(201);
+    const copyPayload = (await copyRes.json()) as { data: CommitImportResponse };
+    expect(copyPayload.data.copyOnlyPages).toHaveLength(1);
+    expect(copyPayload.data.appendedPages).toHaveLength(0);
+    const draftAfterCopy = await prisma.page.findUnique({ where: { id: draftTarget.id } });
+    expect(JSON.stringify(draftAfterCopy?.body)).not.toContain("Nový text jen ke zkopírování");
+
+    // 5. APPEND_TO_EXISTING na PUBLISHED bez confirmAppendToPublished -> 422
+    const unconfirmedRes = await commitImportRoute(
+      new Request("http://localhost:3000/api/v1/admin/import/commit", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          items: [
+            {
+              clientId: "append-pub-fail",
+              targetType: "EXISTING_PAGE",
+              targetPageId: publishedTarget.id,
+              existingPageAction: "APPEND_TO_EXISTING",
+              confirmAppendToPublished: false,
+              title: publishedTarget.title,
+              contentMarkdown: "Připojený text bez potvrzení.",
+            },
+          ],
+        }),
+      }),
+    );
+    expect(unconfirmedRes.status).toBe(422);
+
+    // 6. EDITOR s pages.canEdit (bez pages.canPublish) nesmí připojit k PUBLISHED (403), ale smí k DRAFT (201)
+    authState.user = {
+      ...editor,
+      editorPermissions: [
+        {
+          moduleKey: "pages",
+          canView: true,
+          canCreate: false,
+          canEdit: true,
+          canPublish: false,
+          canDelete: false,
+          canManage: false,
+          canMarkMandatory: false,
+          canViewReceipts: false,
+        },
+      ],
+    };
+
+    const editorPubDenied = await commitImportRoute(
+      new Request("http://localhost:3000/api/v1/admin/import/commit", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          items: [
+            {
+              clientId: "ed-pub",
+              targetType: "EXISTING_PAGE",
+              targetPageId: publishedTarget.id,
+              existingPageAction: "APPEND_TO_EXISTING",
+              confirmAppendToPublished: true,
+              title: publishedTarget.title,
+              contentMarkdown: "Text od editora bez publish práva.",
+            },
+          ],
+        }),
+      }),
+    );
+    expect(editorPubDenied.status).toBe(403);
+
+    const editorDraftOk = await commitImportRoute(
+      new Request("http://localhost:3000/api/v1/admin/import/commit", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          items: [
+            {
+              clientId: "ed-draft",
+              targetType: "EXISTING_PAGE",
+              targetPageId: draftTarget.id,
+              existingPageAction: "APPEND_TO_EXISTING",
+              appendWithDivider: true,
+              title: draftTarget.title,
+              contentMarkdown: "Připojený obsah pro koncept.",
+            },
+          ],
+        }),
+      }),
+    );
+    expect(editorDraftOk.status).toBe(201);
+
+    // 7. ADMIN s confirmAppendToPublished: true připojí k PUBLISHED bez přepsání původních bloků + zapíše AuditLog
+    authState.user = admin;
+    const adminPubOk = await commitImportRoute(
+      new Request("http://localhost:3000/api/v1/admin/import/commit", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          items: [
+            {
+              clientId: "admin-pub",
+              targetType: "EXISTING_PAGE",
+              targetPageId: publishedTarget.id,
+              existingPageAction: "APPEND_TO_EXISTING",
+              confirmAppendToPublished: true,
+              appendWithDivider: true,
+              title: publishedTarget.title,
+              contentMarkdown:
+                "Doplněné podmínky MultiSport a [odkaz](https://www.multisport.cz) + [xss](javascript:alert(1)).",
+              linkDecisions: [
+                { url: "https://www.multisport.cz", label: "odkaz", action: "keep" },
+                { url: "javascript:alert(1)", label: "xss", action: "remove" },
+              ],
+            },
+          ],
+        }),
+      }),
+    );
+    expect(adminPubOk.status).toBe(201);
+    const adminPubData = (await adminPubOk.json()) as { data: CommitImportResponse };
+    expect(adminPubData.data.appendedPages).toHaveLength(1);
+    expect(adminPubData.data.appendedPages[0]?.existingBlockCount).toBe(1);
+    expect(adminPubData.data.appendedPages[0]?.addedBlockCount).toBeGreaterThanOrEqual(2);
+
+    const refreshedPublished = await prisma.page.findUnique({ where: { id: publishedTarget.id } });
+    expect(refreshedPublished?.status).toBe("PUBLISHED");
+    expect(refreshedPublished?.slug).toBe(publishedTarget.slug);
+    expect(refreshedPublished?.title).toBe(publishedTarget.title);
+    const serializedBody = JSON.stringify(refreshedPublished?.body);
+    expect(serializedBody).toContain("Původní publikovaný blok");
+    expect(serializedBody).toContain('"type":"divider"');
+    expect(serializedBody).toContain("Doplněné podmínky MultiSport");
+    expect(serializedBody).not.toContain("javascript:");
+
+    const appendAudit = await prisma.auditLog.findFirst({
+      where: {
+        actorId: admin.id,
+        action: "CONTENT_IMPORT_APPEND",
+        entityType: "PAGE",
+        entityId: publishedTarget.id,
+      },
+      orderBy: { createdAt: "desc" },
+    });
+    expect(appendAudit).not.toBeNull();
+    expect(appendAudit?.payload).toMatchObject({
+      existingBlockCount: 1,
+      previousStatus: "PUBLISHED",
+    });
+
+    // 8. SINGLE_ARTICLE s vypnutým modulem news -> 404 MODULE_DISABLED
+    await prisma.moduleConfig.update({ where: { moduleKey: "news" }, data: { enabled: false } });
+    try {
+      const singleArticleDisabled = await analyzeImportRoute(
+        new Request("http://localhost:3000/api/v1/admin/import/analyze", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            sourceText: "# Novinka",
+            splitStrategy: "SINGLE_ARTICLE",
+          }),
+        }),
+      );
+      expect(singleArticleDisabled.status).toBe(404);
+    } finally {
+      await prisma.moduleConfig.update({ where: { moduleKey: "news" }, data: { enabled: true } });
+    }
   });
 });

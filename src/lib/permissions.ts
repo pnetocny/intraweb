@@ -218,6 +218,20 @@ export function canCreateImportedPage(user: AccessUser | null | undefined): bool
   return user.role === "ADMIN" || hasEditorPermission(user, "pages", "canCreate");
 }
 
+export function canEditImportedPage(user: AccessUser | null | undefined): boolean {
+  if (!user || user.isActive !== true) {
+    return false;
+  }
+  return user.role === "ADMIN" || hasEditorPermission(user, "pages", "canEdit");
+}
+
+export function canPublishImportedPage(user: AccessUser | null | undefined): boolean {
+  if (!user || user.isActive !== true) {
+    return false;
+  }
+  return user.role === "ADMIN" || hasEditorPermission(user, "pages", "canPublish");
+}
+
 export function canCreateImportedArticle(
   user: AccessUser | null | undefined,
   newsModuleEnabled: boolean,

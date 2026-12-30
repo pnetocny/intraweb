@@ -1,8 +1,11 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import {
   AlertTriangle,
+  Check,
+  Copy,
   ExternalLink,
   FileWarning,
   FolderTree,
@@ -12,6 +15,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -21,11 +25,14 @@ import { slugifyTitle } from "@/lib/slug";
 import {
   CONFIDENCE_LABELS,
   LINK_KIND_LABELS,
+  PAGE_STATUS_LABELS,
   TARGET_TYPE_LABELS,
   type ImportCapabilities,
   type ImportContextCategory,
   type ImportContextPage,
+  type ImportExistingPageAction,
   type ImportLinkAction,
+  type ImportPageStatus,
   type ImportTargetType,
   type ProposedImportItem,
 } from "@/features/import/import-schema";
@@ -36,10 +43,13 @@ export type EditableImportItem = ProposedImportItem & {
   parentChoice: string;
   groupIds: string[];
   linkActions: Record<string, ImportLinkAction>;
+  existingPageAction: ImportExistingPageAction;
+  confirmAppendToPublished: boolean;
+  appendWithDivider: boolean;
 };
 
 export function buildParentChoiceFromProposal(item: ProposedImportItem): string {
-  if (item.targetType === "NEW_ARTICLE") {
+  if (item.targetType === "NEW_ARTICLE" || item.targetType === "EXISTING_PAGE") {
     return "";
   }
   if (item.suggestedParentId) {
@@ -59,10 +69,13 @@ export function buildEditableImportItem(item: ProposedImportItem): EditableImpor
   }
   return {
     ...item,
-    selected: true,
+    selected: item.targetType === "EXISTING_PAGE" ? item.contentMarkdown.trim().length > 0 : true,
     parentChoice: buildParentChoiceFromProposal(item),
     groupIds: [],
     linkActions,
+    existingPageAction: "COPY_ONLY",
+    confirmAppendToPublished: false,
+    appendWithDivider: true,
   };
 }
 
@@ -74,6 +87,16 @@ function confidenceBadgeClass(confidence: ProposedImportItem["confidence"]): str
     return "border-[var(--status-info)] bg-[var(--status-info-bg)] text-[var(--status-info)]";
   }
   return "border-[var(--status-warning)] bg-[var(--status-warning-bg)] text-[var(--status-warning)]";
+}
+
+function pageStatusBadgeClass(status: ImportPageStatus): string {
+  if (status === "PUBLISHED") {
+    return "border-[var(--status-success)] bg-[var(--status-success-bg)] text-[var(--status-success)]";
+  }
+  if (status === "ARCHIVED") {
+    return "border-[var(--status-warning)] bg-[var(--status-warning-bg)] text-[var(--status-warning)]";
+  }
+  return "border-[var(--border)] bg-[var(--surface-muted)] text-[var(--text-primary)]";
 }
 
 function linkKindBadgeClass(kind: ProposedImportItem["detectedLinks"][number]["kind"]): string {
@@ -107,6 +130,9 @@ export function ImportItemCard({
   categories: ImportContextCategory[];
   onChange: (next: EditableImportItem) => void;
 }) {
+  const [copied, setCopied] = useState(false);
+
+  const isExistingPage = item.targetType === "EXISTING_PAGE";
   const isArticle = item.targetType === "NEW_ARTICLE";
   const availableTargetTypes: ImportTargetType[] = [];
   if (capabilities.canCreatePages) {
@@ -120,6 +146,11 @@ export function ImportItemCard({
   const blockedCount = item.detectedLinks.filter(
     (link) => !link.safe || link.kind === "BLOCKED_UNSAFE",
   ).length;
+
+  const targetStatus: ImportPageStatus = item.targetPageStatus ?? "DRAFT";
+  const canAppendToTarget =
+    capabilities.canEditPages &&
+    (targetStatus !== "PUBLISHED" || capabilities.canPublishPages);
 
   function updateField<K extends keyof EditableImportItem>(
     key: K,
@@ -138,7 +169,6 @@ export function ImportItemCard({
       return;
     }
     if (nextType === "NEW_HUB") {
-      // Avoid pointing a new hub to itself
       const nextParent =
         item.parentChoice === `new:${item.clientId}` ? "" : item.parentChoice;
       onChange({
@@ -165,6 +195,16 @@ export function ImportItemCard({
     });
   }
 
+  async function handleCopyMarkdown() {
+    try {
+      await navigator.clipboard.writeText(item.contentMarkdown);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // Clipboard API nemusí být k dispozici
+    }
+  }
+
   return (
     <article
       className="min-w-0 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface-raised)] p-4 sm:p-5"
@@ -177,14 +217,16 @@ export function ImportItemCard({
             checked={item.selected}
             onChange={(event) => updateField("selected", event.target.checked)}
             className="mt-1"
-            aria-label={`Importovat položku ${item.title}`}
+            aria-label={`Zahrnout položku ${item.title}`}
           />
           <span className="min-w-0">
             <span className="block text-[length:16px] font-semibold leading-6 text-[var(--text-primary)] break-words">
               {index + 1}. {item.title || "Bez názvu"}
             </span>
             <span className="block text-[length:12px] text-[var(--text-muted)]">
-              Importovat jako koncept ({TARGET_TYPE_LABELS[item.targetType]})
+              {isExistingPage
+                ? `Cílová existující stránka (/stranky/${item.targetPageSlug ?? item.slug})`
+                : `Importovat jako koncept (${TARGET_TYPE_LABELS[item.targetType]})`}
             </span>
           </span>
         </label>
@@ -193,12 +235,26 @@ export function ImportItemCard({
           <Badge variant="outline" className={confidenceBadgeClass(item.confidence)}>
             {CONFIDENCE_LABELS[item.confidence]}
           </Badge>
-          <Badge
-            variant="outline"
-            className="border-[var(--border)] bg-[var(--surface-muted)] text-[var(--text-primary)]"
-          >
-            Koncept
-          </Badge>
+          {isExistingPage ? (
+            <>
+              <Badge
+                variant="outline"
+                className="border-[var(--brand-accent)] bg-[var(--surface-muted)] text-[var(--text-primary)]"
+              >
+                Existující stránka
+              </Badge>
+              <Badge variant="outline" className={pageStatusBadgeClass(targetStatus)}>
+                {PAGE_STATUS_LABELS[targetStatus]}
+              </Badge>
+            </>
+          ) : (
+            <Badge
+              variant="outline"
+              className="border-[var(--border)] bg-[var(--surface-muted)] text-[var(--text-primary)]"
+            >
+              Koncept
+            </Badge>
+          )}
         </div>
       </div>
 
@@ -211,8 +267,23 @@ export function ImportItemCard({
         </p>
       </div>
 
-      {/* Possible duplicate page warning */}
-      {item.possibleDuplicatePageId && item.possibleDuplicatePageTitle ? (
+      {/* Unmatched / fallback warning for EXISTING_PAGE */}
+      {isExistingPage && item.unmatchedWarning ? (
+        <div
+          role="status"
+          className="mt-3 flex items-start gap-2 rounded-[var(--radius)] border border-[var(--status-warning)] bg-[var(--status-warning-bg)] px-3 py-2.5 text-[length:13px] leading-5 text-[var(--status-warning)]"
+        >
+          <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
+          <p className="min-w-0">
+            {item.contentMarkdown.trim().length === 0
+              ? "Pro tuto existující stránku nebyl ve zdrojovém textu nalezen žádný přiřazený obsah. Můžete text doplnit ručně nebo položku ponechat odškrtnutou."
+              : "Tato karta obsahuje také nezařazený/nadbytečný text sloučený serverem, aby nevznikla nechtěná nová stránka. Před uložením jej prosím zkontrolujte."}
+          </p>
+        </div>
+      ) : null}
+
+      {/* Possible duplicate page warning (only for new page targets) */}
+      {!isExistingPage && item.possibleDuplicatePageId && item.possibleDuplicatePageTitle ? (
         <div
           role="status"
           className="mt-3 flex flex-wrap items-start justify-between gap-2 rounded-[var(--radius)] border border-[var(--status-warning)] bg-[var(--status-warning-bg)] px-3 py-2.5 text-[length:13px] leading-5 text-[var(--status-warning)]"
@@ -240,167 +311,286 @@ export function ImportItemCard({
 
       {/* Editable body */}
       <div className={`mt-4 flex flex-col gap-4 ${item.selected ? "" : "opacity-60"}`}>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <label className="flex flex-col gap-1 text-[length:14px] font-medium text-[var(--text-primary)]">
-            Typ cíle
-            <select
-              className="h-9 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-2.5 text-[length:14px] text-[var(--text-primary)]"
-              value={item.targetType}
-              disabled={!item.selected}
-              onChange={(event) => handleTargetTypeChange(event.target.value as ImportTargetType)}
-            >
-              {availableTargetTypes.map((type) => (
-                <option key={type} value={type}>
-                  {TARGET_TYPE_LABELS[type]}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          {!isArticle ? (
-            <label className="flex flex-col gap-1 text-[length:14px] font-medium text-[var(--text-primary)]">
-              <span className="inline-flex items-center gap-1.5">
-                <FolderTree className="size-4 text-[var(--text-muted)]" aria-hidden />
-                Nadřazená stránka (rozcestník)
-              </span>
-              <select
-                className="h-9 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-2.5 text-[length:14px] text-[var(--text-primary)]"
-                value={item.parentChoice}
-                disabled={!item.selected}
-                onChange={(event) => handleParentChange(event.target.value)}
-              >
-                <option value="">Žádná — stránka v kořeni</option>
-                {availableBatchHubs.length > 0 ? (
-                  <optgroup label="Nové rozcestníky z tohoto importu">
-                    {availableBatchHubs.map((hub) => (
-                      <option key={hub.clientId} value={`new:${hub.clientId}`}>
-                        Nový rozcestník: {hub.title}
-                      </option>
-                    ))}
-                  </optgroup>
-                ) : null}
-                {existingPages.length > 0 ? (
-                  <optgroup label="Existující stránky v portálu">
-                    {existingPages.map((page) => (
-                      <option key={page.id} value={`existing:${page.id}`}>
-                        {page.title}
-                        {page.isHub ? " (rozcestník)" : ""}
-                      </option>
-                    ))}
-                  </optgroup>
-                ) : null}
-              </select>
-            </label>
-          ) : (
-            <label className="flex flex-col gap-1 text-[length:14px] font-medium text-[var(--text-primary)]">
-              Kategorie aktuality *
-              <select
-                className="h-9 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-2.5 text-[length:14px] text-[var(--text-primary)]"
-                value={item.categoryId ?? ""}
-                disabled={!item.selected}
-                onChange={(event) => {
-                  const chosen = categories.find((cat) => cat.id === event.target.value);
-                  onChange({
-                    ...item,
-                    categoryId: chosen?.id ?? null,
-                    categoryName: chosen?.name ?? null,
-                  });
-                }}
-              >
-                {categories.map((cat) => (
-                  <option key={cat.id} value={cat.id}>
-                    {cat.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-        </div>
-
-        <div className="grid gap-3 sm:grid-cols-2">
-          <label className="flex flex-col gap-1 text-[length:14px] font-medium text-[var(--text-primary)]">
-            Název *
-            <Input
-              value={item.title}
-              disabled={!item.selected}
-              onChange={(event) => {
-                const nextTitle = event.target.value;
-                onChange({
-                  ...item,
-                  title: nextTitle,
-                  slug: slugifyTitle(nextTitle),
-                });
-              }}
-              required
-            />
-          </label>
-
-          <label className="flex flex-col gap-1 text-[length:14px] font-medium text-[var(--text-primary)]">
-            URL slug
-            <Input
-              value={item.slug}
-              disabled={!item.selected}
-              onChange={(event) => updateField("slug", event.target.value)}
-            />
-          </label>
-        </div>
-
-        <label className="flex flex-col gap-1 text-[length:14px] font-medium text-[var(--text-primary)]">
-          Perex / shrnutí
-          <Textarea
-            rows={2}
-            value={item.summary}
-            disabled={!item.selected}
-            onChange={(event) => updateField("summary", event.target.value)}
-            placeholder="Krátké shrnutí obsahu…"
-          />
-        </label>
-
-        {!isArticle ? (
-          <div className="grid gap-3 sm:grid-cols-2">
-            <label className="flex flex-col gap-1 text-[length:14px] font-medium text-[var(--text-primary)]">
-              Tématická kategorie (pro přehled a případné přepnutí na aktualitu)
-              <select
-                className="h-9 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-2.5 text-[length:14px] text-[var(--text-primary)]"
-                value={item.categoryId ?? ""}
-                disabled={!item.selected}
-                onChange={(event) => {
-                  const chosen = categories.find((cat) => cat.id === event.target.value);
-                  onChange({
-                    ...item,
-                    categoryId: chosen?.id ?? null,
-                    categoryName: chosen?.name ?? null,
-                  });
-                }}
-              >
-                <option value="">Bez kategorie</option>
-                {categories.map((cat) => (
-                  <option key={cat.id} value={cat.id}>
-                    {cat.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <div className="flex items-end">
-              <p className="text-[length:12px] leading-4 text-[var(--text-muted)]">
-                U statických stránek se kategorie a štítky použijí pouze při přepnutí cíle na
-                aktualitu; u stránek zůstává hlavní hierarchie přes rozcestník.
-              </p>
+        {isExistingPage ? (
+          /* Controls specific to EXISTING_PAGE target */
+          <div className="flex flex-col gap-3 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface-muted)] p-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="min-w-0">
+                <p className="text-[length:14px] font-semibold text-[var(--text-primary)]">
+                  Způsob použití textu pro stránku „{item.targetPageTitle ?? item.title}“
+                </p>
+                <p className="text-[length:12px] text-[var(--text-muted)]">
+                  Stávající obsah, URL slug, nadřazený rozcestník ani cílová skupina stránky se nikdy
+                  nepřepíšou.
+                </p>
+              </div>
+              {item.targetPageId ? (
+                <Link
+                  href={`/sprava/stranky/${item.targetPageId}`}
+                  target="_blank"
+                  rel="noreferrer noopener"
+                  className="inline-flex shrink-0 items-center gap-1 text-[length:13px] font-semibold text-[var(--brand-primary)] underline underline-offset-2"
+                >
+                  Otevřít stránku v editoru
+                  <ExternalLink className="size-3.5" aria-hidden />
+                </Link>
+              ) : null}
             </div>
-          </div>
-        ) : null}
 
-        {/* Shared TagPicker */}
-        <div className="min-w-0">
-          <TagPicker
-            value={item.tags}
-            onChange={(nextTags) => updateField("tags", nextTags)}
-          />
-        </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="flex flex-col gap-1 text-[length:13px] font-medium text-[var(--text-primary)]">
+                Akce při uložení
+                <select
+                  className="h-9 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-2.5 text-[length:14px] text-[var(--text-primary)]"
+                  value={item.existingPageAction}
+                  disabled={!item.selected}
+                  onChange={(event) => {
+                    const nextAction = event.target.value as ImportExistingPageAction;
+                    onChange({
+                      ...item,
+                      existingPageAction: nextAction,
+                      confirmAppendToPublished:
+                        nextAction === "APPEND_TO_EXISTING" ? item.confirmAppendToPublished : false,
+                    });
+                  }}
+                >
+                  <option value="COPY_ONLY">Jen připravit ke zkopírování (beze změny v DB)</option>
+                  <option value="APPEND_TO_EXISTING" disabled={!canAppendToTarget}>
+                    Připojit na konec existující stránky
+                  </option>
+                </select>
+              </label>
+
+              <div className="flex items-end">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={!item.contentMarkdown.trim()}
+                  onClick={() => void handleCopyMarkdown()}
+                >
+                  {copied ? (
+                    <>
+                      <Check className="mr-1.5 size-4 text-[var(--status-success)]" aria-hidden />
+                      Zkopírováno do schránky
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="mr-1.5 size-4" aria-hidden />
+                      Zkopírovat Markdown
+                    </>
+                  )}
+                </Button>
+              </div>
+            </div>
+
+            {!canAppendToTarget ? (
+              <p className="text-[length:12px] text-[var(--text-muted)]">
+                {!capabilities.canEditPages
+                  ? "Připojení k existující stránce vyžaduje oprávnění upravovat stránky — můžete text zkopírovat ručně."
+                  : "Cílová stránka je publikovaná a přímé připojení vyžaduje oprávnění publikovat stránky."}
+              </p>
+            ) : null}
+
+            {item.existingPageAction === "APPEND_TO_EXISTING" ? (
+              <div className="flex flex-col gap-2.5 border-t border-[var(--border)] pt-3">
+                <label className="flex items-center gap-2 text-[length:13px] text-[var(--text-primary)]">
+                  <Checkbox
+                    checked={item.appendWithDivider}
+                    disabled={!item.selected}
+                    onChange={(event) => updateField("appendWithDivider", event.target.checked)}
+                  />
+                  Přidat před připojené bloky vodorovný oddělovač
+                </label>
+
+                {targetStatus === "PUBLISHED" ? (
+                  <label className="flex items-start gap-2 rounded-[var(--radius)] border border-[var(--status-warning)] bg-[var(--status-warning-bg)] p-3 text-[length:13px] text-[var(--status-warning)]">
+                    <Checkbox
+                      checked={item.confirmAppendToPublished}
+                      disabled={!item.selected}
+                      onChange={(event) =>
+                        updateField("confirmAppendToPublished", event.target.checked)
+                      }
+                      className="mt-0.5"
+                    />
+                    <span>
+                      <strong>Potvrzuji připojení obsahu na konec publikované stránky.</strong>{" "}
+                      Stávající bloky stránky zůstanou zachovány a nový text bude ihned viditelný
+                      čtenářům této stránky.
+                    </span>
+                  </label>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
+        ) : (
+          /* Controls for NEW_PAGE / NEW_SUBPAGE_OF_EXISTING / NEW_HUB / NEW_ARTICLE */
+          <>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="flex flex-col gap-1 text-[length:14px] font-medium text-[var(--text-primary)]">
+                Typ cíle
+                <select
+                  className="h-9 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-2.5 text-[length:14px] text-[var(--text-primary)]"
+                  value={item.targetType}
+                  disabled={!item.selected}
+                  onChange={(event) => handleTargetTypeChange(event.target.value as ImportTargetType)}
+                >
+                  {availableTargetTypes.map((type) => (
+                    <option key={type} value={type}>
+                      {TARGET_TYPE_LABELS[type]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              {!isArticle ? (
+                <label className="flex flex-col gap-1 text-[length:14px] font-medium text-[var(--text-primary)]">
+                  <span className="inline-flex items-center gap-1.5">
+                    <FolderTree className="size-4 text-[var(--text-muted)]" aria-hidden />
+                    Nadřazená stránka (rozcestník)
+                  </span>
+                  <select
+                    className="h-9 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-2.5 text-[length:14px] text-[var(--text-primary)]"
+                    value={item.parentChoice}
+                    disabled={!item.selected}
+                    onChange={(event) => handleParentChange(event.target.value)}
+                  >
+                    <option value="">Žádná — stránka v kořeni</option>
+                    {availableBatchHubs.length > 0 ? (
+                      <optgroup label="Nové rozcestníky z tohoto importu">
+                        {availableBatchHubs.map((hub) => (
+                          <option key={hub.clientId} value={`new:${hub.clientId}`}>
+                            Nový rozcestník: {hub.title}
+                          </option>
+                        ))}
+                      </optgroup>
+                    ) : null}
+                    {existingPages.length > 0 ? (
+                      <optgroup label="Existující stránky v portálu">
+                        {existingPages.map((page) => (
+                          <option key={page.id} value={`existing:${page.id}`}>
+                            {page.title}
+                            {page.isHub ? " (rozcestník)" : ""}
+                          </option>
+                        ))}
+                      </optgroup>
+                    ) : null}
+                  </select>
+                </label>
+              ) : (
+                <label className="flex flex-col gap-1 text-[length:14px] font-medium text-[var(--text-primary)]">
+                  Kategorie aktuality *
+                  <select
+                    className="h-9 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-2.5 text-[length:14px] text-[var(--text-primary)]"
+                    value={item.categoryId ?? ""}
+                    disabled={!item.selected}
+                    onChange={(event) => {
+                      const chosen = categories.find((cat) => cat.id === event.target.value);
+                      onChange({
+                        ...item,
+                        categoryId: chosen?.id ?? null,
+                        categoryName: chosen?.name ?? null,
+                      });
+                    }}
+                  >
+                    {categories.map((cat) => (
+                      <option key={cat.id} value={cat.id}>
+                        {cat.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="flex flex-col gap-1 text-[length:14px] font-medium text-[var(--text-primary)]">
+                Název *
+                <Input
+                  value={item.title}
+                  disabled={!item.selected}
+                  onChange={(event) => {
+                    const nextTitle = event.target.value;
+                    onChange({
+                      ...item,
+                      title: nextTitle,
+                      slug: slugifyTitle(nextTitle),
+                    });
+                  }}
+                  required
+                />
+              </label>
+
+              <label className="flex flex-col gap-1 text-[length:14px] font-medium text-[var(--text-primary)]">
+                URL slug
+                <Input
+                  value={item.slug}
+                  disabled={!item.selected}
+                  onChange={(event) => updateField("slug", event.target.value)}
+                />
+              </label>
+            </div>
+
+            <label className="flex flex-col gap-1 text-[length:14px] font-medium text-[var(--text-primary)]">
+              Perex / shrnutí
+              <Textarea
+                rows={2}
+                value={item.summary}
+                disabled={!item.selected}
+                onChange={(event) => updateField("summary", event.target.value)}
+                placeholder="Krátké shrnutí obsahu…"
+              />
+            </label>
+
+            {!isArticle ? (
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className="flex flex-col gap-1 text-[length:14px] font-medium text-[var(--text-primary)]">
+                  Tématická kategorie (pro přehled a případné přepnutí na aktualitu)
+                  <select
+                    className="h-9 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-2.5 text-[length:14px] text-[var(--text-primary)]"
+                    value={item.categoryId ?? ""}
+                    disabled={!item.selected}
+                    onChange={(event) => {
+                      const chosen = categories.find((cat) => cat.id === event.target.value);
+                      onChange({
+                        ...item,
+                        categoryId: chosen?.id ?? null,
+                        categoryName: chosen?.name ?? null,
+                      });
+                    }}
+                  >
+                    <option value="">Bez kategorie</option>
+                    {categories.map((cat) => (
+                      <option key={cat.id} value={cat.id}>
+                        {cat.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <div className="flex items-end">
+                  <p className="text-[length:12px] leading-4 text-[var(--text-muted)]">
+                    U statických stránek se kategorie a štítky použijí pouze při přepnutí cíle na
+                    aktualitu; u stránek zůstává hlavní hierarchie přes rozcestník.
+                  </p>
+                </div>
+              </div>
+            ) : null}
+
+            {/* Shared TagPicker */}
+            <div className="min-w-0">
+              <TagPicker
+                value={item.tags}
+                onChange={(nextTags) => updateField("tags", nextTags)}
+              />
+            </div>
+          </>
+        )}
 
         {/* Editable Markdown content */}
         <label className="flex flex-col gap-1 text-[length:14px] font-medium text-[var(--text-primary)]">
-          Obsah sekce (před uložením se převede na čisté BlockNote bloky)
+          {isExistingPage
+            ? "Přiřazený obsah pro tuto stránku (Markdown — při připojení se převede na BlockNote bloky)"
+            : "Obsah sekce (před uložením se převede na čisté BlockNote bloky)"}
           <Textarea
             rows={6}
             value={item.contentMarkdown}
@@ -519,13 +709,15 @@ export function ImportItemCard({
           </section>
         ) : null}
 
-        {/* AudienceMatrixPicker at the very bottom of the card */}
-        <div className="border-t border-[var(--border)] pt-4">
-          <AudienceMatrixPicker
-            value={item.groupIds}
-            onChange={(nextGroupIds) => updateField("groupIds", nextGroupIds)}
-          />
-        </div>
+        {/* AudienceMatrixPicker at the very bottom of the card (for newly created content) */}
+        {!isExistingPage ? (
+          <div className="border-t border-[var(--border)] pt-4">
+            <AudienceMatrixPicker
+              value={item.groupIds}
+              onChange={(nextGroupIds) => updateField("groupIds", nextGroupIds)}
+            />
+          </div>
+        ) : null}
       </div>
 
       {!item.selected ? (

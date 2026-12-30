@@ -32,6 +32,12 @@ export function revalidatePageSurfaces(): void {
   safeRevalidate("/sprava/stranky/[id]", "page");
 }
 
+export function revalidateSpecificPage(id: string, slug: string): void {
+  revalidatePageSurfaces();
+  safeRevalidate(`/stranky/${slug}`);
+  safeRevalidate(`/sprava/stranky/${id}`);
+}
+
 export function revalidateManageSurfaces(): void {
   safeRevalidate("/", "layout");
   safeRevalidate("/aktuality");

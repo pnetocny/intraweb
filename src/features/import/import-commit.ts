@@ -1,3 +1,4 @@
+import type { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/db";
 import type { CurrentUser } from "@/lib/current-user";
 import { isModuleEnabled } from "@/lib/modules";
@@ -5,16 +6,32 @@ import {
   canCreateImportedArticle,
   canCreateImportedDocument,
   canCreateImportedPage,
+  canEditImportedPage,
+  canImportPages,
+  canPublishImportedPage,
 } from "@/lib/permissions";
 import { isSafeLinkUrl } from "@/lib/safe-url";
 import { uniqueNormalizedTags } from "@/lib/tags";
 import { writeAuditLog } from "@/lib/audit";
-import { revalidateManageSurfaces } from "@/lib/revalidate-portal";
-import { createPage, validatePageParent } from "@/features/pages/page-service";
+import {
+  revalidateManageSurfaces,
+  revalidateSpecificPage,
+} from "@/lib/revalidate-portal";
+import {
+  parseBlockNoteBody,
+  validateBlockNoteContent,
+  type BlockNoteBlock,
+} from "@/lib/blocknote-content";
+import {
+  createPage,
+  getManagedPage,
+  validatePageParent,
+} from "@/features/pages/page-service";
 import { createArticle } from "@/features/news/article-service";
 import { createDocumentFromUpload } from "@/features/documents/document-service";
 import { validateUploadFile } from "@/lib/uploads";
 import {
+  applyLinkDecisionsToMarkdown,
   buildImportBlockNoteBody,
   classifyLinkUrl,
   extractAndClassifyLinks,
@@ -41,14 +58,18 @@ export type CommitImportOutcome =
   | { ok: true; data: CommitImportResponse }
   | { ok: false; error: CommitImportError };
 
-function isPageTarget(targetType: CommitImportItem["targetType"]): boolean {
-  return targetType !== "NEW_ARTICLE";
+function isNewPageTarget(targetType: CommitImportItem["targetType"]): boolean {
+  return (
+    targetType === "NEW_PAGE" ||
+    targetType === "NEW_SUBPAGE_OF_EXISTING" ||
+    targetType === "NEW_HUB"
+  );
 }
 
 function detectBatchParentCycles(items: CommitImportItem[]): boolean {
   const parentTempByClientId = new Map<string, string | null>();
   for (const item of items) {
-    if (isPageTarget(item.targetType)) {
+    if (isNewPageTarget(item.targetType)) {
       parentTempByClientId.set(item.clientId, item.parentTempId ?? null);
     }
   }
@@ -68,7 +89,7 @@ function detectBatchParentCycles(items: CommitImportItem[]): boolean {
 }
 
 function sortPagesTopologically(items: CommitImportItem[]): CommitImportItem[] {
-  const pageItems = items.filter((item) => isPageTarget(item.targetType));
+  const pageItems = items.filter((item) => isNewPageTarget(item.targetType));
   const byId = new Map(pageItems.map((item) => [item.clientId, item]));
   const ordered: CommitImportItem[] = [];
   const visited = new Set<string>();
@@ -84,7 +105,6 @@ function sortPagesTopologically(items: CommitImportItem[]): CommitImportItem[] {
     ordered.push(item);
   };
 
-  // Visit hubs first to keep sibling sort order intuitive
   for (const item of pageItems.filter((entry) => entry.targetType === "NEW_HUB")) {
     visit(item);
   }
@@ -92,6 +112,42 @@ function sortPagesTopologically(items: CommitImportItem[]): CommitImportItem[] {
     visit(item);
   }
   return ordered;
+}
+
+function validateItemLinksSafe(
+  item: CommitImportItem,
+  index: number,
+): CommitImportError | null {
+  for (const decision of item.linkDecisions) {
+    const classified = classifyLinkUrl(decision.url);
+    if (decision.action !== "remove") {
+      if (
+        !classified.safe ||
+        classified.kind === "BLOCKED_UNSAFE" ||
+        !isSafeLinkUrl(decision.url)
+      ) {
+        return {
+          code: "VALIDATION_ERROR",
+          message: `Odkaz „${decision.url}“ je zablokovaný a nelze jej uložit.`,
+          details: [{ field: `items.${index}.linkDecisions`, issue: "unsafe_url" }],
+        };
+      }
+    }
+  }
+
+  const extractedLinks = extractAndClassifyLinks(item.contentMarkdown);
+  for (const detected of extractedLinks) {
+    const matchingDecision = item.linkDecisions.find((d) => d.url.trim() === detected.url);
+    if (matchingDecision && matchingDecision.action !== "remove" && !detected.safe) {
+      return {
+        code: "VALIDATION_ERROR",
+        message: `Nebezpečný odkaz „${detected.url}“ nelze uložit.`,
+        details: [{ field: `items.${index}.linkDecisions`, issue: "unsafe_url" }],
+      };
+    }
+  }
+
+  return null;
 }
 
 export async function commitImportBatch(input: {
@@ -117,12 +173,16 @@ export async function commitImportBatch(input: {
     isModuleEnabled("documents"),
   ]);
 
-  const hasPages = request.items.some((item) => isPageTarget(item.targetType));
-  const hasArticles = request.items.some((item) => item.targetType === "NEW_ARTICLE");
+  const newPageItems = request.items.filter((item) => isNewPageTarget(item.targetType));
+  const existingPageItems = request.items.filter((item) => item.targetType === "EXISTING_PAGE");
+  const existingAppendItems = existingPageItems.filter(
+    (item) => item.existingPageAction === "APPEND_TO_EXISTING",
+  );
+  const articleItems = request.items.filter((item) => item.targetType === "NEW_ARTICLE");
   const hasAttachments = attachments.length > 0;
 
   // 1. Re-verify ModuleConfig and EditorPermission for every target type
-  if (hasPages && !canCreateImportedPage(user)) {
+  if (newPageItems.length > 0 && !canCreateImportedPage(user)) {
     return {
       ok: false,
       error: {
@@ -132,7 +192,27 @@ export async function commitImportBatch(input: {
     };
   }
 
-  if (hasArticles) {
+  if (existingPageItems.length > 0 && !canImportPages(user)) {
+    return {
+      ok: false,
+      error: {
+        code: "FORBIDDEN",
+        message: "Nemáte oprávnění pracovat s existujícími stránkami.",
+      },
+    };
+  }
+
+  if (existingAppendItems.length > 0 && !canEditImportedPage(user)) {
+    return {
+      ok: false,
+      error: {
+        code: "FORBIDDEN",
+        message: "Pro připojení obsahu k existující stránce potřebujete oprávnění upravovat stránky.",
+      },
+    };
+  }
+
+  if (articleItems.length > 0) {
     if (!newsEnabled) {
       return {
         ok: false,
@@ -174,8 +254,8 @@ export async function commitImportBatch(input: {
     }
   }
 
-  // 2. Validate unique clientIds, parent references, links, tags, categories, groups, attachments
-  const pageClientIds = new Set<string>();
+  // 2. Validate unique clientIds, parent references, links, tags, categories, groups, existing targets, attachments
+  const newPageClientIds = new Set<string>();
   const seenClientIds = new Set<string>();
   for (const item of request.items) {
     if (seenClientIds.has(item.clientId)) {
@@ -188,8 +268,8 @@ export async function commitImportBatch(input: {
       };
     }
     seenClientIds.add(item.clientId);
-    if (isPageTarget(item.targetType)) {
-      pageClientIds.add(item.clientId);
+    if (isNewPageTarget(item.targetType)) {
+      newPageClientIds.add(item.clientId);
     }
   }
 
@@ -212,8 +292,86 @@ export async function commitImportBatch(input: {
   const activeGroupIds = new Set(activeGroups.map((group) => group.id));
   const defaultCategoryId = activeCategories[0]?.id ?? null;
 
+  // Cache validated existing target pages to avoid double reads and guarantee deletedAt: null + access
+  const loadedTargetPages = new Map<
+    string,
+    NonNullable<Awaited<ReturnType<typeof getManagedPage>>>
+  >();
+
   for (let index = 0; index < request.items.length; index += 1) {
     const item = request.items[index]!;
+
+    const linkError = validateItemLinksSafe(item, index);
+    if (linkError) {
+      return { ok: false, error: linkError };
+    }
+
+    if (item.targetType === "EXISTING_PAGE") {
+      if (!item.targetPageId) {
+        return {
+          ok: false,
+          error: {
+            code: "VALIDATION_ERROR",
+            message: "U cíle existující stránky chybí identifikátor stránky.",
+            details: [{ field: `items.${index}.targetPageId`, issue: "required" }],
+          },
+        };
+      }
+      const existingPage =
+        loadedTargetPages.get(item.targetPageId) ??
+        (await getManagedPage(user, item.targetPageId));
+      if (!existingPage || existingPage.deletedAt !== null) {
+        return {
+          ok: false,
+          error: {
+            code: "VALIDATION_ERROR",
+            message: "Cílová existující stránka nebyla nalezena, je v koši nebo k ní nemáte přístup.",
+            details: [{ field: `items.${index}.targetPageId`, issue: "target_page_not_found" }],
+          },
+        };
+      }
+      loadedTargetPages.set(existingPage.id, existingPage);
+
+      if (item.existingPageAction === "APPEND_TO_EXISTING") {
+        if (!item.contentMarkdown.trim()) {
+          return {
+            ok: false,
+            error: {
+              code: "VALIDATION_ERROR",
+              message: `Pro připojení k existující stránce „${existingPage.title}“ je nutné zadat obsah.`,
+              details: [{ field: `items.${index}.contentMarkdown`, issue: "empty_content" }],
+            },
+          };
+        }
+        if (existingPage.status === "PUBLISHED") {
+          if (!canPublishImportedPage(user)) {
+            return {
+              ok: false,
+              error: {
+                code: "FORBIDDEN",
+                message: `Stránka „${existingPage.title}“ je publikovaná — pro připojení obsahu potřebujete oprávnění publikovat stránky.`,
+              },
+            };
+          }
+          if (item.confirmAppendToPublished !== true) {
+            return {
+              ok: false,
+              error: {
+                code: "VALIDATION_ERROR",
+                message: `Stránka „${existingPage.title}“ je publikovaná. Potvrďte prosím výslovně připojení obsahu na konec publikované stránky.`,
+                details: [
+                  {
+                    field: `items.${index}.confirmAppendToPublished`,
+                    issue: "confirm_append_to_published_required",
+                  },
+                ],
+              },
+            };
+          }
+        }
+      }
+      continue;
+    }
 
     // Validate tags (max 5, non-empty normalized slug)
     const tagsCheck = uniqueNormalizedTags(item.tags);
@@ -231,7 +389,6 @@ export async function commitImportBatch(input: {
       };
     }
 
-    // Validate audience group IDs
     for (const groupId of item.groupIds) {
       if (!activeGroupIds.has(groupId)) {
         return {
@@ -239,39 +396,6 @@ export async function commitImportBatch(input: {
           error: {
             code: "VALIDATION_ERROR",
             details: [{ field: `items.${index}.groupIds`, issue: "invalid_group" }],
-          },
-        };
-      }
-    }
-
-    // Validate kept links strictly with isSafeLinkUrl (BLOCKED_UNSAFE cannot be kept)
-    for (const decision of item.linkDecisions) {
-      const classified = classifyLinkUrl(decision.url);
-      if (decision.action !== "remove") {
-        if (!classified.safe || classified.kind === "BLOCKED_UNSAFE" || !isSafeLinkUrl(decision.url)) {
-          return {
-            ok: false,
-            error: {
-              code: "VALIDATION_ERROR",
-              message: `Odkaz „${decision.url}“ je zablokovaný a nelze jej uložit.`,
-              details: [{ field: `items.${index}.linkDecisions`, issue: "unsafe_url" }],
-            },
-          };
-        }
-      }
-    }
-
-    // Also verify no kept decision was silently missed for an unsafe link in markdown
-    const extractedLinks = extractAndClassifyLinks(item.contentMarkdown);
-    for (const detected of extractedLinks) {
-      const matchingDecision = item.linkDecisions.find((d) => d.url.trim() === detected.url);
-      if (matchingDecision && matchingDecision.action !== "remove" && !detected.safe) {
-        return {
-          ok: false,
-          error: {
-            code: "VALIDATION_ERROR",
-            message: `Nebezpečný odkaz „${detected.url}“ nelze uložit.`,
-            details: [{ field: `items.${index}.linkDecisions`, issue: "unsafe_url" }],
           },
         };
       }
@@ -300,7 +424,7 @@ export async function commitImportBatch(input: {
         };
       }
       if (item.parentTempId) {
-        if (item.parentTempId === item.clientId || !pageClientIds.has(item.parentTempId)) {
+        if (item.parentTempId === item.clientId || !newPageClientIds.has(item.parentTempId)) {
           return {
             ok: false,
             error: {
@@ -385,13 +509,121 @@ export async function commitImportBatch(input: {
     }
   }
 
-  // 3. Create pages in topological order (NEW_HUB first, then subpages) — ALWAYS DRAFT
   const createdPages: CommitImportResponse["pages"] = [];
+  const appendedPages: CommitImportResponse["appendedPages"] = [];
+  const copyOnlyPages: CommitImportResponse["copyOnlyPages"] = [];
   const createdArticles: CommitImportResponse["articles"] = [];
   const createdDocuments: CommitImportResponse["documents"] = [];
   const tempIdToPageId = new Map<string, string>();
   let skippedUnsafeLinks = 0;
 
+  // 3. Process EXISTING_PAGE items (COPY_ONLY -> no DB write; APPEND_TO_EXISTING -> append sanitized blocks only)
+  for (const item of existingPageItems) {
+    const targetPage = loadedTargetPages.get(item.targetPageId!)!;
+
+    if (item.existingPageAction === "COPY_ONLY") {
+      const processed = applyLinkDecisionsToMarkdown({
+        markdown: item.contentMarkdown,
+        linkDecisions: item.linkDecisions,
+      });
+      skippedUnsafeLinks += processed.removedCount;
+      copyOnlyPages.push({
+        id: targetPage.id,
+        clientId: item.clientId,
+        title: targetPage.title,
+        slug: targetPage.slug,
+        status: targetPage.status,
+        contentMarkdown: processed.markdown,
+        editHref: `/sprava/stranky/${targetPage.id}`,
+      });
+      continue;
+    }
+
+    // APPEND_TO_EXISTING: defenzivně přečti stávající bloky z DB těsně před update a nikdy je nemaž ani nepřepisuj
+    const freshTarget = await prisma.page.findFirst({
+      where: { id: targetPage.id, deletedAt: null },
+    });
+    if (!freshTarget) {
+      return {
+        ok: false,
+        error: {
+          code: "VALIDATION_ERROR",
+          message: `Cílová stránka „${targetPage.title}“ byla mezitím smazána.`,
+          details: [{ field: item.clientId, issue: "target_page_not_found" }],
+        },
+      };
+    }
+
+    const existingBlocks: BlockNoteBlock[] = parseBlockNoteBody(freshTarget.body) ?? [];
+    const built = buildImportBlockNoteBody({
+      markdown: item.contentMarkdown,
+      linkDecisions: item.linkDecisions,
+    });
+    if (!built.ok) {
+      return {
+        ok: false,
+        error: {
+          code: "VALIDATION_ERROR",
+          details: [{ field: item.clientId, issue: built.issue }],
+        },
+      };
+    }
+    skippedUnsafeLinks += built.removedCount;
+
+    const separatorBlocks: BlockNoteBlock[] =
+      item.appendWithDivider !== false && existingBlocks.length > 0
+        ? [{ type: "divider" }]
+        : [];
+    const addedBlocks: BlockNoteBlock[] = [...separatorBlocks, ...built.blocks];
+    const combinedBlocks: BlockNoteBlock[] = [...existingBlocks, ...addedBlocks];
+
+    const combinedValidation = validateBlockNoteContent(combinedBlocks);
+    if (!combinedValidation.ok) {
+      return {
+        ok: false,
+        error: {
+          code: "VALIDATION_ERROR",
+          details: [{ field: item.clientId, issue: combinedValidation.issue }],
+        },
+      };
+    }
+
+    await prisma.page.update({
+      where: { id: freshTarget.id },
+      data: {
+        body: combinedBlocks as Prisma.InputJsonValue,
+      },
+    });
+
+    await writeAuditLog({
+      actorId: user.id,
+      action: "CONTENT_IMPORT_APPEND",
+      entityType: "PAGE",
+      entityId: freshTarget.id,
+      payload: {
+        existingBlockCount: existingBlocks.length,
+        addedBlockCount: addedBlocks.length,
+        previousStatus: freshTarget.status,
+        appendWithDivider: item.appendWithDivider !== false,
+        mode: request.mode,
+      },
+    });
+
+    revalidateSpecificPage(freshTarget.id, freshTarget.slug);
+
+    appendedPages.push({
+      id: freshTarget.id,
+      clientId: item.clientId,
+      title: freshTarget.title,
+      slug: freshTarget.slug,
+      status: freshTarget.status,
+      existingBlockCount: existingBlocks.length,
+      addedBlockCount: addedBlocks.length,
+      editHref: `/sprava/stranky/${freshTarget.id}`,
+    });
+  }
+
+  // 4. Create new pages in topological order (NEW_HUB first, then subpages) — ALWAYS DRAFT
   const orderedPages = sortPagesTopologically(request.items);
   for (const item of orderedPages) {
     const built = buildImportBlockNoteBody({
@@ -445,8 +677,7 @@ export async function commitImportBatch(input: {
     });
   }
 
-  // 4. Create articles — ALWAYS DRAFT, skipRagSync: true
-  const articleItems = request.items.filter((item) => item.targetType === "NEW_ARTICLE");
+  // 5. Create new articles — ALWAYS DRAFT, skipRagSync: true
   for (const item of articleItems) {
     const built = buildImportBlockNoteBody({
       markdown: item.contentMarkdown,
@@ -496,7 +727,7 @@ export async function commitImportBatch(input: {
     });
   }
 
-  // 5. Upload optional draft attachments via secure document upload — ALWAYS DRAFT, skipRagSync: true
+  // 6. Upload optional draft attachments via secure document upload — ALWAYS DRAFT, skipRagSync: true
   if (hasAttachments && attachmentCategoryId) {
     for (const file of attachments) {
       const titleFromFile = file.fileName.replace(/\.[^.]+$/, "").trim() || file.fileName;
@@ -533,32 +764,50 @@ export async function commitImportBatch(input: {
     }
   }
 
-  // 6. Write AuditLog and revalidate portal surfaces
-  await writeAuditLog({
-    actorId: user.id,
-    action: "CONTENT_IMPORT_COMMIT",
-    entityType: "ImportBatch",
-    entityId: createdPages[0]?.id ?? createdArticles[0]?.id ?? createdDocuments[0]?.id ?? null,
-    payload: {
-      mode: request.mode,
-      pageIds: createdPages.map((page) => page.id),
-      articleIds: createdArticles.map((article) => article.id),
-      documentIds: createdDocuments.map((doc) => doc.id),
-      counts: {
-        pages: createdPages.length,
-        articles: createdArticles.length,
-        documents: createdDocuments.length,
+  // 7. Write batch AuditLog if any new items/attachments were created, and revalidate portal surfaces
+  if (
+    createdPages.length > 0 ||
+    createdArticles.length > 0 ||
+    createdDocuments.length > 0
+  ) {
+    await writeAuditLog({
+      actorId: user.id,
+      action: "CONTENT_IMPORT_COMMIT",
+      entityType: "ImportBatch",
+      entityId:
+        createdPages[0]?.id ?? createdArticles[0]?.id ?? createdDocuments[0]?.id ?? null,
+      payload: {
+        mode: request.mode,
+        pageIds: createdPages.map((page) => page.id),
+        articleIds: createdArticles.map((article) => article.id),
+        documentIds: createdDocuments.map((doc) => doc.id),
+        appendedPageIds: appendedPages.map((page) => page.id),
+        counts: {
+          pages: createdPages.length,
+          articles: createdArticles.length,
+          documents: createdDocuments.length,
+          appendedPages: appendedPages.length,
+        },
+        skippedUnsafeLinks,
       },
-      skippedUnsafeLinks,
-    },
-  });
+    });
+  }
 
-  revalidateManageSurfaces();
+  if (
+    createdPages.length > 0 ||
+    appendedPages.length > 0 ||
+    createdArticles.length > 0 ||
+    createdDocuments.length > 0
+  ) {
+    revalidateManageSurfaces();
+  }
 
   return {
     ok: true,
     data: {
       pages: createdPages,
+      appendedPages,
+      copyOnlyPages,
       articles: createdArticles,
       documents: createdDocuments,
       skippedUnsafeLinks,
