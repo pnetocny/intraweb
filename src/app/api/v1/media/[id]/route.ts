@@ -14,7 +14,8 @@ export async function GET(req: Request, context: { params: Promise<{ id: string 
     return apiError("NOT_FOUND");
   }
 
-  return new Response(Uint8Array.from(media.bytes), {
+  const bodyBytes = new Uint8Array(media.bytes.buffer, media.bytes.byteOffset, media.bytes.byteLength);
+  return new Response(bodyBytes.slice(), {
     status: 200,
     headers: {
       "Content-Type": media.asset.mimeType,

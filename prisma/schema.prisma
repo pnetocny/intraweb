@@ -420,20 +420,36 @@ model DocumentChunk {
 }
 
 model MerchProduct {
-  id          String             @id @default(uuid()) @db.Uuid
+  id          String                @id @default(uuid()) @db.Uuid
   name        String
-  slug        String             @unique
+  slug        String                @unique
   description String
   creditPrice Int
   imagePath   String?
-  status      MerchProductStatus @default(DRAFT)
+  status      MerchProductStatus    @default(DRAFT)
+  sortOrder   Int                   @default(0)
   deletedAt   DateTime?
-  createdAt   DateTime           @default(now())
-  updatedAt   DateTime           @updatedAt
+  createdAt   DateTime              @default(now())
+  updatedAt   DateTime              @updatedAt
+  images      MerchProductImage[]
   variants    MerchProductVariant[]
   orderItems  MerchOrderItem[]
 
   @@index([status, deletedAt])
+  @@index([sortOrder])
+}
+
+model MerchProductImage {
+  id          String       @id @default(uuid()) @db.Uuid
+  productId   String       @db.Uuid
+  storagePath String
+  mimeType    String
+  altText     String?
+  sortOrder   Int          @default(0)
+  createdAt   DateTime     @default(now())
+  product     MerchProduct @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([productId, sortOrder])
 }
 
 model MerchProductVariant {

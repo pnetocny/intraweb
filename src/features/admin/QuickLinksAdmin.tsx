@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { AudienceMatrixPicker } from "@/features/taxonomy/AudienceMatrixPicker";
+import { QuickLinkTargetPicker } from "@/features/dashboard/QuickLinkTargetPicker";
 import { QUICK_LINK_ICON_LABELS, QUICK_LINK_ICON_NAMES, type QuickLinkIconName } from "@/lib/quick-link-icons";
 
 export type AdminQuickLink = {
@@ -33,6 +34,7 @@ export function QuickLinksAdmin({ initial }: { initial: AdminQuickLink[] }) {
   const [links, setLinks] = useState(initial);
   const [form, setForm] = useState(EMPTY);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [resetCount, setResetCount] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
@@ -62,6 +64,7 @@ export function QuickLinksAdmin({ initial }: { initial: AdminQuickLink[] }) {
       }
       setForm(EMPTY);
       setEditingId(null);
+      setResetCount((count) => count + 1);
       await reload();
     } finally {
       setPending(false);
@@ -102,6 +105,7 @@ export function QuickLinksAdmin({ initial }: { initial: AdminQuickLink[] }) {
               variant="outline"
               onClick={() => {
                 setEditingId(link.id);
+                setResetCount((count) => count + 1);
                 setForm({
                   title: link.title,
                   url: link.url,
@@ -134,8 +138,17 @@ export function QuickLinksAdmin({ initial }: { initial: AdminQuickLink[] }) {
         </h2>
         <Label htmlFor="ql-title">Název</Label>
         <Input id="ql-title" value={form.title} onChange={(event) => setForm((current) => ({ ...current, title: event.target.value }))} required />
-        <Label htmlFor="ql-url">Adresa</Label>
-        <Input id="ql-url" value={form.url} onChange={(event) => setForm((current) => ({ ...current, url: event.target.value }))} required />
+        <QuickLinkTargetPicker
+          scope="GLOBAL"
+          url={form.url}
+          title={form.title}
+          idPrefix="ql"
+          resetKey={`${editingId ?? "new"}-${resetCount}`}
+          onUrlChange={(url) => setForm((current) => ({ ...current, url }))}
+          onSuggestTitle={(suggested) =>
+            setForm((current) => (current.title.trim() ? current : { ...current, title: suggested }))
+          }
+        />
         <Label htmlFor="ql-icon">Ikona</Label>
         <select
           id="ql-icon"
@@ -173,6 +186,7 @@ export function QuickLinksAdmin({ initial }: { initial: AdminQuickLink[] }) {
               variant="outline"
               onClick={() => {
                 setEditingId(null);
+                setResetCount((count) => count + 1);
                 setForm(EMPTY);
               }}
             >

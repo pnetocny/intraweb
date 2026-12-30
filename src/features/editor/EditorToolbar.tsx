@@ -381,7 +381,16 @@ export function EditorToolbar({
       setImageError("Nejprve nahrajte obrázek ve formátu JPEG, PNG nebo WebP.");
       return;
     }
-    const { block } = editor.getTextCursorPosition();
+    let anchorBlock = editor.document[editor.document.length - 1];
+    try {
+      anchorBlock = editor.getTextCursorPosition().block;
+    } catch {
+      // Editor nebyl fokusovaný — vložíme obrázek na konec dokumentu.
+    }
+    if (!anchorBlock) {
+      setImageError("Obrázek se nepodařilo vložit do obsahu.");
+      return;
+    }
     editor.insertBlocks(
       [
         {
@@ -396,7 +405,7 @@ export function EditorToolbar({
         },
         { type: "paragraph", content: [] },
       ] as never,
-      block,
+      anchorBlock,
       "after",
     );
     setImageOpen(false);

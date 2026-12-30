@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { ChevronRight } from "lucide-react";
 import { QuickLinkIcon } from "@/features/dashboard/QuickLinkIcon";
 
@@ -13,10 +14,24 @@ function isExternal(url: string): boolean {
   return url.startsWith("http://") || url.startsWith("https://") || url.startsWith("mailto:");
 }
 
-export function QuickLinksWidget({ links }: { links: QuickLinkItem[] }) {
+export function QuickLinksWidget({
+  links,
+  canManageGlobal = false,
+}: {
+  links: QuickLinkItem[];
+  canManageGlobal?: boolean;
+}) {
   return (
     <div>
-      <h2 className="text-[length:18px] font-semibold leading-[26px] text-[var(--text-primary)]">Rychlé odkazy</h2>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-[length:18px] font-semibold leading-[26px] text-[var(--text-primary)]">Rychlé odkazy</h2>
+        <Link
+          href={canManageGlobal ? "/sprava/rychle-odkazy" : "/?nastenka=1"}
+          className="text-[length:13px] font-medium text-[var(--text-muted)] underline-offset-4 hover:text-[var(--brand-primary)] hover:underline"
+        >
+          {canManageGlobal ? "Spravovat" : "Upravit"}
+        </Link>
+      </div>
       {links.length === 0 ? (
         <p className="mt-3 text-[length:14px] leading-5 text-[var(--text-muted)]">Zatím tu nejsou žádné rychlé odkazy.</p>
       ) : (

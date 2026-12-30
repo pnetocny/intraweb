@@ -3,6 +3,7 @@ import { isRecord, readJsonBody } from "@/lib/json-body";
 import { isErrorResponse, requireModule, requireUser } from "@/lib/require-user";
 import { requireEditorAction } from "@/lib/require-editor";
 import { getManagedArticle, getReaderArticleBySlug, softDeleteArticle, updateArticle } from "@/features/news/article-service";
+import { parseCoverMediaId } from "@/features/dashboard/article-cover";
 import { prisma } from "@/lib/db";
 import { canMarkMandatoryArticle, hasEditorPermission } from "@/lib/permissions";
 import { isUuid } from "@/lib/uuid";
@@ -87,6 +88,18 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
     }
   }
 
+  const rawCover = body.coverMediaId !== undefined ? body.coverMediaId : body.coverPath;
+  let coverMediaId: string | null | undefined;
+  if (rawCover !== undefined) {
+    const parsedCover = parseCoverMediaId(rawCover);
+    if (!parsedCover.ok) {
+      return apiError("VALIDATION_ERROR", {
+        details: [{ field: "coverMediaId", issue: "invalid_media" }],
+      });
+    }
+    coverMediaId = parsedCover.mediaId;
+  }
+
   const updated = await updateArticle({
     user,
     id,
@@ -97,6 +110,7 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
     tags: stringArray(body.tags),
     groupIds: stringArray(body.groupIds),
     isMandatory: typeof body.isMandatory === "boolean" ? body.isMandatory : undefined,
+    coverMediaId,
     status: body.status === "DRAFT" || body.status === "PUBLISHED" || body.status === "ARCHIVED" ? body.status : undefined,
     requireNewConfirmation: body.requireNewConfirmation === true,
   });

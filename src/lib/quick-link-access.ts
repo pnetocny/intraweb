@@ -5,12 +5,16 @@ export type QuickLinkMutationTarget = {
   userId: string | null;
 };
 
+export function canManageGlobalQuickLinks(user: AccessUser | null | undefined): boolean {
+  return Boolean(user && user.isActive === true && (user.role === "ADMIN" || user.role === "EDITOR"));
+}
+
 export function canMutateQuickLink(user: AccessUser, link: QuickLinkMutationTarget): boolean {
   if (!user.isActive) {
     return false;
   }
   if (link.scope === "GLOBAL") {
-    return user.role === "ADMIN";
+    return canManageGlobalQuickLinks(user);
   }
   return link.scope === "USER" && link.userId === user.id;
 }
@@ -20,7 +24,7 @@ export function canCreateQuickLinkScope(user: AccessUser, scope: "GLOBAL" | "USE
     return false;
   }
   if (scope === "GLOBAL") {
-    return user.role === "ADMIN";
+    return canManageGlobalQuickLinks(user);
   }
   return scope === "USER";
 }

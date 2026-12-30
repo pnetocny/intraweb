@@ -38,6 +38,7 @@ export const NAV_ICONS: Record<string, LucideIcon> = {
   "manage-pages": BookOpen,
   "manage-documents": FileText,
   "manage-forms": ClipboardList,
+  "manage-quick-links": Link2,
   "manage-mandatory": ClipboardList,
   "manage-categories": FileText,
   "manage-tags": FileText,

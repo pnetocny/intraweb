@@ -106,7 +106,6 @@ export function DocumentUploadForm({ canPublish }: { canPublish: boolean }) {
         </select>
       </label>
       <TagPicker value={tags} onChange={setTags} />
-      <AudiencePicker value={groupIds} onChange={setGroupIds} />
       <label className="flex items-center gap-2 text-[length:14px]">
         <Checkbox checked={isQuickLink} onChange={(event) => setIsQuickLink(event.target.checked)} />
         Zobrazit v rychlých odkazech
@@ -117,6 +116,7 @@ export function DocumentUploadForm({ canPublish }: { canPublish: boolean }) {
           Publikovat ihned
         </label>
       ) : null}
+      <AudiencePicker value={groupIds} onChange={setGroupIds} />
       {error ? <p className="text-[length:14px] text-[var(--status-danger)]">{error}</p> : null}
       <Button type="submit" disabled={pending}>
         {pending ? "Nahrávám…" : "Nahrát dokument"}

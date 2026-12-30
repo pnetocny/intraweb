@@ -1,22 +1,32 @@
-import { apiError, apiSuccess } from "@/lib/api-error";
-import { isRecord, readJsonBody } from "@/lib/json-body";
+import { apiError, apiSuccess, NO_STORE_CACHE } from "@/lib/api-error";
+import { readJsonBody } from "@/lib/json-body";
 import { isErrorResponse, requireModule, requireUser } from "@/lib/require-user";
 import {
+  canViewMerchAdmin,
+  getManagedMerchProduct,
   permanentlyDeleteMerchProduct,
-  restoreMerchProduct,
-  trashMerchProduct,
-  updateMerchProduct,
 } from "@/features/merch/merch-admin";
-import { isMerchProductStatus } from "@/features/merch/merch-status";
+import { handleMerchProductPatch } from "@/features/merch/merch-http";
+import { revalidateMerchSurfaces } from "@/lib/revalidate-portal";
 
-function stringArray(value: unknown): string[] | undefined {
-  if (value === undefined) {
-    return undefined;
+export async function GET(req: Request, context: { params: Promise<{ id: string }> }) {
+  const user = await requireUser(req);
+  if (isErrorResponse(user)) {
+    return user;
   }
-  if (!Array.isArray(value)) {
-    return [];
+  const moduleCheck = await requireModule("merch");
+  if (isErrorResponse(moduleCheck)) {
+    return moduleCheck;
   }
-  return value.filter((item): item is string => typeof item === "string");
+  if (!canViewMerchAdmin(user)) {
+    return apiError("FORBIDDEN");
+  }
+  const { id } = await context.params;
+  const product = await getManagedMerchProduct(id);
+  if (!product) {
+    return apiError("NOT_FOUND");
+  }
+  return apiSuccess({ data: product }, { cacheControl: NO_STORE_CACHE });
 }
 
 export async function PATCH(req: Request, context: { params: Promise<{ id: string }> }) {
@@ -33,37 +43,7 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
   if (body instanceof Response) {
     return body;
   }
-  if (!isRecord(body)) {
-    return apiError("VALIDATION_ERROR");
-  }
-  if (body.action === "trash") {
-    const trashed = await trashMerchProduct({ actor: user, id });
-    if (!trashed.ok) {
-      return apiError("NOT_FOUND");
-    }
-    return apiSuccess({ data: trashed.product });
-  }
-  if (body.action === "restore") {
-    const restored = await restoreMerchProduct({ actor: user, id });
-    if (!restored.ok) {
-      return apiError("NOT_FOUND");
-    }
-    return apiSuccess({ data: restored.product });
-  }
-  const updated = await updateMerchProduct({
-    actor: user,
-    id,
-    name: typeof body.name === "string" ? body.name : undefined,
-    description: typeof body.description === "string" ? body.description : undefined,
-    creditPrice: typeof body.creditPrice === "number" ? body.creditPrice : undefined,
-    status: typeof body.status === "string" && isMerchProductStatus(body.status) ? body.status : undefined,
-    isActive: typeof body.isActive === "boolean" ? body.isActive : undefined,
-    groupIds: stringArray(body.groupIds),
-  });
-  if (!updated.ok) {
-    return updated.issue === "not_found" ? apiError("NOT_FOUND") : apiError("VALIDATION_ERROR");
-  }
-  return apiSuccess({ data: updated.product });
+  return handleMerchProductPatch(user, id, body);
 }
 
 export async function DELETE(req: Request, context: { params: Promise<{ id: string }> }) {
@@ -86,5 +66,6 @@ export async function DELETE(req: Request, context: { params: Promise<{ id: stri
     }
     return apiError("NOT_FOUND");
   }
-  return apiSuccess({ data: { deleted: true } });
+  revalidateMerchSurfaces();
+  return apiSuccess({ data: { deleted: true } }, { cacheControl: NO_STORE_CACHE });
 }

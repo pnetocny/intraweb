@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
+import { QuickLinkTargetPicker } from "@/features/dashboard/QuickLinkTargetPicker";
 import { QUICK_LINK_ICON_LABELS, QUICK_LINK_ICON_NAMES, type QuickLinkIconName } from "@/lib/quick-link-icons";
 
 export type QuickLinkManageItem = {
@@ -35,6 +36,7 @@ export function QuickLinksManager({ initial }: { initial: QuickLinkManageData })
   const [personal, setPersonal] = useState(initial.personal);
   const [form, setForm] = useState(EMPTY_FORM);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [resetCount, setResetCount] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
@@ -71,6 +73,7 @@ export function QuickLinksManager({ initial }: { initial: QuickLinkManageData })
       }
       setForm(EMPTY_FORM);
       setEditingId(null);
+      setResetCount((count) => count + 1);
       await refreshFromServer();
     } finally {
       setPending(false);
@@ -145,6 +148,7 @@ export function QuickLinksManager({ initial }: { initial: QuickLinkManageData })
                 variant="outline"
                 onClick={() => {
                   setEditingId(link.id);
+                  setResetCount((count) => count + 1);
                   setForm({
                     title: link.title,
                     url: link.url,
@@ -169,11 +173,16 @@ export function QuickLinksManager({ initial }: { initial: QuickLinkManageData })
             value={form.title}
             onChange={(event) => setForm((current) => ({ ...current, title: event.target.value }))}
           />
-          <Label htmlFor="personal-link-url">Adresa</Label>
-          <Input
-            id="personal-link-url"
-            value={form.url}
-            onChange={(event) => setForm((current) => ({ ...current, url: event.target.value }))}
+          <QuickLinkTargetPicker
+            scope="USER"
+            url={form.url}
+            title={form.title}
+            idPrefix="personal-link"
+            resetKey={`${editingId ?? "new"}-${resetCount}`}
+            onUrlChange={(url) => setForm((current) => ({ ...current, url }))}
+            onSuggestTitle={(suggested) =>
+              setForm((current) => (current.title.trim() ? current : { ...current, title: suggested }))
+            }
           />
           <Label htmlFor="personal-link-icon">Ikona</Label>
           <select
@@ -198,6 +207,7 @@ export function QuickLinksManager({ initial }: { initial: QuickLinkManageData })
                 variant="outline"
                 onClick={() => {
                   setEditingId(null);
+                  setResetCount((count) => count + 1);
                   setForm(EMPTY_FORM);
                 }}
               >

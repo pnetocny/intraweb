@@ -1,8 +1,9 @@
-import { apiError, apiSuccess } from "@/lib/api-error";
+import { apiError, apiSuccess, NO_STORE_CACHE } from "@/lib/api-error";
 import { isErrorResponse, requireModule, requireUser } from "@/lib/require-user";
 import { isRecord, readJsonBody } from "@/lib/json-body";
 import { isUuid } from "@/lib/uuid";
 import { writeAuditLog } from "@/lib/audit";
+import { revalidateQuickLinksSurfaces } from "@/lib/revalidate-portal";
 import { deleteQuickLink, updateQuickLink } from "@/features/dashboard/quick-link-service";
 
 export async function PATCH(req: Request, context: { params: Promise<{ id: string }> }) {
@@ -42,9 +43,10 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
     action: "QUICK_LINK_UPDATE",
     entityType: "QuickLink",
     entityId: updated.link.id,
-    payload: { title: updated.link.title },
+    payload: { scope: updated.link.scope, title: updated.link.title, url: updated.link.url },
   });
-  return apiSuccess({ data: updated.link });
+  revalidateQuickLinksSurfaces();
+  return apiSuccess({ data: updated.link }, { cacheControl: NO_STORE_CACHE });
 }
 
 export async function DELETE(req: Request, context: { params: Promise<{ id: string }> }) {
@@ -62,13 +64,15 @@ export async function DELETE(req: Request, context: { params: Promise<{ id: stri
   }
   const deleted = await deleteQuickLink(user, id);
   if (!deleted.ok) {
-    return apiError("NOT_FOUND");
+    return apiError(deleted.code === "FORBIDDEN" ? "FORBIDDEN" : "NOT_FOUND");
   }
   await writeAuditLog({
     actorId: user.id,
     action: "QUICK_LINK_DELETE",
     entityType: "QuickLink",
     entityId: id,
+    payload: { scope: deleted.scope, title: deleted.title },
   });
-  return apiSuccess({ data: { id } });
+  revalidateQuickLinksSurfaces();
+  return apiSuccess({ data: { id } }, { cacheControl: NO_STORE_CACHE });
 }

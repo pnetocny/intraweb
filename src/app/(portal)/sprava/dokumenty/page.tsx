@@ -3,6 +3,7 @@ export const instant = false;
 import Link from "next/link";
 import { Suspense } from "react";
 import { PageHeader } from "@/components/shared/PageHeader";
+import { buttonVariants } from "@/components/ui/button";
 import { requireManagementAccess } from "@/lib/portal-access";
 import { listManagedDocuments } from "@/features/documents/document-service";
 import { hasEditorPermission } from "@/lib/permissions";
@@ -77,7 +78,26 @@ export default async function ManageDocumentsPage({
 
   return (
     <div>
-      <PageHeader title="Správa dokumentů" description="Nahrávání příloh, stavy dokumentů a koš." />
+      <PageHeader
+        title="Správa dokumentů"
+        description="Nahrávání příloh, stavy dokumentů a koš."
+        actions={
+          canCreate || canExport ? (
+            <>
+              {canExport ? (
+                <a href={exportHref} className={buttonVariants({ variant: "outline" })}>
+                  Exportovat CSV
+                </a>
+              ) : null}
+              {canCreate ? (
+                <Link href="/sprava/dokumenty/nahrat" className={buttonVariants({ variant: "default" })}>
+                  + Nahrát dokument
+                </Link>
+              ) : null}
+            </>
+          ) : undefined
+        }
+      />
       <ManageStatusTabs baseHref="/sprava/dokumenty" active={query.tab} counts={countManageTabs(active, trashCount)} />
       <Suspense fallback={null}>
         <ContentFilterBar
@@ -90,21 +110,6 @@ export default async function ManageDocumentsPage({
           ]}
         />
       </Suspense>
-      <div className="mb-4 flex flex-wrap gap-3">
-        {canCreate && !query.trash ? (
-          <Link
-            href="/sprava/dokumenty/nahrat"
-            className="text-[length:14px] font-semibold text-[var(--brand-primary)] underline-offset-4 hover:underline"
-          >
-            Nahrát dokument
-          </Link>
-        ) : null}
-        {canExport ? (
-          <a href={exportHref} className="text-[length:14px] font-semibold text-[var(--brand-primary)] underline-offset-4 hover:underline">
-            Exportovat CSV
-          </a>
-        ) : null}
-      </div>
       {canCreate && !query.trash ? <DocumentBatchUpload canPublish={canPublish} /> : null}
       {query.trash ? (
         <ManageBulkBoard

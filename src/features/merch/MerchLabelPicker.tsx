@@ -10,17 +10,25 @@ export function MerchLabelPicker({
   presets,
   value,
   onChange,
+  allowEmpty = false,
 }: {
   label: string;
   presets: readonly string[];
   value: string;
   onChange: (value: string) => void;
+  allowEmpty?: boolean;
 }) {
   const selectId = useId();
   const customId = useId();
   const matchedPreset = presets.includes(value);
   const [customMode, setCustomMode] = useState(!matchedPreset && value.trim().length > 0);
-  const selectValue = customMode ? CUSTOM_VALUE : matchedPreset ? value : presets[0] ?? CUSTOM_VALUE;
+  const selectValue = customMode
+    ? CUSTOM_VALUE
+    : matchedPreset
+      ? value
+      : allowEmpty && !value.trim()
+        ? ""
+        : presets[0] ?? CUSTOM_VALUE;
 
   return (
     <div className="flex flex-col gap-1">
@@ -44,6 +52,7 @@ export function MerchLabelPicker({
           onChange(next);
         }}
       >
+        {allowEmpty ? <option value="">Vyberte…</option> : null}
         {presets.map((preset) => (
           <option key={preset} value={preset}>
             {preset}

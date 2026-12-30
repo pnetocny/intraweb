@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/db";
 import { loadAudienceMap, replaceAudience } from "@/lib/audience";
 import { parseBlockNoteBody, validateBlockNoteContent, EMPTY_BLOCKNOTE_BODY } from "@/lib/blocknote-content";
-import { validateAndAttachBodyMedia } from "@/features/media/media-service";
+import { validateAndAttachBodyMedia, validateAndAttachMediaIds } from "@/features/media/media-service";
 import { filterReaderContent, canPreviewContent, canReadPublishedContent } from "@/lib/content-access";
 import { isModuleEnabled } from "@/lib/modules";
 import { replaceArticleTags } from "@/lib/tag-store";
@@ -173,6 +173,7 @@ export async function createArticle(input: {
   tags: string[];
   groupIds: string[];
   isMandatory: boolean;
+  coverMediaId?: string | null;
 }) {
   const body = parseBlockNoteBody(input.body) ?? EMPTY_BLOCKNOTE_BODY;
   const validation = validateBlockNoteContent(body);
@@ -190,6 +191,7 @@ export async function createArticle(input: {
       categoryId: input.categoryId,
       authorId: input.user.id,
       isMandatory: input.isMandatory,
+      coverPath: input.coverMediaId ?? null,
       status: "DRAFT",
     },
   });
@@ -202,6 +204,18 @@ export async function createArticle(input: {
   if (!mediaResult.ok) {
     await prisma.article.delete({ where: { id: article.id } });
     return { ok: false as const, issue: mediaResult.issue };
+  }
+  if (input.coverMediaId) {
+    const coverResult = await validateAndAttachMediaIds({
+      user: input.user,
+      entityType: "ARTICLE",
+      entityId: article.id,
+      mediaIds: [input.coverMediaId],
+    });
+    if (!coverResult.ok) {
+      await prisma.article.delete({ where: { id: article.id } });
+      return { ok: false as const, issue: coverResult.issue };
+    }
   }
   const tagResult = await replaceArticleTags(article.id, input.tags);
   if (!tagResult.ok) {
@@ -223,12 +237,25 @@ export async function updateArticle(input: {
   tags?: string[];
   groupIds?: string[];
   isMandatory?: boolean;
+  coverMediaId?: string | null;
   status?: "DRAFT" | "PUBLISHED" | "ARCHIVED";
   requireNewConfirmation?: boolean;
 }) {
   const existing = await getManagedArticle(input.user, input.id);
   if (!existing) {
     return { ok: false as const, issue: "not_found" };
+  }
+
+  if (input.coverMediaId) {
+    const coverResult = await validateAndAttachMediaIds({
+      user: input.user,
+      entityType: "ARTICLE",
+      entityId: existing.id,
+      mediaIds: [input.coverMediaId],
+    });
+    if (!coverResult.ok) {
+      return { ok: false as const, issue: coverResult.issue };
+    }
   }
 
   let bodyJson: Prisma.InputJsonValue | undefined;
@@ -280,6 +307,7 @@ export async function updateArticle(input: {
       body: bodyJson ?? (existing.body as Prisma.InputJsonValue),
       categoryId: input.categoryId ?? existing.categoryId,
       isMandatory: input.isMandatory ?? existing.isMandatory,
+      coverPath: input.coverMediaId !== undefined ? input.coverMediaId : existing.coverPath,
       status,
       version,
       publishedAt: dates.publishedAt,

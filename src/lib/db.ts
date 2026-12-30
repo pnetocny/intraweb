@@ -1,7 +1,7 @@
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@/generated/prisma/client";
 
-const PRISMA_CACHE_KEY = "20261229200000_page_hierarchy_lifecycle";
+const PRISMA_CACHE_KEY = "20261230110500_merch_product_sort_order";
 
 const globalForPrisma = globalThis as unknown as {
   prisma?: PrismaClient;
@@ -24,7 +24,8 @@ export function getPrisma(): PrismaClient {
     !existing ||
     globalForPrisma.prismaCacheKey !== PRISMA_CACHE_KEY ||
     typeof (existing as unknown as Record<string, unknown>).mediaAsset === "undefined" ||
-    typeof (existing as unknown as Record<string, unknown>).quickLink === "undefined"
+    typeof (existing as unknown as Record<string, unknown>).quickLink === "undefined" ||
+    typeof (existing as unknown as Record<string, unknown>).merchProductImage === "undefined"
   ) {
     const fresh = createPrismaClient();
     globalForPrisma.prisma = fresh;

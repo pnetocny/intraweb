@@ -5,6 +5,7 @@ import {
   hasEditorPermission,
   type AccessUser,
 } from "@/lib/permissions";
+import { canManageGlobalQuickLinks } from "@/lib/quick-link-access";
 import { MODULE_KEYS, type ModuleKey } from "@/lib/module-keys";
 
 export type NavItem = {
@@ -119,6 +120,13 @@ const MANAGEMENT_CHILDREN: ManagementChild[] = [
     visible: (user, enabled) => enabled.has("documents") && canManageEditorModule(user, "forms"),
   },
   {
+    id: "manage-quick-links",
+    label: "Rychlé odkazy",
+    href: "/sprava/rychle-odkazy",
+    moduleKey: "dashboard",
+    visible: (user, enabled) => enabled.has("dashboard") && canManageGlobalQuickLinks(user),
+  },
+  {
     id: "manage-mandatory",
     label: "Povinné čtení",
     href: "/sprava/povinne-cteni",
@@ -177,7 +185,6 @@ const SETTINGS_NAV: NavItem = {
     { id: "settings-users", label: "Uživatelé a skupiny", href: "/nastaveni/uzivatele" },
     { id: "settings-permissions", label: "Oprávnění editorů", href: "/nastaveni/opravneni" },
     { id: "settings-appearance", label: "Vzhled", href: "/nastaveni/vzhled" },
-    { id: "settings-quick-links", label: "Rychlé odkazy", href: "/nastaveni/rychle-odkazy" },
     { id: "settings-integrations", label: "Integrace", href: "/nastaveni/integrace" },
     { id: "settings-audit", label: "Audit", href: "/nastaveni/audit" },
     { id: "settings-mandatory", label: "Povinné čtení", href: "/nastaveni/povinne-cteni" },

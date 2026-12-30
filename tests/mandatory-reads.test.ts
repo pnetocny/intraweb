@@ -172,7 +172,14 @@ describe("Oprávnění přehledu povinného čtení", () => {
     const editorList = await listRoute(new Request("http://localhost:3001/api/v1/mandatory-reads"));
     expect(editorList.status).toBe(200);
     const editorBody = (await editorList.json()) as { data: Array<{ id: string; slug: string }> };
-    expect(editorBody.data.map((item) => item.slug)).toEqual(["testovaci-povinna-zprava-editora"]);
+    expect(editorBody.data.some((item) => item.slug === "testovaci-povinna-zprava-editora")).toBe(true);
+    expect(editorBody.data.some((item) => item.slug === "c4-did-zlin")).toBe(false);
+    expect(editorBody.data.some((item) => item.slug === "aktualizace-smernice-bozp")).toBe(false);
+    const returnedArticles = await prisma.article.findMany({
+      where: { id: { in: editorBody.data.map((item) => item.id) } },
+      select: { authorId: true },
+    });
+    expect(returnedArticles.every((article) => article.authorId === editor.id)).toBe(true);
 
     const editorOwnDetail = await detailRoute(new Request(`http://localhost:3001/api/v1/mandatory-reads/${own.id}`), {
       params: Promise.resolve({ id: own.id }),

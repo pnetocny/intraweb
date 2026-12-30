@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { extensionOf, getMaxUploadBytes, getUploadDir, isPathInsidePublicDir } from "@/lib/uploads";
 import { validateMediaImage } from "@/lib/media-uploads";
@@ -75,6 +75,11 @@ export async function saveMerchImage(storagePath: string, bytes: Uint8Array): Pr
   await writeFile(/* turbopackIgnore: true */ resolved, bytes);
 }
 
+export function getMaxMerchImageUploadMb(): number {
+  const mb = getMaxUploadBytes() / (1024 * 1024);
+  return Math.max(1, Math.round(mb * 10) / 10);
+}
+
 export async function readMerchImage(storagePath: string): Promise<Buffer | null> {
   const resolved = resolveMerchImagePath(storagePath);
   if (!resolved) {
@@ -84,5 +89,18 @@ export async function readMerchImage(storagePath: string): Promise<Buffer | null
     return await readFile(/* turbopackIgnore: true */ resolved);
   } catch {
     return null;
+  }
+}
+
+export async function deleteMerchImage(storagePath: string): Promise<boolean> {
+  const resolved = resolveMerchImagePath(storagePath);
+  if (!resolved) {
+    return false;
+  }
+  try {
+    await unlink(/* turbopackIgnore: true */ resolved);
+    return true;
+  } catch {
+    return false;
   }
 }

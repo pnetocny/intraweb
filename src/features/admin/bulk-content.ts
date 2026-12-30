@@ -257,6 +257,33 @@ async function applyBulkItem(input: {
     ) {
       return "not_found";
     }
+    if (input.action === "publish") {
+      if (!hasEditorPermission(input.user, "news", "canPublish")) {
+        return "forbidden";
+      }
+      if (article.status === "PUBLISHED" && article.publishedAt && !article.archivedAt) {
+        return "already_published";
+      }
+      const dates = lifecycleDatesForStatus({
+        nextStatus: "PUBLISHED",
+        previousStatus: article.status,
+        publishedAt: article.publishedAt,
+        archivedAt: article.archivedAt,
+      });
+      await prisma.article.update({
+        where: { id: article.id },
+        data: { status: "PUBLISHED", publishedAt: dates.publishedAt, archivedAt: dates.archivedAt },
+      });
+      await syncArticleIndexSafe(article.id, input.user.id);
+      await writeAuditLog({
+        actorId: input.user.id,
+        action: "ARTICLE_PUBLISH",
+        entityType: "Article",
+        entityId: article.id,
+        payload: { bulk: true, version: article.version, isMandatory: article.isMandatory },
+      });
+      return "updated";
+    }
     if (input.action === "archive") {
       if (article.status === "ARCHIVED") {
         return "already_archived";

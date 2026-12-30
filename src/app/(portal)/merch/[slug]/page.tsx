@@ -1,7 +1,9 @@
 export const instant = false;
 
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/shared/PageHeader";
+import { buttonVariants } from "@/components/ui/button";
 import { requireEnabledModule, requirePortalUser } from "@/lib/portal-access";
 import { getReaderMerchProductBySlug, listReaderMerchProducts } from "@/features/merch/merch-catalog";
 import { getCreditBalance } from "@/features/merch/merch-credits";
@@ -23,7 +25,15 @@ export default async function MerchProductPage({ params }: { params: Promise<{ s
   ]);
   return (
     <div>
-      <PageHeader title={product.name} description={product.description} />
+      <PageHeader
+        title={product.name}
+        description={product.description}
+        actions={
+          <Link href="/merch" className={buttonVariants({ variant: "outline" })}>
+            Zpět do katalogu
+          </Link>
+        }
+      />
       <MerchShop
         products={products}
         initialBalance={balance}

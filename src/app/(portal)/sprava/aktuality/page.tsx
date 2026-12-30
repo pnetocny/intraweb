@@ -3,6 +3,7 @@ export const instant = false;
 import Link from "next/link";
 import { Suspense } from "react";
 import { PageHeader } from "@/components/shared/PageHeader";
+import { buttonVariants } from "@/components/ui/button";
 import { requireManagementAccess } from "@/lib/portal-access";
 import { listManagedArticles } from "@/features/news/article-service";
 import { hasEditorPermission } from "@/lib/permissions";
@@ -65,13 +66,23 @@ export default async function ManageNewsPage({
   );
   const canCreate = user.role === "ADMIN" || hasEditorPermission(user, "news", "canCreate");
   const canEdit = user.role === "ADMIN" || hasEditorPermission(user, "news", "canEdit");
+  const canPublish = user.role === "ADMIN" || hasEditorPermission(user, "news", "canPublish");
   const canDelete = user.role === "ADMIN" || hasEditorPermission(user, "news", "canDelete");
   const canExport = canExportManagedContent(user, "news");
-  const exportHref = query.trash ? "/api/v1/articles/export?kos=1" : "/api/v1/articles/export";
 
   return (
     <div>
-      <PageHeader title="Správa aktualit" description="Editorský přehled aktualit, konceptů a povinného čtení." />
+      <PageHeader
+        title="Správa aktualit"
+        description="Editorský přehled aktualit, konceptů a povinného čtení."
+        actions={
+          canCreate ? (
+            <Link href="/sprava/aktuality/nova" className={buttonVariants({ variant: "default" })}>
+              + Nový článek
+            </Link>
+          ) : undefined
+        }
+      />
       <ManageStatusTabs baseHref="/sprava/aktuality" active={query.tab} counts={countManageTabs(active, trashCount)} />
       <Suspense fallback={null}>
         <ContentFilterBar
@@ -83,27 +94,14 @@ export default async function ManageNewsPage({
           mandatoryLabel="Jen povinné"
         />
       </Suspense>
-      <div className="mb-4 flex flex-wrap gap-3">
-        {canCreate && !query.trash ? (
-          <Link
-            href="/sprava/aktuality/nova"
-            className="text-[length:14px] font-semibold text-[var(--brand-primary)] underline-offset-4 hover:underline"
-          >
-            Nový článek
-          </Link>
-        ) : null}
-        {canExport ? (
-          <a href={exportHref} className="text-[length:14px] font-semibold text-[var(--brand-primary)] underline-offset-4 hover:underline">
-            Exportovat CSV
-          </a>
-        ) : null}
-      </div>
       <ManageBulkBoard
         module="articles"
         entityType="ARTICLE"
         trash={query.trash}
         canEdit={canEdit}
         canDelete={canDelete}
+        canPublish={canPublish}
+        canExport={canExport}
         isAdmin={user.role === "ADMIN"}
         items={filtered.map((article) => ({
           id: article.id,

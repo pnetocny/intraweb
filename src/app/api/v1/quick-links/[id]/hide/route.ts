@@ -1,6 +1,7 @@
-import { apiError, apiSuccess } from "@/lib/api-error";
+import { apiError, apiSuccess, NO_STORE_CACHE } from "@/lib/api-error";
 import { isErrorResponse, requireModule, requireUser } from "@/lib/require-user";
 import { isUuid } from "@/lib/uuid";
+import { revalidateQuickLinksSurfaces } from "@/lib/revalidate-portal";
 import { setQuickLinkHidden } from "@/features/dashboard/quick-link-service";
 
 export async function POST(req: Request, context: { params: Promise<{ id: string }> }) {
@@ -20,7 +21,8 @@ export async function POST(req: Request, context: { params: Promise<{ id: string
   if (!result.ok) {
     return apiError(result.code === "VALIDATION_ERROR" ? "VALIDATION_ERROR" : "NOT_FOUND");
   }
-  return apiSuccess({ data: { id, hidden: true } });
+  revalidateQuickLinksSurfaces();
+  return apiSuccess({ data: { id, hidden: true } }, { cacheControl: NO_STORE_CACHE });
 }
 
 export async function DELETE(req: Request, context: { params: Promise<{ id: string }> }) {
@@ -40,5 +42,6 @@ export async function DELETE(req: Request, context: { params: Promise<{ id: stri
   if (!result.ok) {
     return apiError(result.code === "VALIDATION_ERROR" ? "VALIDATION_ERROR" : "NOT_FOUND");
   }
-  return apiSuccess({ data: { id, hidden: false } });
+  revalidateQuickLinksSurfaces();
+  return apiSuccess({ data: { id, hidden: false } }, { cacheControl: NO_STORE_CACHE });
 }

@@ -6,7 +6,14 @@ import { runBulkContentAction, type BulkAction } from "@/features/admin/bulk-con
 import { revalidateManageSurfaces } from "@/lib/revalidate-portal";
 
 function isBulkAction(value: unknown): value is BulkAction {
-  return value === "archive" || value === "trash" || value === "restore" || value === "addTag" || value === "removeTag";
+  return (
+    value === "publish" ||
+    value === "archive" ||
+    value === "trash" ||
+    value === "restore" ||
+    value === "addTag" ||
+    value === "removeTag"
+  );
 }
 
 export async function POST(req: Request) {
@@ -28,7 +35,11 @@ export async function POST(req: Request) {
   const permission = requireEditorAction(
     user,
     "news",
-    body.action === "trash" || body.action === "restore" ? "canDelete" : "canEdit",
+    body.action === "publish"
+      ? "canPublish"
+      : body.action === "trash" || body.action === "restore"
+        ? "canDelete"
+        : "canEdit",
   );
   if (isErrorResponse(permission)) {
     return permission;

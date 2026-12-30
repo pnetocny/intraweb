@@ -3,6 +3,7 @@ export const instant = false;
 import Link from "next/link";
 import { Suspense } from "react";
 import { PageHeader } from "@/components/shared/PageHeader";
+import { buttonVariants } from "@/components/ui/button";
 import { requireManagementAccess } from "@/lib/portal-access";
 import { listManagedPages } from "@/features/pages/page-service";
 import { hasEditorPermission } from "@/lib/permissions";
@@ -58,6 +59,13 @@ export default async function ManagePagesPage({
       <PageHeader
         title="Správa stránek"
         description="Statické stránky mimo aktuality, včetně rozcestníků, pořadí, cílení, publikace a koše."
+        actions={
+          canCreate ? (
+            <Link href="/sprava/stranky/nova" className={buttonVariants({ variant: "default" })}>
+              + Nová stránka
+            </Link>
+          ) : undefined
+        }
       />
       <ManageStatusTabs baseHref="/sprava/stranky" active={query.tab} counts={countManageTabs(active, trashCount)} />
       <Suspense fallback={null}>
@@ -67,16 +75,6 @@ export default async function ManagePagesPage({
           extraSelects={[{ name: "razeni", label: "Řazení", options: PAGE_MANAGE_SORT_OPTIONS }]}
         />
       </Suspense>
-      <div className="mb-4 flex flex-wrap gap-3">
-        {canCreate && !query.trash ? (
-          <Link
-            href="/sprava/stranky/nova"
-            className="text-[length:14px] font-semibold text-[var(--brand-primary)] underline-offset-4 hover:underline"
-          >
-            + Nová stránka
-          </Link>
-        ) : null}
-      </div>
       <ManageBulkBoard
         module="pages"
         entityType="PAGE"

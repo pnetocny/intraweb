@@ -200,7 +200,7 @@ function renderSingleBlock(block: BlockNoteBlock, fallbackKey: string, headingSt
     const inline = renderInline(block.content, key);
     const headingText = inlinePlainText(block.content).trim();
     const headingId =
-      (levelRaw === 2 || levelRaw === 3) && headingText
+      (levelRaw === 2 || levelRaw === 3 || levelRaw === 4) && headingText
         ? nextHeadingAnchorId(headingText, headingState.used)
         : undefined;
     const headingClass = joinClasses(blockClasses, headingId ? "scroll-mt-[calc(var(--topbar-height)+1rem)]" : null);
@@ -226,7 +226,7 @@ function renderSingleBlock(block: BlockNoteBlock, fallbackKey: string, headingSt
       );
     }
     return (
-      <h4 key={key} className={blockClasses}>
+      <h4 key={key} id={headingId} className={headingClass}>
         {inline}
       </h4>
     );

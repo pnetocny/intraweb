@@ -3,7 +3,9 @@ import { isRecord, readJsonBody } from "@/lib/json-body";
 import { isErrorResponse, requireModule, requireUser } from "@/lib/require-user";
 import { requireEditorAction } from "@/lib/require-editor";
 import { createArticle, listManagedArticles, listReaderArticles } from "@/features/news/article-service";
+import { parseCoverMediaId } from "@/features/dashboard/article-cover";
 import { canMarkMandatoryArticle } from "@/lib/permissions";
+import { revalidateManageSurfaces } from "@/lib/revalidate-portal";
 
 function stringArray(value: unknown): string[] {
   if (!Array.isArray(value)) {
@@ -69,6 +71,18 @@ export async function POST(req: Request) {
     return apiError("FORBIDDEN");
   }
 
+  const rawCover = body.coverMediaId !== undefined ? body.coverMediaId : body.coverPath;
+  let coverMediaId: string | null | undefined;
+  if (rawCover !== undefined) {
+    const parsedCover = parseCoverMediaId(rawCover);
+    if (!parsedCover.ok) {
+      return apiError("VALIDATION_ERROR", {
+        details: [{ field: "coverMediaId", issue: "invalid_media" }],
+      });
+    }
+    coverMediaId = parsedCover.mediaId;
+  }
+
   const created = await createArticle({
     user,
     title: body.title,
@@ -78,6 +92,7 @@ export async function POST(req: Request) {
     tags: stringArray(body.tags),
     groupIds: stringArray(body.groupIds),
     isMandatory,
+    coverMediaId,
   });
 
   if (!created.ok) {
@@ -91,5 +106,6 @@ export async function POST(req: Request) {
     });
   }
 
+  revalidateManageSurfaces();
   return apiSuccess({ data: created.article }, { status: 201, cacheControl: NO_STORE_CACHE });
 }

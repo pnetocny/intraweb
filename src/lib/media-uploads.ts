@@ -31,6 +31,11 @@ export function getMaxMediaUploadBytes(): number {
   return Math.min(globalMax, configuredBytes);
 }
 
+export function getMaxMediaUploadMb(): number {
+  const mb = getMaxMediaUploadBytes() / (1024 * 1024);
+  return Math.max(1, Math.round(mb * 10) / 10);
+}
+
 export function isAllowedMediaExtension(extension: string): extension is AllowedMediaExtension {
   return extension in ALLOWED_MEDIA_IMAGES;
 }

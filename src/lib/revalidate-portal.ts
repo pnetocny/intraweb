@@ -53,3 +53,18 @@ export function revalidateMandatorySurfaces(): void {
   safeRevalidate("/aktuality");
   safeRevalidate("/aktuality/[slug]", "page");
 }
+
+export function revalidateQuickLinksSurfaces(): void {
+  safeRevalidate("/", "layout");
+  safeRevalidate("/");
+  safeRevalidate("/sprava/rychle-odkazy");
+}
+
+export function revalidateMerchSurfaces(): void {
+  safeRevalidate("/", "layout");
+  safeRevalidate("/");
+  safeRevalidate("/merch");
+  safeRevalidate("/merch/[slug]", "page");
+  safeRevalidate("/sprava/merch");
+  safeRevalidate("/sprava/merch/[id]", "page");
+}

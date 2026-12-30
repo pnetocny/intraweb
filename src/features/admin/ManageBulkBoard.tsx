@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import {
@@ -53,6 +53,34 @@ function affectedChildLabel(count: number): string {
   return "podstránek";
 }
 
+function bulkSelectionHeading(module: "articles" | "documents" | "pages", count: number): string {
+  if (module === "articles") {
+    if (count === 1) {
+      return "Hromadné akce (vybrán 1 článek)";
+    }
+    if (count >= 2 && count <= 4) {
+      return `Hromadné akce (vybrány ${count} články)`;
+    }
+    return `Hromadné akce (vybráno ${count} článků)`;
+  }
+  if (module === "pages") {
+    if (count === 1) {
+      return "Hromadné akce (vybrána 1 stránka)";
+    }
+    if (count >= 2 && count <= 4) {
+      return `Hromadné akce (vybrány ${count} stránky)`;
+    }
+    return `Hromadné akce (vybráno ${count} stránek)`;
+  }
+  if (count === 1) {
+    return "Hromadné akce (vybrán 1 dokument)";
+  }
+  if (count >= 2 && count <= 4) {
+    return `Hromadné akce (vybrány ${count} dokumenty)`;
+  }
+  return `Hromadné akce (vybráno ${count} dokumentů)`;
+}
+
 export function ManageBulkBoard({
   module,
   entityType,
@@ -61,6 +89,7 @@ export function ManageBulkBoard({
   canEdit,
   canDelete,
   canPublish = false,
+  canExport = false,
   isAdmin,
   reparentOptions = [],
 }: {
@@ -71,6 +100,7 @@ export function ManageBulkBoard({
   canEdit: boolean;
   canDelete: boolean;
   canPublish?: boolean;
+  canExport?: boolean;
   isAdmin: boolean;
   reparentOptions?: PageReparentOption[];
 }) {
@@ -91,7 +121,7 @@ export function ManageBulkBoard({
 
   const selectedSet = useMemo(() => new Set(selected), [selected]);
 
-  async function runBulk(action: "archive" | "trash" | "restore" | "addTag" | "removeTag") {
+  async function runBulk(action: "publish" | "archive" | "trash" | "restore" | "addTag" | "removeTag") {
     if (selected.length === 0) {
       return;
     }
@@ -112,9 +142,17 @@ export function ManageBulkBoard({
         return;
       }
       const skippedTags = payload.data.errors.filter((item) => item.issue === "max_tags").length;
+      const alreadyPublished = payload.data.errors.filter((item) => item.issue === "already_published").length;
+      const detailParts: string[] = [];
+      if (skippedTags > 0) {
+        detailParts.push(`limit 5 štítků u ${skippedTags} položek`);
+      }
+      if (alreadyPublished > 0) {
+        detailParts.push(`již publikováno: ${alreadyPublished}`);
+      }
       setSummary(
         `Upraveno ${payload.data.updated}, přeskočeno ${payload.data.skipped}${
-          skippedTags > 0 ? ` (limit 5 štítků u ${skippedTags} položek)` : ""
+          detailParts.length > 0 ? ` (${detailParts.join(", ")})` : ""
         }.`,
       );
       setSelected([]);
@@ -123,6 +161,17 @@ export function ManageBulkBoard({
       setPending(false);
     }
   }
+
+  const exportSelectedHref = useMemo(() => {
+    const params = new URLSearchParams();
+    if (trash) {
+      params.set("kos", "1");
+    }
+    for (const id of selected) {
+      params.append("ids", id);
+    }
+    return `/api/v1/articles/export?${params.toString()}`;
+  }, [selected, trash]);
 
   async function restoreOne(id: string) {
     setPending(true);
@@ -277,8 +326,15 @@ export function ManageBulkBoard({
     <div className="flex flex-col gap-3">
       {selectedCount > 0 ? (
         <div className="sticky top-[calc(var(--topbar-height)+8px)] z-10 flex flex-col gap-2 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface-raised)] p-3">
-          <p className="text-[length:14px] font-semibold text-[var(--text-primary)]">Vybráno {selectedCount}</p>
-          <div className="flex flex-wrap gap-2">
+          <p className="text-[length:14px] font-semibold text-[var(--text-primary)]">
+            {bulkSelectionHeading(module, selectedCount)}
+          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            {!trash && canPublish && (module === "articles" || module === "pages") ? (
+              <Button type="button" size="sm" variant="default" disabled={pending} onClick={() => void runBulk("publish")}>
+                Publikovat
+              </Button>
+            ) : null}
             {!trash && canEdit ? (
               <Button type="button" size="sm" variant="outline" disabled={pending} onClick={() => void runBulk("archive")}>
                 Archivovat
@@ -312,6 +368,14 @@ export function ManageBulkBoard({
               <Button type="button" size="sm" variant="destructive" disabled={pending} onClick={() => setPurgeIds(selected)}>
                 Trvale smazat
               </Button>
+            ) : null}
+            {module === "articles" && canExport ? (
+              <a
+                href={exportSelectedHref}
+                className={buttonVariants({ variant: "outline", size: "sm" })}
+              >
+                Exportovat do CSV
+              </a>
             ) : null}
             {!trash && canEdit && module !== "pages" ? (
               <>

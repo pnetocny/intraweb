@@ -6,6 +6,7 @@ import { PageHeader } from "@/components/shared/PageHeader";
 import { requireEnabledModule, requirePortalUser } from "@/lib/portal-access";
 import { getReaderArticleBySlug } from "@/features/news/article-service";
 import { resolveArticleCoverSrc } from "@/features/dashboard/article-cover";
+import { ArticleCoverImage } from "@/features/news/ArticleCoverImage";
 import { BlockNoteRenderer } from "@/features/editor/BlockNoteRenderer";
 import { Badge } from "@/components/ui/badge";
 import { TagChip } from "@/features/taxonomy/TagFilterBar";
@@ -65,11 +66,10 @@ export default async function ArticleDetailPage({ params }: { params: Promise<{ 
         ))}
       </div>
       {coverSrc ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
+        <ArticleCoverImage
           src={coverSrc}
-          alt=""
-          className="mb-4 aspect-video w-full rounded-[var(--radius)] object-cover bg-[var(--surface-muted)]"
+          className="mb-4 aspect-video w-full rounded-[var(--radius)]"
+          hideWhenEmpty
         />
       ) : null}
       {article.perex ? <p className="intraweb-perex">{article.perex}</p> : null}

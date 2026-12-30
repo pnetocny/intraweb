@@ -9,6 +9,7 @@ import {
   canOpenMandatoryReadOverview,
   canViewManagedTags,
 } from "@/lib/permissions";
+import { canManageGlobalQuickLinks } from "@/lib/quick-link-access";
 import { hasAuthoredPublishedMandatoryArticle } from "@/features/admin/read-receipt-report";
 
 export async function requirePortalUser(): Promise<CurrentUser> {
@@ -67,6 +68,15 @@ export async function requireMandatoryReadManagement(): Promise<CurrentUser> {
   }
   const authored = user.role === "EDITOR" ? await hasAuthoredPublishedMandatoryArticle(user.id) : false;
   if (!canOpenMandatoryReadOverview(user, authored)) {
+    notFound();
+  }
+  return user;
+}
+
+export async function requireQuickLinksManagement(): Promise<CurrentUser> {
+  const user = await requirePortalUser();
+  const dashboardEnabled = await isModuleEnabled("dashboard");
+  if (!dashboardEnabled || !canManageGlobalQuickLinks(user)) {
     notFound();
   }
   return user;

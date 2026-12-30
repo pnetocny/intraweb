@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/dialog";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { ErrorState } from "@/components/shared/ErrorState";
+import { MerchImageCarousel } from "@/features/merch/MerchImageCarousel";
 import { compareMerchSizes, payrollConsentLabel, MERCH_CONSENT_TEXT_VERSION } from "@/features/merch/merch-pricing";
 import type { MerchProductPublic } from "@/features/merch/merch-catalog";
 
@@ -203,9 +204,11 @@ export function MerchShop({
     return <EmptyState title="Katalog je prázdný" description="Ve vaší audience teď nejsou žádné merch produkty." />;
   }
 
+  const isDetailView = Boolean(focusSlug);
+
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
-      <div className="grid auto-rows-fr gap-4 md:grid-cols-2">
+      <div className={isDetailView ? "grid gap-4" : "grid auto-rows-fr gap-4 md:grid-cols-2"}>
         {visible.map((product) => {
           const sizes = ([...new Set(product.variants.map((variant) => variant.size).filter(Boolean))] as string[]).sort(
             compareMerchSizes,
@@ -213,24 +216,23 @@ export function MerchShop({
           const colors = [...new Set(product.variants.map((variant) => variant.color).filter(Boolean))] as string[];
           const { current, match } = selectedVariant(product);
           const soldOut = !match || match.stock <= 0;
+          const variantSpecificImage =
+            match?.imageUrl && match.imageUrl !== product.imageUrl && !product.images.some((img) => img.url === match.imageUrl)
+              ? [{ id: `variant-${match.id}`, url: match.imageUrl, altText: `${product.name} — ${variantLabel(match.size, match.color)}`, sortOrder: -1 }]
+              : [];
+          const galleryImages = [...variantSpecificImage, ...product.images];
           return (
             <article
               key={product.id}
               className="flex h-full flex-col gap-3 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface-raised)] p-4"
             >
-              {product.imageUrl ? (
-                // Autorizovaný náhled z UPLOAD_DIR, ne z public/.
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={match?.imageUrl ?? product.imageUrl}
-                  alt={product.name}
-                  className="h-40 w-full rounded-[var(--radius)] object-cover bg-[var(--surface-muted)]"
-                />
-              ) : (
-                <div className="flex h-40 items-center justify-center rounded-[var(--radius)] bg-[var(--surface-muted)] text-[length:14px] text-[var(--text-muted)]">
-                  Bez obrázku
-                </div>
-              )}
+              <MerchImageCarousel
+                images={galleryImages}
+                fallbackUrl={match?.imageUrl ?? product.imageUrl}
+                productName={product.name}
+                href={`/merch/${product.slug}`}
+                variant={isDetailView ? "detail" : "card"}
+              />
               <div>
                 <h2 className="text-[length:18px] font-semibold text-[var(--text-primary)]">
                   <Link href={`/merch/${product.slug}`} className="hover:underline">

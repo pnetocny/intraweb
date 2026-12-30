@@ -1,7 +1,8 @@
-import { apiError, apiSuccess } from "@/lib/api-error";
+import { apiError, apiSuccess, NO_STORE_CACHE } from "@/lib/api-error";
 import { isErrorResponse, requireModule, requireUser } from "@/lib/require-user";
 import { isRecord, readJsonBody } from "@/lib/json-body";
 import { writeAuditLog } from "@/lib/audit";
+import { revalidateQuickLinksSurfaces } from "@/lib/revalidate-portal";
 import { createQuickLink, listQuickLinksForUser } from "@/features/dashboard/quick-link-service";
 
 export async function GET(req: Request) {
@@ -14,7 +15,7 @@ export async function GET(req: Request) {
     return moduleCheck;
   }
   const links = await listQuickLinksForUser(user);
-  return apiSuccess({ data: links });
+  return apiSuccess({ data: links }, { cacheControl: NO_STORE_CACHE });
 }
 
 export async function POST(req: Request) {
@@ -47,7 +48,8 @@ export async function POST(req: Request) {
     action: "QUICK_LINK_CREATE",
     entityType: "QuickLink",
     entityId: created.link.id,
-    payload: { scope: created.link.scope, title: created.link.title },
+    payload: { scope: created.link.scope, title: created.link.title, url: created.link.url },
   });
-  return apiSuccess({ data: created.link }, { status: 201 });
+  revalidateQuickLinksSurfaces();
+  return apiSuccess({ data: created.link }, { status: 201, cacheControl: NO_STORE_CACHE });
 }

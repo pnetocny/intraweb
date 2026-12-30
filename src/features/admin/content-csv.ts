@@ -14,11 +14,16 @@ export async function buildArticlesCsv(input: {
   trash?: boolean;
   status?: string;
   query?: string;
+  ids?: string[];
 }): Promise<string> {
   const articles = await listManagedArticles(input.user, { trash: input.trash === true });
+  const idSet = input.ids ? new Set(input.ids.map((id) => id.toLowerCase())) : null;
   const query = input.query?.trim().toLocaleLowerCase("cs-CZ") ?? "";
   const rows = articles
     .filter((article) => {
+      if (idSet && !idSet.has(article.id.toLowerCase())) {
+        return false;
+      }
       if (input.status && article.status !== input.status) {
         return false;
       }

@@ -50,9 +50,9 @@ export function AudienceMatrixPicker({
 
   return (
     <fieldset className="flex flex-col gap-3">
-      <legend className="text-[length:14px] font-medium leading-5 text-[var(--text-primary)]">Cílení skupin</legend>
+      <legend className="text-[length:14px] font-medium leading-5 text-[var(--text-primary)]">Cílová skupina</legend>
       <p className="text-[length:12px] leading-4 text-[var(--text-muted)]">
-        Mezi sloupci platí současně všechna omezení, uvnitř sloupce stačí jedna shoda.
+        Prázdný sloupec znamená všichni. Mezi sloupci platí současně všechna omezení, uvnitř sloupce stačí jedna shoda.
       </p>
       <div className="grid gap-4 md:grid-cols-3">
         {columns.map((column) => (

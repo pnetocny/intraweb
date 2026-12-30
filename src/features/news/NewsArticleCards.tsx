@@ -1,14 +1,6 @@
 import Link from "next/link";
-import {
-  BookOpen,
-  CalendarDays,
-  Monitor,
-  Newspaper,
-  Shield,
-  Users,
-  Wallet,
-} from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { ArticleCoverImage } from "@/features/news/ArticleCoverImage";
 import { TagChip } from "@/features/taxonomy/TagFilterBar";
 import { tagFilterSearchParams } from "@/lib/tag-query";
 import { formatPragueDate } from "@/lib/prague-time";
@@ -28,41 +20,8 @@ export type NewsCardArticle = {
   coverSrc: string | null;
 };
 
-function CategoryIcon({ slug }: { slug: string }) {
-  const className = "size-8 text-[var(--text-muted)]";
-  if (slug === "hr") {
-    return <Users className={className} aria-hidden />;
-  }
-  if (slug === "bozp") {
-    return <Shield className={className} aria-hidden />;
-  }
-  if (slug === "finance") {
-    return <Wallet className={className} aria-hidden />;
-  }
-  if (slug === "akce") {
-    return <CalendarDays className={className} aria-hidden />;
-  }
-  if (slug === "metodika") {
-    return <BookOpen className={className} aria-hidden />;
-  }
-  if (slug === "it") {
-    return <Monitor className={className} aria-hidden />;
-  }
-  return <Newspaper className={className} aria-hidden />;
-}
-
 function Cover({ article, className }: { article: NewsCardArticle; className: string }) {
-  if (article.coverSrc) {
-    return (
-      // eslint-disable-next-line @next/next/no-img-element
-      <img src={article.coverSrc} alt="" className={`${className} object-cover bg-[var(--surface-muted)]`} />
-    );
-  }
-  return (
-    <div className={`${className} flex items-center justify-center bg-[var(--surface-muted)]`}>
-      <CategoryIcon slug={article.categorySlug} />
-    </div>
-  );
+  return <ArticleCoverImage src={article.coverSrc} className={className} categorySlug={article.categorySlug} />;
 }
 
 function Meta({ article }: { article: NewsCardArticle }) {

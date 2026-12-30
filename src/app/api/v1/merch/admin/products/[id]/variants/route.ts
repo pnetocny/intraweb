@@ -1,7 +1,8 @@
-import { apiError, apiSuccess } from "@/lib/api-error";
+import { apiError, apiSuccess, NO_STORE_CACHE } from "@/lib/api-error";
 import { isRecord, readJsonBody } from "@/lib/json-body";
 import { isErrorResponse, requireModule, requireUser } from "@/lib/require-user";
 import { generateMerchVariantMatrix, upsertMerchVariant } from "@/features/merch/merch-admin";
+import { revalidateMerchSurfaces } from "@/lib/revalidate-portal";
 
 export async function POST(req: Request, context: { params: Promise<{ id: string }> }) {
   const user = await requireUser(req);
@@ -30,9 +31,13 @@ export async function POST(req: Request, context: { params: Promise<{ id: string
       skuPrefix: typeof body.skuPrefix === "string" ? body.skuPrefix : "",
     });
     if (!generated.ok) {
+      if (generated.issue === "forbidden") {
+        return apiError("FORBIDDEN");
+      }
       return generated.issue === "not_found" ? apiError("NOT_FOUND") : apiError("VALIDATION_ERROR");
     }
-    return apiSuccess({ data: generated.created }, { status: 201 });
+    revalidateMerchSurfaces();
+    return apiSuccess({ data: generated.created }, { status: 201, cacheControl: NO_STORE_CACHE });
   }
   const saved = await upsertMerchVariant({
     actor: user,
@@ -45,7 +50,11 @@ export async function POST(req: Request, context: { params: Promise<{ id: string
     isActive: typeof body.isActive === "boolean" ? body.isActive : undefined,
   });
   if (!saved.ok) {
+    if (saved.issue === "forbidden") {
+      return apiError("FORBIDDEN");
+    }
     return saved.issue === "not_found" ? apiError("NOT_FOUND") : apiError("VALIDATION_ERROR");
   }
-  return apiSuccess({ data: saved.variant }, { status: 201 });
+  revalidateMerchSurfaces();
+  return apiSuccess({ data: saved.variant }, { status: 201, cacheControl: NO_STORE_CACHE });
 }

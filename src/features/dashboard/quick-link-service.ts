@@ -73,7 +73,7 @@ export async function listQuickLinksForUser(user: CurrentUser): Promise<{
   company: QuickLinkView[];
   personal: QuickLinkView[];
 }> {
-  const documentsEnabled = await isModuleEnabled("documents");
+  const dashboardEnabled = await isModuleEnabled("dashboard");
   const [globals, personalRows, dismissals] = await Promise.all([
     prisma.quickLink.findMany({
       where: { scope: "GLOBAL" },
@@ -99,10 +99,10 @@ export async function listQuickLinksForUser(user: CurrentUser): Promise<{
       canAccessContent({
         user,
         targetGroups: audiences.get(link.id) ?? [],
-        moduleEnabled: documentsEnabled,
+        moduleEnabled: dashboardEnabled,
         status: "PUBLISHED",
         view: "reader",
-        moduleKey: "documents",
+        moduleKey: "dashboard",
       }) === "ALLOW",
     )
     .map((link) => toView(link, !link.isForced && dismissed.has(link.id), groupMap.get(link.id) ?? []));
@@ -179,7 +179,7 @@ export async function updateQuickLink(
     return { ok: false, code: "NOT_FOUND" };
   }
   if (!canMutateQuickLink(user, existing)) {
-    return { ok: false, code: existing.scope === "GLOBAL" || existing.userId !== user.id ? "NOT_FOUND" : "FORBIDDEN" };
+    return { ok: false, code: existing.scope === "GLOBAL" ? "FORBIDDEN" : "NOT_FOUND" };
   }
   const parsed = parseQuickLinkInput(body, { allowForced: existing.scope === "GLOBAL" });
   if (!parsed.ok) {
@@ -210,14 +210,17 @@ export async function updateQuickLink(
 export async function deleteQuickLink(
   user: CurrentUser,
   id: string,
-): Promise<{ ok: true } | { ok: false; code: "NOT_FOUND" }> {
+): Promise<{ ok: true; scope: "GLOBAL" | "USER"; title: string } | { ok: false; code: "NOT_FOUND" | "FORBIDDEN" }> {
   const existing = await prisma.quickLink.findUnique({ where: { id } });
-  if (!existing || !canMutateQuickLink(user, existing)) {
+  if (!existing) {
     return { ok: false, code: "NOT_FOUND" };
+  }
+  if (!canMutateQuickLink(user, existing)) {
+    return { ok: false, code: existing.scope === "GLOBAL" ? "FORBIDDEN" : "NOT_FOUND" };
   }
   await prisma.contentAudience.deleteMany({ where: { entityType: "QUICK_LINK", entityId: id } });
   await prisma.quickLink.delete({ where: { id } });
-  return { ok: true };
+  return { ok: true, scope: existing.scope, title: existing.title };
 }
 
 export async function setQuickLinkHidden(
@@ -233,15 +236,15 @@ export async function setQuickLinkHidden(
     return { ok: false, code: "VALIDATION_ERROR" };
   }
   const audiences = await loadAudienceMap("QUICK_LINK", [existing.id]);
-  const documentsEnabled = await isModuleEnabled("documents");
+  const dashboardEnabled = await isModuleEnabled("dashboard");
   const allowed =
     canAccessContent({
       user,
       targetGroups: audiences.get(existing.id) ?? [],
-      moduleEnabled: documentsEnabled,
+      moduleEnabled: dashboardEnabled,
       status: "PUBLISHED",
       view: "reader",
-      moduleKey: "documents",
+      moduleKey: "dashboard",
     }) === "ALLOW";
   if (!allowed) {
     return { ok: false, code: "NOT_FOUND" };

@@ -26,7 +26,8 @@ export const HSTS_HEADER = {
 export function isSandboxBinaryPath(pathname: string): boolean {
   return (
     pathname.startsWith("/api/v1/media/") ||
-    /^\/api\/v1\/merch\/products\/[^/]+\/image$/.test(pathname)
+    /^\/api\/v1\/merch\/products\/[^/]+\/image$/.test(pathname) ||
+    /^\/api\/v1\/merch\/products\/[^/]+\/images\/[^/]+$/.test(pathname)
   );
 }
 

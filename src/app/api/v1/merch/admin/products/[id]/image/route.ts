@@ -1,7 +1,8 @@
-import { apiError, apiSuccess } from "@/lib/api-error";
+import { apiError, apiSuccess, NO_STORE_CACHE } from "@/lib/api-error";
 import { isErrorResponse, requireModule, requireUser } from "@/lib/require-user";
 import { getMaxUploadBytes } from "@/lib/uploads";
 import { saveMerchProductImage } from "@/features/merch/merch-admin";
+import { revalidateMerchSurfaces } from "@/lib/revalidate-portal";
 
 export async function POST(req: Request, context: { params: Promise<{ id: string }> }) {
   const user = await requireUser(req);
@@ -34,6 +35,7 @@ export async function POST(req: Request, context: { params: Promise<{ id: string
   }
   const bytes = new Uint8Array(await file.arrayBuffer());
   const variantId = form.get("variantId");
+  const altText = form.get("altText");
   const saved = await saveMerchProductImage({
     actor: user,
     productId: id,
@@ -41,8 +43,12 @@ export async function POST(req: Request, context: { params: Promise<{ id: string
     fileName: file.name,
     mimeType: file.type,
     bytes,
+    altText: typeof altText === "string" ? altText : undefined,
   });
   if (!saved.ok) {
+    if (saved.issue === "forbidden") {
+      return apiError("FORBIDDEN");
+    }
     if (saved.issue === "not_found") {
       return apiError("NOT_FOUND");
     }
@@ -51,5 +57,6 @@ export async function POST(req: Request, context: { params: Promise<{ id: string
       details: [{ field: "file", issue: saved.issue }],
     });
   }
-  return apiSuccess({ data: { stored: true } });
+  revalidateMerchSurfaces();
+  return apiSuccess({ data: { stored: true, image: "image" in saved ? saved.image : undefined } }, { cacheControl: NO_STORE_CACHE });
 }

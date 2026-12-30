@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { ImageIcon, Trash2, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -9,6 +10,8 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { DynamicEditor } from "@/features/editor/DynamicEditor";
 import { BlockNoteRenderer } from "@/features/editor/BlockNoteRenderer";
 import { EditorImportButton } from "@/features/editor/EditorImportButton";
+import { ArticleCoverImage } from "@/features/news/ArticleCoverImage";
+import { parseCoverMediaId, resolveArticleCoverSrc } from "@/features/dashboard/article-cover";
 import { TagPicker } from "@/features/taxonomy/TagPicker";
 import { AudiencePicker } from "@/features/taxonomy/AudiencePicker";
 import { EMPTY_BLOCKNOTE_BODY, parseBlockNoteBody, type BlockNoteBlock } from "@/lib/blocknote-content";
@@ -18,14 +21,19 @@ type CategoryOption = { id: string; name: string };
 
 export function ArticleEditorForm({
   articleId,
+  initialCoverMediaId = null,
   canPublish,
   canMarkMandatory = canPublish,
+  maxMediaUploadMb = 10,
 }: {
   articleId?: string;
+  initialCoverMediaId?: string | null;
   canPublish: boolean;
   canMarkMandatory?: boolean;
+  maxMediaUploadMb?: number;
 }) {
   const router = useRouter();
+  const coverInputRef = useRef<HTMLInputElement | null>(null);
   const [title, setTitle] = useState("");
   const [perex, setPerex] = useState("");
   const [categoryId, setCategoryId] = useState("");
@@ -33,6 +41,10 @@ export function ArticleEditorForm({
   const [tags, setTags] = useState<string[]>([]);
   const [groupIds, setGroupIds] = useState<string[]>([]);
   const [body, setBody] = useState<BlockNoteBlock[]>(EMPTY_BLOCKNOTE_BODY);
+  const [coverMediaId, setCoverMediaId] = useState<string | null>(initialCoverMediaId);
+  const [coverUploading, setCoverUploading] = useState(false);
+  const [coverError, setCoverError] = useState<string | null>(null);
+  const [coverNotice, setCoverNotice] = useState<string | null>(null);
   const [loadedArticleId, setLoadedArticleId] = useState<string | null>(null);
   const [editorKey, setEditorKey] = useState(0);
   const editorReady = !articleId || loadedArticleId === articleId;
@@ -75,6 +87,8 @@ export function ArticleEditorForm({
         setIsMandatory(article.isMandatory === true);
         setStatus((article.status as "DRAFT" | "PUBLISHED" | "ARCHIVED") ?? "DRAFT");
         setBody(parseBlockNoteBody(article.body) ?? EMPTY_BLOCKNOTE_BODY);
+        const parsedCover = parseCoverMediaId(article.coverPath ?? null);
+        setCoverMediaId(parsedCover.ok ? parsedCover.mediaId : null);
         const tagRows = Array.isArray(article.tags) ? article.tags : [];
         setTags(
           tagRows
@@ -95,6 +109,83 @@ export function ArticleEditorForm({
     };
   }, [articleId]);
 
+  async function persistCoverOnExistingArticle(nextCoverMediaId: string | null): Promise<boolean> {
+    if (!articleId) {
+      return true;
+    }
+    const patchRes = await fetch(`/api/v1/articles/${articleId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ coverMediaId: nextCoverMediaId }),
+    });
+    if (!patchRes.ok) {
+      const patchPayload = (await patchRes.json().catch(() => null)) as { error?: { message: string } } | null;
+      setCoverError(patchPayload?.error?.message ?? "Náhledový obrázek se nepodařilo uložit k článku.");
+      return false;
+    }
+    router.refresh();
+    return true;
+  }
+
+  async function handleCoverUpload(file: File) {
+    setCoverUploading(true);
+    setCoverError(null);
+    setCoverNotice(null);
+    try {
+      const formData = new FormData();
+      formData.set("file", file);
+      formData.set("entityType", "ARTICLE");
+      if (articleId) {
+        formData.set("entityId", articleId);
+      }
+      const response = await fetch("/api/v1/media", {
+        method: "POST",
+        body: formData,
+      });
+      const payload = (await response.json()) as {
+        data?: { id: string; url: string };
+        error?: { message: string };
+      };
+      if (!response.ok || !payload.data?.id) {
+        setCoverError(payload.error?.message ?? "Náhledový obrázek se nepodařilo nahrát.");
+        return;
+      }
+      const uploadedId = payload.data.id;
+      const saved = await persistCoverOnExistingArticle(uploadedId);
+      if (!saved) {
+        return;
+      }
+      setCoverMediaId(uploadedId);
+      setCoverNotice(
+        articleId
+          ? "Náhledový obrázek byl nahrán a uložen."
+          : "Náhledový obrázek byl nahrán — uloží se spolu s článkem.",
+      );
+    } catch {
+      setCoverError("Náhledový obrázek se nepodařilo nahrát.");
+    } finally {
+      setCoverUploading(false);
+    }
+  }
+
+  async function handleCoverRemove() {
+    setCoverUploading(true);
+    setCoverError(null);
+    setCoverNotice(null);
+    try {
+      const saved = await persistCoverOnExistingArticle(null);
+      if (!saved) {
+        return;
+      }
+      setCoverMediaId(null);
+      setCoverNotice(articleId ? "Náhledový obrázek byl odebrán." : null);
+    } catch {
+      setCoverError("Náhledový obrázek se nepodařilo odebrat.");
+    } finally {
+      setCoverUploading(false);
+    }
+  }
+
   async function save(nextStatus?: "DRAFT" | "PUBLISHED" | "ARCHIVED") {
     setPending(true);
     setError(null);
@@ -107,6 +198,7 @@ export function ArticleEditorForm({
         tags,
         groupIds,
         body,
+        coverMediaId,
         isMandatory,
         requireNewConfirmation: isMandatory && requireNewConfirmation,
         status: targetStatus,
@@ -212,6 +304,81 @@ export function ArticleEditorForm({
           Vaše oprávnění umožňuje ukládat pouze koncepty — publikaci provede správce nebo vydavatel.
         </p>
       ) : null}
+      <section className="flex flex-col gap-3 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface-raised)] p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-[length:15px] font-semibold text-[var(--text-primary)]">
+            Náhledový obrázek (záhlaví a karta aktuality)
+          </h2>
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              ref={coverInputRef}
+              type="file"
+              accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"
+              className="sr-only"
+              aria-label="Vybrat náhledový obrázek"
+              onChange={(event) => {
+                const selectedFile = event.target.files?.[0];
+                event.target.value = "";
+                if (selectedFile) {
+                  void handleCoverUpload(selectedFile);
+                }
+              }}
+            />
+            <Button
+              type="button"
+              size="sm"
+              variant={coverMediaId ? "outline" : "default"}
+              disabled={!editorReady || coverUploading || pending}
+              onClick={() => coverInputRef.current?.click()}
+            >
+              <Upload className="size-3.5" aria-hidden />
+              {coverUploading ? "Nahrávám…" : coverMediaId ? "Změnit" : "Nahrát obrázek"}
+            </Button>
+            {coverMediaId ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={!editorReady || coverUploading || pending}
+                onClick={() => void handleCoverRemove()}
+              >
+                <Trash2 className="size-3.5" aria-hidden />
+                Odebrat
+              </Button>
+            ) : null}
+          </div>
+        </div>
+        <div className="aspect-video w-full overflow-hidden rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface-muted)]">
+          {coverMediaId ? (
+            <ArticleCoverImage src={`/api/v1/media/${coverMediaId}`} className="h-full w-full" />
+          ) : (
+            <div className="flex h-full w-full flex-col items-center justify-center gap-2 px-4 text-center text-[var(--text-muted)]">
+              <ImageIcon className="size-8" aria-hidden />
+              <p className="text-[length:14px] font-medium text-[var(--text-primary)]">
+                Zatím není nahraný náhledový obrázek
+              </p>
+              <p className="text-[length:12px] leading-4 text-[var(--text-muted)]">
+                Poměr stran 16:9 · JPEG, PNG nebo WebP
+              </p>
+            </div>
+          )}
+        </div>
+        {coverNotice ? <p className="text-[length:13px] text-[var(--status-info)]">{coverNotice}</p> : null}
+        {coverError ? <p className="text-[length:13px] text-[var(--status-danger)]">{coverError}</p> : null}
+        <div className="flex flex-col gap-1 text-[length:12px] leading-5 text-[var(--text-muted)]">
+          <p>
+            Povolené formáty: <strong className="font-medium text-[var(--text-primary)]">JPEG, PNG, WebP</strong> (bez SVG) ·
+            Max. velikost: <strong className="font-medium text-[var(--text-primary)]">{maxMediaUploadMb} MB</strong> ·
+            Doporučený poměr stran <strong className="font-medium text-[var(--text-primary)]">16:9</strong> (např.{" "}
+            <code className="font-mono text-[length:11px]">1280 × 720 px</code>) — při jiném poměru se obrázek automaticky
+            vystředí a ořízne bez deformace.
+          </p>
+          <p>
+            Pokud náhledový obrázek nenahrajete, na kartě se automaticky použije první obrázek z obsahu článku (pokud jich
+            je víc, vždy ten první). Pokud článek neobsahuje žádný obrázek, zobrazí se neutrální ikona.
+          </p>
+        </div>
+      </section>
       <label className="flex flex-col gap-1 text-[length:14px] font-medium">
         Perex
         <Textarea value={perex} onChange={(event) => setPerex(event.target.value)} />
@@ -232,7 +399,6 @@ export function ArticleEditorForm({
         </select>
       </label>
       <TagPicker value={tags} onChange={setTags} />
-      <AudiencePicker value={groupIds} onChange={setGroupIds} />
       <div>
         <div className="mb-2 flex items-center justify-between gap-2">
           <p className="text-[length:14px] font-medium">Obsah</p>
@@ -279,18 +445,26 @@ export function ArticleEditorForm({
           )
         ) : (
           <div className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-5">
+            {resolveArticleCoverSrc({ coverPath: coverMediaId, body }) ? (
+              <ArticleCoverImage
+                src={resolveArticleCoverSrc({ coverPath: coverMediaId, body })}
+                className="mb-4 aspect-video w-full rounded-[var(--radius)]"
+                hideWhenEmpty
+              />
+            ) : null}
             {perex.trim() ? <p className="intraweb-perex">{perex}</p> : null}
             <BlockNoteRenderer body={body} />
           </div>
         )}
       </div>
+      <AudiencePicker value={groupIds} onChange={setGroupIds} />
       {error ? <p className="text-[length:14px] text-[var(--status-danger)]">{error}</p> : null}
       <div className="flex flex-wrap gap-2">
-        <Button type="submit" disabled={pending}>
-          {pending ? "Ukládám…" : "Uložit koncept"}
+        <Button type="submit" disabled={pending || coverUploading}>
+          {pending ? "Ukládám…" : articleId && status === "PUBLISHED" ? "Uložit změny" : "Uložit koncept"}
         </Button>
-        {canPublish ? (
-          <Button type="button" variant="outline" disabled={pending} onClick={() => void save("PUBLISHED")}>
+        {canPublish && status !== "PUBLISHED" ? (
+          <Button type="button" variant="outline" disabled={pending || coverUploading} onClick={() => void save("PUBLISHED")}>
             Publikovat
           </Button>
         ) : null}

@@ -20,6 +20,7 @@ import { MandatoryReadsWidget } from "@/features/dashboard/MandatoryReadsWidget"
 import { PeopleNewcomersWidget } from "@/features/dashboard/PeopleNewcomersWidget";
 import { ChatbotEntryWidget } from "@/features/dashboard/ChatbotEntryWidget";
 import { resolveArticleCoverSrc } from "@/features/dashboard/article-cover";
+import { canManageGlobalQuickLinks } from "@/lib/quick-link-access";
 import { getCreditBalance } from "@/features/merch/merch-credits";
 import { prisma } from "@/lib/db";
 
@@ -102,6 +103,7 @@ export default async function DashboardPage() {
   if (visibleKeys.includes("quick-links")) {
     cards["quick-links"] = (
       <QuickLinksWidget
+        canManageGlobal={canManageGlobalQuickLinks(user)}
         links={quickLinkData.visible.map((link) => ({
           id: link.id,
           title: link.title,

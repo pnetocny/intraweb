@@ -8,7 +8,7 @@ export function PageOutlineNav({ items }: { items: PageOutlineItem[] }) {
   const list = (
     <ol className="flex flex-col gap-2">
       {items.map((item) => (
-        <li key={item.id} className={item.level === 3 ? "pl-3" : undefined}>
+        <li key={item.id} className={item.level === 4 ? "pl-5" : item.level === 3 ? "pl-3" : undefined}>
           <a
             href={`#${item.id}`}
             className="text-[length:14px] leading-5 text-[var(--text-muted)] underline-offset-4 hover:text-[var(--brand-primary)] hover:underline"

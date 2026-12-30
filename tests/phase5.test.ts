@@ -263,34 +263,51 @@ describe("merch objednávky, audience a export", () => {
     if (!t1 || !t2) {
       throw new Error("Chybí T1/T2.");
     }
-    const t1Catalog = await listReaderMerchProducts(t1);
-    const t2Catalog = await listReaderMerchProducts(t2);
-    expect(t1Catalog.some((product) => product.slug === "epa-polo-tricko")).toBe(false);
-    expect(t2Catalog.some((product) => product.slug === "epa-polo-tricko")).toBe(true);
-    const hoodie = t1Catalog.find((product) => product.slug === "firemni-mikina");
-    const hoodieSizes = [...new Set((hoodie?.variants ?? []).map((variant) => variant.size).filter(Boolean))];
-    expect(hoodieSizes).toEqual(["XS", "S", "M", "L", "XL", "XXL"]);
     const polo = await prisma.merchProduct.findUnique({
       where: { slug: "epa-polo-tricko" },
       include: { variants: true },
     });
     const variant = polo?.variants[0];
-    if (!variant) {
+    if (!polo || !variant) {
       throw new Error("Chybí EPA varianta.");
     }
-    const denied = await placeMerchOrder({
-      actor: t1,
-      items: [{ variantId: variant.id, quantity: 1 }],
-      payrollDeductionConsent: false,
-      expectedCreditsSpent: 600,
-      expectedCashTopUpCzk: 0,
-    });
-    expect(denied.ok).toBe(false);
-    if (!denied.ok) {
-      expect(denied.code).toBe("NOT_FOUND");
+    const originalStatus = polo.status;
+    const originalDeletedAt = polo.deletedAt;
+    if (originalStatus !== "ACTIVE" || originalDeletedAt !== null) {
+      await prisma.merchProduct.update({
+        where: { id: polo.id },
+        data: { status: "ACTIVE", deletedAt: null },
+      });
     }
-    const hits = await searchPortal({ user: t1, query: "EPA polo", enabledModules: [...MODULE_KEYS] });
-    expect(hits.some((hit) => hit.href.includes("epa-polo-tricko"))).toBe(false);
+    try {
+      const t1Catalog = await listReaderMerchProducts(t1);
+      const t2Catalog = await listReaderMerchProducts(t2);
+      expect(t1Catalog.some((product) => product.slug === "epa-polo-tricko")).toBe(false);
+      expect(t2Catalog.some((product) => product.slug === "epa-polo-tricko")).toBe(true);
+      const hoodie = t1Catalog.find((product) => product.slug === "firemni-mikina");
+      const hoodieSizes = [...new Set((hoodie?.variants ?? []).map((variant) => variant.size).filter(Boolean))];
+      expect(hoodieSizes).toEqual(["XS", "S", "M", "L", "XL", "XXL"]);
+      const denied = await placeMerchOrder({
+        actor: t1,
+        items: [{ variantId: variant.id, quantity: 1 }],
+        payrollDeductionConsent: false,
+        expectedCreditsSpent: 600,
+        expectedCashTopUpCzk: 0,
+      });
+      expect(denied.ok).toBe(false);
+      if (!denied.ok) {
+        expect(denied.code).toBe("NOT_FOUND");
+      }
+      const hits = await searchPortal({ user: t1, query: "EPA polo", enabledModules: [...MODULE_KEYS] });
+      expect(hits.some((hit) => hit.href.includes("epa-polo-tricko"))).toBe(false);
+    } finally {
+      if (originalStatus !== "ACTIVE" || originalDeletedAt !== null) {
+        await prisma.merchProduct.update({
+          where: { id: polo.id },
+          data: { status: originalStatus, deletedAt: originalDeletedAt },
+        });
+      }
+    }
   });
 
   it("storno je idempotentní a vrátí sklad i kredity", async () => {

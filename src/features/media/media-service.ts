@@ -335,24 +335,27 @@ export async function getAuthorizedMedia(input: {
   };
 }
 
-export async function validateAndAttachBodyMedia(input: {
+export async function validateAndAttachMediaIds(input: {
   user: CurrentUser;
   entityType: MediaEntityType;
   entityId: string;
-  body: BlockNoteBlock[];
+  mediaIds: string[];
 }): Promise<{ ok: true } | { ok: false; issue: "invalid_media" | "forbidden_media" }> {
-  const mediaIds = extractMediaIdsFromBody(input.body);
-  if (mediaIds.length === 0) {
+  const uniqueIds = [...new Set(input.mediaIds.map((id) => id.trim().toLowerCase()).filter(Boolean))];
+  if (uniqueIds.length === 0) {
     return { ok: true };
+  }
+  if (!uniqueIds.every((id) => isUuid(id))) {
+    return { ok: false, issue: "invalid_media" };
   }
 
   const assets = await prisma.mediaAsset.findMany({
-    where: { id: { in: mediaIds }, deletedAt: null },
+    where: { id: { in: uniqueIds }, deletedAt: null },
   });
   const byId = new Map(assets.map((asset) => [asset.id.toLowerCase(), asset]));
 
   const toAttach: string[] = [];
-  for (const mediaId of mediaIds) {
+  for (const mediaId of uniqueIds) {
     const asset = byId.get(mediaId);
     if (!asset) {
       return { ok: false, issue: "invalid_media" };
@@ -380,4 +383,18 @@ export async function validateAndAttachBodyMedia(input: {
   }
 
   return { ok: true };
+}
+
+export async function validateAndAttachBodyMedia(input: {
+  user: CurrentUser;
+  entityType: MediaEntityType;
+  entityId: string;
+  body: BlockNoteBlock[];
+}): Promise<{ ok: true } | { ok: false; issue: "invalid_media" | "forbidden_media" }> {
+  return validateAndAttachMediaIds({
+    user: input.user,
+    entityType: input.entityType,
+    entityId: input.entityId,
+    mediaIds: extractMediaIdsFromBody(input.body),
+  });
 }

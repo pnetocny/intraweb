@@ -1,9 +1,11 @@
 export const instant = false;
 
+import Link from "next/link";
 import { Suspense } from "react";
 import { PageHeader } from "@/components/shared/PageHeader";
+import { buttonVariants } from "@/components/ui/button";
 import { requireManagementAccess } from "@/lib/portal-access";
-import { listManagedMerchProducts } from "@/features/merch/merch-admin";
+import { canManageMerchCatalog, listManagedMerchProducts } from "@/features/merch/merch-admin";
 import { listManagedMerchOrders } from "@/features/merch/merch-orders";
 import { listCreditBalances } from "@/features/merch/merch-credits";
 import { getMerchCreditToCzkRate } from "@/features/merch/merch-settings";
@@ -88,6 +90,9 @@ export default async function ManageMerchPage({
       return matchesQuery(`${product.name} ${skuHaystack}`, query);
     })
     .sort((left, right) => {
+      if (sort === "nazev") {
+        return left.name.localeCompare(right.name, "cs");
+      }
       if (sort === "cena") {
         return left.creditPrice - right.creditPrice;
       }
@@ -96,6 +101,9 @@ export default async function ManageMerchPage({
       }
       if (sort === "nejnovejsi") {
         return right.createdAt.getTime() - left.createdAt.getTime();
+      }
+      if (left.sortOrder !== right.sortOrder) {
+        return left.sortOrder - right.sortOrder;
       }
       return left.name.localeCompare(right.name, "cs");
     });
@@ -134,9 +142,23 @@ export default async function ManageMerchPage({
       return right.createdAt.getTime() - left.createdAt.getTime();
     });
 
+  const canManageCatalog = canManageMerchCatalog(user);
+  const canReorderProducts =
+    canManageCatalog && productTab !== "kos" && (!sort || sort === "poradi") && !query && !targeting;
+
   return (
     <div>
-      <PageHeader title="Správa merche" description="Produkty, varianty, kredity a stavy objednávek." />
+      <PageHeader
+        title="Správa merche"
+        description="Produkty, galerie obrázků, pořadí v e-shopu, varianty, kredity a stavy objednávek."
+        actions={
+          canManageCatalog ? (
+            <Link href="/sprava/merch/novy" className={buttonVariants({ variant: "default" })}>
+              + Nový produkt
+            </Link>
+          ) : undefined
+        }
+      />
       <Suspense fallback={null}>
         <MerchAdmin
           section={section}
@@ -144,15 +166,24 @@ export default async function ManageMerchPage({
           orderTab={orderTab}
           productCounts={productCounts}
           orderCounts={orderCounts}
-          products={filteredProducts.map((product) => ({
+          canManageCatalog={canManageCatalog}
+          canReorderProducts={canReorderProducts}
+          products={filteredProducts.map((product, index) => ({
             id: product.id,
             name: product.name,
             slug: product.slug,
             description: product.description,
             creditPrice: product.creditPrice,
             status: product.status,
+            sortOrder: product.sortOrder,
             deletedAt: product.deletedAt ? product.deletedAt.toISOString() : null,
             stockTotal: product.stockTotal,
+            imageCount: product.images.length,
+            primaryImageUrl: product.primaryImageUrl,
+            canMoveUp: canReorderProducts && index > 0,
+            canMoveDown: canReorderProducts && index < filteredProducts.length - 1,
+            prevId: index > 0 ? filteredProducts[index - 1]?.id ?? null : null,
+            nextId: index < filteredProducts.length - 1 ? filteredProducts[index + 1]?.id ?? null : null,
             audience: product.audience.map((group) => `${group.category}:${group.code}`),
             variants: product.variants.map((variant) => ({
               id: variant.id,

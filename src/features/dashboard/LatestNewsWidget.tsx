@@ -1,6 +1,6 @@
 import Link from "next/link";
-import { Newspaper } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { ArticleCoverImage } from "@/features/news/ArticleCoverImage";
 import { formatPragueDate } from "@/lib/prague-time";
 
 export type LatestNewsItem = {
@@ -42,14 +42,7 @@ export function LatestNewsWidget({
                   href={`/aktuality/${article.slug}`}
                   className="flex h-full flex-col overflow-hidden rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--surface-muted)] focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-[var(--focus-ring)]"
                 >
-                  {article.coverSrc ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={article.coverSrc} alt="" className="h-32 w-full object-cover bg-[var(--surface-muted)]" />
-                  ) : (
-                    <div className="flex h-32 items-center justify-center bg-[var(--surface-muted)]">
-                      <Newspaper className="size-6 text-[var(--text-muted)]" aria-hidden />
-                    </div>
-                  )}
+                  <ArticleCoverImage src={article.coverSrc} className="h-32 w-full" iconSize="sm" />
                   <div className="flex flex-1 flex-col gap-2 p-3">
                     <div className="flex flex-wrap items-center gap-2">
                       <Badge variant="outline">{article.categoryName}</Badge>

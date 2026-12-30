@@ -1,5 +1,6 @@
-import { apiError, apiSuccess } from "@/lib/api-error";
-import { isErrorResponse, requireUser } from "@/lib/require-user";
+import { apiError, apiSuccess, NO_STORE_CACHE } from "@/lib/api-error";
+import { isErrorResponse, requireModule, requireUser } from "@/lib/require-user";
+import { canManageGlobalQuickLinks } from "@/lib/quick-link-access";
 import { listGlobalQuickLinksAdmin } from "@/features/dashboard/quick-link-service";
 
 export async function GET(req: Request) {
@@ -7,9 +8,13 @@ export async function GET(req: Request) {
   if (isErrorResponse(user)) {
     return user;
   }
-  if (user.role !== "ADMIN") {
+  const moduleCheck = await requireModule("dashboard");
+  if (isErrorResponse(moduleCheck)) {
+    return moduleCheck;
+  }
+  if (!canManageGlobalQuickLinks(user)) {
     return apiError("FORBIDDEN");
   }
   const links = await listGlobalQuickLinksAdmin();
-  return apiSuccess({ data: links });
+  return apiSuccess({ data: links }, { cacheControl: NO_STORE_CACHE });
 }

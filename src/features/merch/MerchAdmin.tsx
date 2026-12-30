@@ -3,10 +3,9 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
 import {
   Dialog,
   DialogContent,
@@ -15,7 +14,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { AudiencePicker } from "@/features/taxonomy/AudiencePicker";
 import { ContentFilterBar } from "@/features/taxonomy/ContentFilterBar";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { ErrorState } from "@/components/shared/ErrorState";
@@ -52,8 +50,15 @@ type ProductRow = {
   description: string;
   creditPrice: number;
   status: MerchProductStatus | string;
+  sortOrder: number;
   deletedAt: string | null;
   stockTotal: number;
+  imageCount: number;
+  primaryImageUrl: string | null;
+  canMoveUp?: boolean;
+  canMoveDown?: boolean;
+  prevId?: string | null;
+  nextId?: string | null;
   audience: string[];
   variants: VariantRow[];
 };
@@ -93,6 +98,8 @@ export function MerchAdmin({
   orderTab,
   productCounts,
   orderCounts,
+  canManageCatalog,
+  canReorderProducts,
   products,
   orders,
   credits,
@@ -105,6 +112,8 @@ export function MerchAdmin({
   orderTab: MerchOrderTab;
   productCounts: Record<MerchProductTab, number>;
   orderCounts: Record<MerchOrderTab, number>;
+  canManageCatalog: boolean;
+  canReorderProducts: boolean;
   products: ProductRow[];
   orders: OrderRow[];
   credits: CreditRow[];
@@ -116,12 +125,7 @@ export function MerchAdmin({
   const searchParams = useSearchParams();
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [name, setName] = useState("");
-  const [description, setDescription] = useState("");
-  const [creditPrice, setCreditPrice] = useState("0");
-  const [groupIds, setGroupIds] = useState<string[]>([]);
-  const [newColor, setNewColor] = useState(MERCH_DEFAULT_COLOR);
-  const [newSize, setNewSize] = useState(MERCH_DEFAULT_SIZE);
+  const [reordering, setReordering] = useState(false);
   const [rate, setRate] = useState(String(creditToCzkRate));
   const [includeArchivedPayroll, setIncludeArchivedPayroll] = useState(false);
   const [adjustUserId, setAdjustUserId] = useState(credits[0]?.id ?? "");
@@ -257,6 +261,7 @@ export function MerchAdmin({
                 name: "razeni",
                 label: "Řazení",
                 options: [
+                  { value: "poradi", label: "Pořadí v e-shopu" },
                   { value: "nazev", label: "Název" },
                   { value: "cena", label: "Cena v kreditech" },
                   { value: "sklad", label: "Celkový sklad" },
@@ -266,75 +271,6 @@ export function MerchAdmin({
             ]}
           />
 
-          {productTab !== "kos" ? (
-            <section className="rounded-[var(--radius)] border border-[var(--border)] p-4">
-              <h2 className="text-[length:18px] font-semibold">Nový produkt</h2>
-              <p className="mt-1 text-[length:14px] text-[var(--text-muted)]">
-                Nový produkt vznikne ve stavu V přípravě. Do e-shopu ho zpřístupníte přepnutím na Aktivní.
-              </p>
-              <div className="mt-3 grid gap-3 md:grid-cols-2">
-                <label className="text-[length:14px]">
-                  Název *
-                  <Input value={name} onChange={(event) => setName(event.target.value)} />
-                </label>
-                <label className="text-[length:14px]">
-                  Cena v kreditech *
-                  <Input value={creditPrice} onChange={(event) => setCreditPrice(event.target.value)} />
-                </label>
-              </div>
-              <label className="mt-3 block text-[length:14px]">
-                Popis
-                <Textarea value={description} onChange={(event) => setDescription(event.target.value)} />
-              </label>
-              <div className="mt-3 grid gap-3 md:grid-cols-2">
-                <MerchLabelPicker label="Barva" presets={MERCH_COLOR_PRESETS} value={newColor} onChange={setNewColor} />
-                <MerchLabelPicker
-                  label="Velikost / objem"
-                  presets={MERCH_SIZE_PRESETS}
-                  value={newSize}
-                  onChange={setNewSize}
-                />
-              </div>
-              <div className="mt-3">
-                <AudiencePicker value={groupIds} onChange={setGroupIds} />
-              </div>
-              <div className="mt-3">
-                <Button
-                  type="button"
-                  onClick={() => {
-                    void fetch("/api/v1/merch/admin/products", {
-                      method: "POST",
-                      headers: { "Content-Type": "application/json" },
-                      body: JSON.stringify({
-                        name,
-                        description,
-                        creditPrice: Number(creditPrice),
-                        groupIds,
-                        defaultStock: 0,
-                        defaultColor: newColor,
-                        defaultSize: newSize,
-                        status: "DRAFT",
-                      }),
-                    })
-                      .then(parseResponse)
-                      .then(() => {
-                        setName("");
-                        setDescription("");
-                        setNewColor(MERCH_DEFAULT_COLOR);
-                        setNewSize(MERCH_DEFAULT_SIZE);
-                        router.refresh();
-                      })
-                      .catch((caught: unknown) =>
-                        setError(caught instanceof Error ? caught.message : "Produkt se nepodařilo uložit."),
-                      );
-                  }}
-                >
-                  Vytvořit produkt
-                </Button>
-              </div>
-            </section>
-          ) : null}
-
           {products.length === 0 ? (
             <EmptyState title="Žádné produkty" description="Pro zvolený filtr tu teď nejsou žádné produkty." />
           ) : (
@@ -342,16 +278,104 @@ export function MerchAdmin({
               {products.map((product) => (
                 <article key={product.id} className="rounded-[var(--radius)] border border-[var(--border)] p-4">
                   <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
-                    <div>
-                      <h3 className="font-semibold">
-                        {product.name} · {product.creditPrice} kreditů · sklad {product.stockTotal}
-                      </h3>
-                      <div className="mt-1">
-                        <MerchProductStatusBadge status={product.status} deleted={Boolean(product.deletedAt)} />
+                    <div className="flex min-w-0 items-start gap-3">
+                      {product.primaryImageUrl ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={product.primaryImageUrl}
+                          alt=""
+                          className="h-16 w-20 shrink-0 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface-muted)] object-cover"
+                        />
+                      ) : null}
+                      <div className="min-w-0">
+                        <h3 className="font-semibold">
+                          <Link href={`/sprava/merch/${product.id}`} className="hover:underline">
+                            {product.name}
+                          </Link>{" "}
+                          · {product.creditPrice} kreditů · sklad {product.stockTotal}
+                        </h3>
+                        <div className="mt-1 flex flex-wrap items-center gap-2">
+                          <MerchProductStatusBadge status={product.status} deleted={Boolean(product.deletedAt)} />
+                          <span className="text-[length:12px] text-[var(--text-muted)]">
+                            {product.imageCount === 0
+                              ? "Bez obrázků"
+                              : product.imageCount === 1
+                                ? "1 obrázek"
+                                : product.imageCount >= 2 && product.imageCount <= 4
+                                  ? `${product.imageCount} obrázky`
+                                  : `${product.imageCount} obrázků`}
+                          </span>
+                        </div>
+                        <p className="mt-2 text-[length:14px] text-[var(--text-muted)]">{product.description}</p>
                       </div>
-                      <p className="mt-2 text-[length:14px] text-[var(--text-muted)]">{product.description}</p>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
+                      {!product.deletedAt && canReorderProducts ? (
+                        <>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            disabled={reordering || !product.canMoveUp}
+                            onClick={() => {
+                              setReordering(true);
+                              setError(null);
+                              void fetch("/api/v1/merch/admin/products/reorder", {
+                                method: "POST",
+                                headers: { "Content-Type": "application/json" },
+                                body: JSON.stringify({
+                                  id: product.id,
+                                  direction: "up",
+                                  swapWithId: product.prevId ?? undefined,
+                                }),
+                              })
+                                .then(parseResponse)
+                                .then(() => router.refresh())
+                                .catch((caught: unknown) =>
+                                  setError(caught instanceof Error ? caught.message : "Pořadí se nepodařilo změnit."),
+                                )
+                                .finally(() => setReordering(false));
+                            }}
+                          >
+                            ↑ Nahoru
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            disabled={reordering || !product.canMoveDown}
+                            onClick={() => {
+                              setReordering(true);
+                              setError(null);
+                              void fetch("/api/v1/merch/admin/products/reorder", {
+                                method: "POST",
+                                headers: { "Content-Type": "application/json" },
+                                body: JSON.stringify({
+                                  id: product.id,
+                                  direction: "down",
+                                  swapWithId: product.nextId ?? undefined,
+                                }),
+                              })
+                                .then(parseResponse)
+                                .then(() => router.refresh())
+                                .catch((caught: unknown) =>
+                                  setError(caught instanceof Error ? caught.message : "Pořadí se nepodařilo změnit."),
+                                )
+                                .finally(() => setReordering(false));
+                            }}
+                          >
+                            ↓ Dolů
+                          </Button>
+                        </>
+                      ) : null}
+                      {!product.deletedAt && canManageCatalog ? (
+                        <Link
+                          href={`/sprava/merch/${product.id}`}
+                          className={buttonVariants({ variant: "outline", size: "sm" })}
+                        >
+                          Upravit
+                        </Link>
+                      ) : null}
                       {!product.deletedAt ? (
                         <label className="text-[length:13px]">
                           Stav
@@ -550,7 +574,7 @@ export function MerchAdmin({
                           Fotka varianty
                           <Input
                             type="file"
-                            accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                            accept="image/png,image/jpeg,image/webp,.jpg,.jpeg,.png,.webp"
                             onChange={(event) => {
                               const file = event.target.files?.[0];
                               if (!file || !variantDraft.variantId) {

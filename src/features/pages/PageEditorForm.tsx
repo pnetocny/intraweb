@@ -202,7 +202,6 @@ export function PageEditorForm({ pageId, canPublish }: { pageId?: string; canPub
         <Switch checked={isHub} onCheckedChange={(checked) => setIsHub(checked === true)} id="page-is-hub" />
         <Label htmlFor="page-is-hub">Rozcestník pro podstránky</Label>
       </div>
-      <AudiencePicker value={groupIds} onChange={setGroupIds} />
       <div>
         <div className="mb-2 flex items-center justify-between gap-2">
           <p className="text-[length:14px] font-medium">Obsah</p>
@@ -253,6 +252,7 @@ export function PageEditorForm({ pageId, canPublish }: { pageId?: string; canPub
           </div>
         )}
       </div>
+      <AudiencePicker value={groupIds} onChange={setGroupIds} />
       {error ? <p className="text-[length:14px] text-[var(--status-danger)]">{error}</p> : null}
       <div className="flex gap-2">
         <Button type="submit" disabled={pending}>

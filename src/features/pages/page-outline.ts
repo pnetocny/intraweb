@@ -1,17 +1,26 @@
 import { inlinePlainText, parseBlockNoteBody, type BlockNoteBlock } from "@/lib/blocknote-content";
-import { slugifyTitle } from "@/lib/slug";
+import { normalizeTagSlug } from "@/lib/tags";
 
 export type PageOutlineItem = {
   id: string;
   text: string;
-  level: 2 | 3;
+  level: 2 | 3 | 4;
 };
 
 export function nextHeadingAnchorId(text: string, used: Map<string, number>): string {
-  const base = slugifyTitle(text) || "nadpis";
-  const count = used.get(base) ?? 0;
-  used.set(base, count + 1);
-  return count === 0 ? base : `${base}-${count + 1}`;
+  const base = normalizeTagSlug(text) || "nadpis";
+  if (!used.has(base)) {
+    used.set(base, 1);
+    return base;
+  }
+  let suffix = (used.get(base) ?? 1) + 1;
+  while (used.has(`${base}-${suffix}`)) {
+    suffix += 1;
+  }
+  const candidate = `${base}-${suffix}`;
+  used.set(base, suffix);
+  used.set(candidate, 1);
+  return candidate;
 }
 
 export function extractPageOutline(body: unknown): PageOutlineItem[] {
@@ -26,7 +35,7 @@ export function extractPageOutline(body: unknown): PageOutlineItem[] {
     for (const block of nodes) {
       if (block.type === "heading") {
         const levelRaw = typeof block.props?.level === "number" ? block.props.level : 2;
-        if (levelRaw === 2 || levelRaw === 3) {
+        if (levelRaw === 2 || levelRaw === 3 || levelRaw === 4) {
           const text = inlinePlainText(block.content).trim();
           if (text) {
             items.push({
