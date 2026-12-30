@@ -31,11 +31,8 @@ const COL_SPAN: Record<number, string> = {
   12: "md:col-span-12",
 };
 
-function widgetSpanClass(widget: DashboardWidget, expandNews: boolean): string {
-  if (widget.widgetKey === "mandatory-reads") {
-    return COL_SPAN[12] ?? "md:col-span-12";
-  }
-  if (widget.widgetKey === "latest-news" && expandNews) {
+function widgetSpanClass(widget: DashboardWidget): string {
+  if (widget.widgetKey === "mandatory-reads" || widget.widgetKey === "latest-news") {
     return COL_SPAN[12] ?? "md:col-span-12";
   }
   return COL_SPAN[widget.w] ?? "md:col-span-4";
@@ -115,7 +112,6 @@ function DashboardBoardInner({
   }
 
   const visible = new Set(visibleKeys);
-  const expandNews = showMandatoryEmptyStrip || !cards["mandatory-reads"];
   const gridWidgets = widgets.filter((widget) => {
     if (!widget.enabled || !visible.has(widget.widgetKey) || !cards[widget.widgetKey]) {
       return false;
@@ -143,8 +139,8 @@ function DashboardBoardInner({
             key={widget.widgetKey}
             className={
               widget.widgetKey === "mandatory-reads"
-                ? widgetSpanClass(widget, expandNews)
-                : `rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface-raised)] p-4 ${widgetSpanClass(widget, expandNews)}`
+                ? widgetSpanClass(widget)
+                : `rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface-raised)] p-4 ${widgetSpanClass(widget)}`
             }
           >
             {cards[widget.widgetKey]}

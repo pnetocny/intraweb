@@ -69,7 +69,6 @@ export default async function DashboardPage() {
   const covers = new Map(coverRows.map((row) => [row.id, resolveArticleCoverSrc(row)]));
   const cards: Partial<Record<WidgetKey, ReactNode>> = {};
   const showMandatoryEmptyStrip = visibleKeys.includes("mandatory-reads") && pending.length === 0;
-  const newsWide = showMandatoryEmptyStrip || pending.length === 0;
 
   if (visibleKeys.includes("mandatory-reads") && pending.length > 0) {
     cards["mandatory-reads"] = (
@@ -86,7 +85,6 @@ export default async function DashboardPage() {
   if (visibleKeys.includes("latest-news")) {
     cards["latest-news"] = (
       <LatestNewsWidget
-        wide={newsWide}
         articles={latestArticles.map((article) => ({
           id: article.id,
           slug: article.slug,
