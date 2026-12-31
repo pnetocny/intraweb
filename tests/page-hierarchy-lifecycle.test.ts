@@ -3,7 +3,16 @@ import { afterEach, describe, expect, it } from "vitest";
 import { prisma } from "@/lib/db";
 import type { CurrentUser } from "@/lib/current-user";
 import { replaceAudience } from "@/lib/audience";
-import { createPage, listReaderPages, movePageSortOrder, updatePage } from "@/features/pages/page-service";
+import {
+  createPage,
+  listReaderPages,
+  movePageSortOrder,
+  normalizeSiblingSortOrders,
+  trashPageWithChildren,
+  updatePage,
+} from "@/features/pages/page-service";
+import { restoreContentFromTrash } from "@/features/admin/trash-service";
+import { arrangeManagedPages, filterManagedPagesWithAncestors } from "@/features/pages/page-manage-tree";
 import { pageNavChildren, buildSidebarNav } from "@/lib/navigation";
 import { MODULE_KEYS } from "@/lib/module-keys";
 import { updateArticle } from "@/features/news/article-service";
@@ -70,6 +79,7 @@ async function cleanupQaFixtures(): Promise<void> {
     await prisma.page.updateMany({ where: { id: { in: pageIds } }, data: { parentId: null } });
     await prisma.contentAudience.deleteMany({ where: { entityType: "PAGE", entityId: { in: pageIds } } });
     await prisma.page.deleteMany({ where: { id: { in: pageIds } } });
+    await prisma.$transaction((tx) => normalizeSiblingSortOrders(tx, null));
   }
 
   const articles = await prisma.article.findMany({
@@ -236,7 +246,265 @@ describe("hierarchie stránek", () => {
     expect(moved.ok).toBe(true);
     const reloadedFirst = await prisma.page.findUnique({ where: { id: first.page.id } });
     const reloadedSecond = await prisma.page.findUnique({ where: { id: second.page.id } });
-    expect((reloadedSecond?.sortOrder ?? 0) < (reloadedFirst?.sortOrder ?? 0)).toBe(true);
+    expect(reloadedSecond?.sortOrder).toBe(1);
+    expect(reloadedFirst?.sortOrder).toBe(2);
+  });
+
+  it("přesun první/poslední položky nikdy nevytvoří záporné ani nulové sortOrder a drží sourozence 1..N", async () => {
+    const admin = await requireIdentity("t5@intraweb.local");
+    const hub = await createPage({
+      user: admin,
+      title: "QA hierarchie normalizace hub",
+      body: [{ type: "paragraph", content: [{ type: "text", text: "Hub", styles: {} }] }],
+      groupIds: [],
+      isHub: true,
+    });
+    expect(hub.ok).toBe(true);
+    if (!hub.ok) {
+      return;
+    }
+    await prisma.page.update({ where: { id: hub.page.id }, data: { slug: `${PAGE_PREFIX}norm-hub` } });
+
+    const a = await createPage({
+      user: admin,
+      title: "QA pořadí 1 Alfa",
+      body: [{ type: "paragraph", content: [{ type: "text", text: "A", styles: {} }] }],
+      groupIds: [],
+      parentId: hub.page.id,
+    });
+    const b = await createPage({
+      user: admin,
+      title: "QA pořadí 2 Beta",
+      body: [{ type: "paragraph", content: [{ type: "text", text: "B", styles: {} }] }],
+      groupIds: [],
+      parentId: hub.page.id,
+    });
+    const c = await createPage({
+      user: admin,
+      title: "QA pořadí 3 Gama",
+      body: [{ type: "paragraph", content: [{ type: "text", text: "C", styles: {} }] }],
+      groupIds: [],
+      parentId: hub.page.id,
+    });
+    expect(a.ok && b.ok && c.ok).toBe(true);
+    if (!a.ok || !b.ok || !c.ok) {
+      return;
+    }
+    await prisma.page.update({ where: { id: a.page.id }, data: { slug: `${PAGE_PREFIX}norm-a`, sortOrder: 0 } });
+    await prisma.page.update({ where: { id: b.page.id }, data: { slug: `${PAGE_PREFIX}norm-b`, sortOrder: 0 } });
+    await prisma.page.update({ where: { id: c.page.id }, data: { slug: `${PAGE_PREFIX}norm-c`, sortOrder: -3 } });
+
+    // Přesun první položky nahoru a poslední dolů musí normalizovat 1..N bez záporných hodnot
+    const moveFirstUp = await movePageSortOrder({ user: admin, id: c.page.id, direction: "up" });
+    expect(moveFirstUp).toEqual({ ok: true, moved: false });
+    const moveLastDown = await movePageSortOrder({ user: admin, id: b.page.id, direction: "down" });
+    expect(moveLastDown).toEqual({ ok: true, moved: false });
+
+    const afterBoundary = await prisma.page.findMany({
+      where: { parentId: hub.page.id, deletedAt: null },
+      orderBy: [{ sortOrder: "asc" }],
+      select: { id: true, sortOrder: true },
+    });
+    expect(afterBoundary.map((row) => row.sortOrder)).toEqual([1, 2, 3]);
+    expect(afterBoundary.every((row) => row.sortOrder >= 1)).toBe(true);
+
+    // Opakované přesuny nahoru a dolů zachovají 1..N
+    await movePageSortOrder({ user: admin, id: b.page.id, direction: "up" });
+    await movePageSortOrder({ user: admin, id: b.page.id, direction: "up" });
+    await movePageSortOrder({ user: admin, id: b.page.id, direction: "up" });
+    const afterMoves = await prisma.page.findMany({
+      where: { parentId: hub.page.id, deletedAt: null },
+      orderBy: [{ sortOrder: "asc" }],
+      select: { id: true, sortOrder: true },
+    });
+    expect(afterMoves.map((row) => row.sortOrder)).toEqual([1, 2, 3]);
+    expect(afterMoves[0]?.id).toBe(b.page.id);
+
+    // Přesun prostřední položky do koše přečísluje zbývající sourozence souvisle na 1..2
+    const middleId = afterMoves[1]?.id;
+    expect(middleId).toBeTruthy();
+    if (!middleId) {
+      return;
+    }
+    const trashed = await trashPageWithChildren({ user: admin, id: middleId });
+    expect(trashed.ok).toBe(true);
+    const afterTrash = await prisma.page.findMany({
+      where: { parentId: hub.page.id, deletedAt: null },
+      orderBy: [{ sortOrder: "asc" }],
+      select: { id: true, sortOrder: true },
+    });
+    expect(afterTrash.map((row) => row.sortOrder)).toEqual([1, 2]);
+
+    // Obnova z koše opět souvisle přečísluje na 1..3
+    const restored = await restoreContentFromTrash({ user: admin, entityType: "PAGE", id: middleId });
+    expect(restored.ok).toBe(true);
+    const afterRestore = await prisma.page.findMany({
+      where: { parentId: hub.page.id, deletedAt: null },
+      orderBy: [{ sortOrder: "asc" }],
+      select: { id: true, sortOrder: true },
+    });
+    expect(afterRestore.map((row) => row.sortOrder)).toEqual([1, 2, 3]);
+
+    // Změna parentId přečísluje zdrojového i cílového rodiče na 1..N
+    const hub2 = await createPage({
+      user: admin,
+      title: "QA hierarchie normalizace hub 2",
+      body: [{ type: "paragraph", content: [{ type: "text", text: "Hub 2", styles: {} }] }],
+      groupIds: [],
+      isHub: true,
+    });
+    expect(hub2.ok).toBe(true);
+    if (!hub2.ok) {
+      return;
+    }
+    await prisma.page.update({ where: { id: hub2.page.id }, data: { slug: `${PAGE_PREFIX}norm-hub-2` } });
+    const reparented = await updatePage({ user: admin, id: a.page.id, parentId: hub2.page.id });
+    expect(reparented.ok).toBe(true);
+    const oldSiblings = await prisma.page.findMany({
+      where: { parentId: hub.page.id, deletedAt: null },
+      orderBy: [{ sortOrder: "asc" }],
+      select: { sortOrder: true },
+    });
+    const newSiblings = await prisma.page.findMany({
+      where: { parentId: hub2.page.id, deletedAt: null },
+      orderBy: [{ sortOrder: "asc" }],
+      select: { sortOrder: true },
+    });
+    expect(oldSiblings.map((row) => row.sortOrder)).toEqual([1, 2]);
+    expect(newSiblings.map((row) => row.sortOrder)).toEqual([1]);
+  });
+
+  it("odmítne ruční záporný, nulový i nečíselný sortOrder při tvorbě i úpravě stránky", async () => {
+    const admin = await requireIdentity("t5@intraweb.local");
+    for (const invalidOrder of [-5, -1, 0, 1.5, "abc", null, ""]) {
+      const created = await createPage({
+        user: admin,
+        title: "QA pořadí neplatné",
+        body: [{ type: "paragraph", content: [{ type: "text", text: "Obsah", styles: {} }] }],
+        groupIds: [],
+        sortOrder: invalidOrder,
+      });
+      expect(created.ok).toBe(false);
+      if (!created.ok) {
+        expect(created.issue).toBe("invalid_sort_order");
+      }
+    }
+
+    const valid = await createPage({
+      user: admin,
+      title: "QA pořadí validní",
+      body: [{ type: "paragraph", content: [{ type: "text", text: "Obsah", styles: {} }] }],
+      groupIds: [],
+      sortOrder: 1,
+    });
+    expect(valid.ok).toBe(true);
+    if (!valid.ok) {
+      return;
+    }
+    await prisma.page.update({ where: { id: valid.page.id }, data: { slug: `${PAGE_PREFIX}valid-order` } });
+
+    for (const invalidOrder of [-2, 0, 10000, 2.5, ""]) {
+      const updated = await updatePage({
+        user: admin,
+        id: valid.page.id,
+        sortOrder: invalidOrder,
+      });
+      expect(updated.ok).toBe(false);
+      if (!updated.ok) {
+        expect(updated.issue).toBe("invalid_sort_order");
+      }
+    }
+  });
+
+  it("při vyhledávání ve správě stránek zachová nadřazené rozcestníky a spočítá viditelné potomky", () => {
+    const now = new Date("2026-12-30T10:00:00.000Z");
+    const sample = [
+      {
+        id: "hub-1",
+        title: "Firemní akce",
+        slug: "firemni-akce",
+        parentId: null,
+        sortOrder: 1,
+        isHub: true,
+        status: "PUBLISHED",
+        createdAt: now,
+        updatedAt: now,
+        publishedAt: now,
+        archivedAt: null,
+        deletedAt: null,
+        childCount: 1,
+      },
+      {
+        id: "hub-2",
+        title: "Firemní akce (archiv)",
+        slug: "firemni-akce-archiv",
+        parentId: "hub-1",
+        sortOrder: 1,
+        isHub: false,
+        status: "PUBLISHED",
+        createdAt: now,
+        updatedAt: now,
+        publishedAt: now,
+        archivedAt: null,
+        deletedAt: null,
+        childCount: 2,
+      },
+      {
+        id: "leaf-1",
+        title: "Firemní akce 2025",
+        slug: "firemni-akce-2025",
+        parentId: "hub-2",
+        sortOrder: 1,
+        isHub: false,
+        status: "PUBLISHED",
+        createdAt: now,
+        updatedAt: now,
+        publishedAt: now,
+        archivedAt: null,
+        deletedAt: null,
+        childCount: 0,
+      },
+      {
+        id: "leaf-2",
+        title: "Firemní akce 2024",
+        slug: "firemni-akce-2024",
+        parentId: "hub-2",
+        sortOrder: 2,
+        isHub: false,
+        status: "PUBLISHED",
+        createdAt: now,
+        updatedAt: now,
+        publishedAt: now,
+        archivedAt: null,
+        deletedAt: null,
+        childCount: 0,
+      },
+      {
+        id: "other-root",
+        title: "Benefity",
+        slug: "benefity",
+        parentId: null,
+        sortOrder: 2,
+        isHub: true,
+        status: "PUBLISHED",
+        createdAt: now,
+        updatedAt: now,
+        publishedAt: now,
+        archivedAt: null,
+        deletedAt: null,
+        childCount: 0,
+      },
+    ];
+
+    const kept = filterManagedPagesWithAncestors(sample, "2025");
+    expect(kept.map((item) => item.id)).toEqual(["hub-1", "hub-2", "leaf-1"]);
+
+    const arranged = arrangeManagedPages(kept, "poradi", false);
+    expect(arranged.map((item) => ({ id: item.id, depth: item.depth, visibleChildCount: item.visibleChildCount }))).toEqual([
+      { id: "hub-1", depth: 0, visibleChildCount: 1 },
+      { id: "hub-2", depth: 1, visibleChildCount: 1 },
+      { id: "leaf-1", depth: 2, visibleChildCount: 0 },
+    ]);
   });
 
   it("nesmí prozradit název nedostupného rozcestníku a podstránku ukáže bez rodiče", async () => {

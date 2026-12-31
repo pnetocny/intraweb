@@ -1,7 +1,7 @@
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@/generated/prisma/client";
 
-const PRISMA_CACHE_KEY = "20261230110500_merch_product_sort_order";
+const PRISMA_CACHE_KEY = "20261231210000_audit_retention_and_restrict";
 
 const globalForPrisma = globalThis as unknown as {
   prisma?: PrismaClient;
@@ -25,7 +25,9 @@ export function getPrisma(): PrismaClient {
     globalForPrisma.prismaCacheKey !== PRISMA_CACHE_KEY ||
     typeof (existing as unknown as Record<string, unknown>).mediaAsset === "undefined" ||
     typeof (existing as unknown as Record<string, unknown>).quickLink === "undefined" ||
-    typeof (existing as unknown as Record<string, unknown>).merchProductImage === "undefined"
+    typeof (existing as unknown as Record<string, unknown>).merchProductImage === "undefined" ||
+    typeof (existing as unknown as Record<string, unknown>).articleRead === "undefined" ||
+    typeof (existing as unknown as Record<string, unknown>).poll === "undefined"
   ) {
     const fresh = createPrismaClient();
     globalForPrisma.prisma = fresh;

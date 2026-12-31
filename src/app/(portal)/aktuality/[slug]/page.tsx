@@ -4,9 +4,10 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { requireEnabledModule, requirePortalUser } from "@/lib/portal-access";
-import { getReaderArticleBySlug } from "@/features/news/article-service";
+import { getReaderArticleBySlug, loadVideoDurationMap } from "@/features/news/article-service";
 import { resolveArticleCoverSrc } from "@/features/dashboard/article-cover";
 import { ArticleCoverImage } from "@/features/news/ArticleCoverImage";
+import { ArticleVideoPlayer } from "@/features/news/ArticleVideoPlayer";
 import { BlockNoteRenderer } from "@/features/editor/BlockNoteRenderer";
 import { Badge } from "@/components/ui/badge";
 import { TagChip } from "@/features/taxonomy/TagFilterBar";
@@ -15,6 +16,10 @@ import { formatPragueDate } from "@/lib/prague-time";
 import { prisma } from "@/lib/db";
 import { shouldRequireMandatoryRead } from "@/lib/read-receipts";
 import { MandatoryConfirmBar } from "@/features/news/MandatoryConfirmBar";
+import { isArticleMarkedRead } from "@/features/news/article-read-service";
+import { ArticleReadToggle } from "@/features/news/ArticleReadToggle";
+import { listReaderPolls } from "@/features/polls/poll-service";
+import { PollVoteCard } from "@/features/polls/PollVoteCard";
 
 export default async function ArticleDetailPage({ params }: { params: Promise<{ slug: string }> }) {
   const user = await requirePortalUser();
@@ -24,10 +29,18 @@ export default async function ArticleDetailPage({ params }: { params: Promise<{ 
   if (!article) {
     notFound();
   }
-  const receipts = await prisma.readReceipt.findMany({
-    where: { userId: user.id, articleId: article.id },
-    select: { articleVersion: true },
-  });
+  const [receipts, alreadyRead, videoDurations, attachedPolls] = await Promise.all([
+    prisma.readReceipt.findMany({
+      where: { userId: user.id, articleId: article.id },
+      select: { articleVersion: true },
+    }),
+    article.isMandatory
+      ? Promise.resolve(false)
+      : isArticleMarkedRead(user.id, article.id, article.version),
+    loadVideoDurationMap([article.coverVideoMediaId]),
+    listReaderPolls(user, { articleId: article.id }),
+  ]);
+  const attachedPoll = attachedPolls[0] ?? null;
   const needsMandatoryConfirm = shouldRequireMandatoryRead({
     isMandatory: article.isMandatory,
     status: article.status,
@@ -35,6 +48,8 @@ export default async function ArticleDetailPage({ params }: { params: Promise<{ 
     receipts,
   });
   const coverSrc = resolveArticleCoverSrc(article);
+  const videoSrc = article.coverVideoMediaId ? `/api/v1/media/${article.coverVideoMediaId}` : null;
+  const videoDuration = article.coverVideoMediaId ? (videoDurations.get(article.coverVideoMediaId) ?? null) : null;
   const published = article.publishedAt ?? article.updatedAt;
 
   return (
@@ -64,8 +79,20 @@ export default async function ArticleDetailPage({ params }: { params: Promise<{ 
             name={row.tag.name}
           />
         ))}
+        {!article.isMandatory ? (
+          <div className="ml-auto">
+            <ArticleReadToggle articleId={article.id} initialRead={alreadyRead} />
+          </div>
+        ) : null}
       </div>
-      {coverSrc ? (
+      {videoSrc ? (
+        <ArticleVideoPlayer
+          src={videoSrc}
+          posterSrc={coverSrc}
+          durationSeconds={videoDuration}
+          className="mb-4"
+        />
+      ) : coverSrc ? (
         <ArticleCoverImage
           src={coverSrc}
           className="mb-4 aspect-video w-full rounded-[var(--radius)]"
@@ -74,6 +101,11 @@ export default async function ArticleDetailPage({ params }: { params: Promise<{ 
       ) : null}
       {article.perex ? <p className="intraweb-perex">{article.perex}</p> : null}
       <BlockNoteRenderer body={article.body} />
+      {attachedPoll ? (
+        <section className="mt-8" aria-label="Připojená anketa">
+          <PollVoteCard poll={attachedPoll} />
+        </section>
+      ) : null}
     </article>
   );
 }

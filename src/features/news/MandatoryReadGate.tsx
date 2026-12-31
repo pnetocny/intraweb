@@ -5,8 +5,10 @@ import { useRouter } from "next/navigation";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { BlockNoteRenderer } from "@/features/editor/BlockNoteRenderer";
+import { ArticleVideoPlayer } from "@/features/news/ArticleVideoPlayer";
 import {
   canSnoozeMandatoryModal,
+  DEFAULT_MANDATORY_COUNTDOWN_SECONDS,
   remainingSnoozeGuardSeconds,
   shouldOpenMandatoryModal,
   snoozeStorageKey,
@@ -24,6 +26,9 @@ export type PendingMandatoryArticle = {
   perex: string;
   body: unknown;
   version: number;
+  videoSrc?: string | null;
+  videoPosterSrc?: string | null;
+  videoDurationSeconds?: number | null;
 };
 
 const SNOOZE_EVENT = "intraweb-mandatory-snooze";
@@ -54,13 +59,22 @@ function snoozeSnapshotFor(userId: string, articles: PendingMandatoryArticle[]):
   return articles.map((article) => `${article.id}:${readSnoozedAt(userId, article) ?? ""}`).join("|");
 }
 
+function countdownIntroPhrase(seconds: number): string {
+  if (seconds >= 2 && seconds <= 4) {
+    return `První ${seconds} sekundy`;
+  }
+  return `Prvních ${seconds} sekund`;
+}
+
 export function MandatoryReadExperience({
   userId,
   reminderMinutes,
+  countdownSeconds = DEFAULT_MANDATORY_COUNTDOWN_SECONDS,
   articles,
 }: {
   userId: string;
   reminderMinutes: number;
+  countdownSeconds?: number;
   articles: PendingMandatoryArticle[];
 }) {
   const [forceOpen, setForceOpen] = useState(false);
@@ -162,6 +176,7 @@ export function MandatoryReadExperience({
           key={`${selected.id}:${selected.version}`}
           userId={userId}
           article={selected}
+          countdownSeconds={countdownSeconds}
           queueIndex={selectedIndex + 1}
           queueTotal={articles.length}
           queueItems={articles.map((article) => ({ id: article.id, title: article.title }))}
@@ -190,6 +205,7 @@ export function MandatoryReadExperience({
 export function MandatoryReadGate({
   userId,
   article,
+  countdownSeconds = DEFAULT_MANDATORY_COUNTDOWN_SECONDS,
   queueIndex,
   queueTotal,
   queueItems,
@@ -201,6 +217,7 @@ export function MandatoryReadGate({
 }: {
   userId: string;
   article: PendingMandatoryArticle;
+  countdownSeconds?: number;
   queueIndex: number;
   queueTotal: number;
   queueItems: Array<{ id: string; title: string }>;
@@ -223,8 +240,8 @@ export function MandatoryReadGate({
     return () => window.clearInterval(timer);
   }, [openedAt]);
 
-  const canSnooze = canSnoozeMandatoryModal(elapsed);
-  const remaining = remainingSnoozeGuardSeconds(elapsed);
+  const canSnooze = canSnoozeMandatoryModal(elapsed, countdownSeconds);
+  const remaining = remainingSnoozeGuardSeconds(elapsed, countdownSeconds);
 
   async function confirm() {
     setPending(true);
@@ -244,7 +261,7 @@ export function MandatoryReadGate({
   }
 
   function snooze() {
-    if (!canSnoozeMandatoryModal(Date.now() - openedAt)) {
+    if (!canSnoozeMandatoryModal(Date.now() - openedAt, countdownSeconds)) {
       return;
     }
     try {
@@ -271,7 +288,7 @@ export function MandatoryReadGate({
         <DialogHeader>
           <DialogTitle>Povinné čtení</DialogTitle>
           <DialogDescription>
-            Tuto zprávu musíte potvrdit. Prvních 10 sekund okno nelze odložit. Klávesa Esc ani kliknutí mimo okno nezavřou.
+            Tuto zprávu musíte potvrdit. {countdownIntroPhrase(countdownSeconds)} okno nelze odložit. Klávesa Esc ani kliknutí mimo okno nezavřou.
           </DialogDescription>
         </DialogHeader>
         {queueTotal > 1 ? (
@@ -304,6 +321,13 @@ export function MandatoryReadGate({
           </div>
         ) : null}
         <h2 className="text-[length:22px] font-[650] leading-[30px] text-[var(--text-primary)]">{article.title}</h2>
+        {article.videoSrc ? (
+          <ArticleVideoPlayer
+            src={article.videoSrc}
+            posterSrc={article.videoPosterSrc ?? null}
+            durationSeconds={article.videoDurationSeconds ?? null}
+          />
+        ) : null}
         {article.perex ? <p className="intraweb-perex">{article.perex}</p> : null}
         <BlockNoteRenderer body={article.body} />
         {error ? <p className="text-[length:14px] text-[var(--status-danger)]">{error}</p> : null}

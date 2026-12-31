@@ -19,6 +19,7 @@ export function ContentFilterBar({
   showViewToggle = false,
   showMandatoryToggle = false,
   mandatoryLabel = "Povinné",
+  showPollsToggle = false,
 }: {
   searchPlaceholder?: string;
   categories?: FilterOption[];
@@ -27,6 +28,7 @@ export function ContentFilterBar({
   showViewToggle?: boolean;
   showMandatoryToggle?: boolean;
   mandatoryLabel?: string;
+  showPollsToggle?: boolean;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -47,6 +49,7 @@ export function ContentFilterBar({
       nadrizeny: searchParams.get("nadrizeny") ?? undefined,
       zobrazeni: searchParams.get("zobrazeni") ?? undefined,
       povinne: searchParams.get("povinne") ?? undefined,
+      ankety: searchParams.get("ankety") ?? undefined,
       stav: searchParams.get("stav") ?? undefined,
       zalozka: searchParams.get("zalozka") ?? undefined,
       objednavky: searchParams.get("objednavky") ?? undefined,
@@ -77,6 +80,7 @@ export function ContentFilterBar({
     selectedTags.length > 0;
 
   const mandatoryActive = searchParams.get("povinne") === "1";
+  const pollsActive = searchParams.get("ankety") === "1";
 
   const mandatoryButton = showMandatoryToggle ? (
     <Button
@@ -89,9 +93,26 @@ export function ContentFilterBar({
           ? undefined
           : "border-[var(--status-warning)] bg-[var(--status-warning-bg)] text-[var(--status-warning)]"
       }
-      onClick={() => push({ povinne: mandatoryActive ? undefined : "1" })}
+      onClick={() => push({ povinne: mandatoryActive ? undefined : "1", ankety: undefined })}
     >
       {mandatoryLabel}
+    </Button>
+  ) : null;
+
+  const pollsButton = showPollsToggle ? (
+    <Button
+      type="button"
+      size="sm"
+      variant={pollsActive ? "default" : "outline"}
+      aria-pressed={pollsActive}
+      className={
+        pollsActive
+          ? undefined
+          : "border-[var(--brand-accent)] bg-[var(--prose-highlight-accent)] text-[var(--brand-accent)]"
+      }
+      onClick={() => push({ ankety: pollsActive ? undefined : "1", povinne: undefined })}
+    >
+      Ankety
     </Button>
   ) : null;
 
@@ -173,9 +194,10 @@ export function ContentFilterBar({
           </div>
         ) : null}
       </div>
-      {showMandatoryToggle || tags.length > 0 ? (
+      {showMandatoryToggle || showPollsToggle || tags.length > 0 ? (
         <div className="flex flex-wrap gap-2">
           {mandatoryButton}
+          {pollsButton}
           {tags.map((tag) => {
             const active = selectedTags.includes(tag.value);
             return (

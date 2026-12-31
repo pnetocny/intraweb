@@ -7,7 +7,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { requireManagementAccess } from "@/lib/portal-access";
 import { canManageMerchCatalog, listManagedMerchProducts } from "@/features/merch/merch-admin";
 import { listManagedMerchOrders } from "@/features/merch/merch-orders";
-import { listCreditBalances } from "@/features/merch/merch-credits";
+import { canManageMerchCredits, listCreditBalances } from "@/features/merch/merch-credits";
 import { getMerchCreditToCzkRate } from "@/features/merch/merch-settings";
 import { MerchAdmin } from "@/features/merch/MerchAdmin";
 import { firstSearchParam } from "@/lib/content-query";
@@ -44,10 +44,11 @@ export default async function ManageMerchPage({
   const targeting = firstSearchParam(params.cileni);
   const payrollOnly = firstSearchParam(params.doplatek) === "1";
 
+  const canManageCredits = canManageMerchCredits(user);
   const [products, orders, credits, creditToCzkRate, groups] = await Promise.all([
     listManagedMerchProducts(),
     listManagedMerchOrders(),
-    user.role === "ADMIN" ? listCreditBalances() : Promise.resolve([]),
+    canManageCredits ? listCreditBalances({ includeInactive: true }) : Promise.resolve([]),
     getMerchCreditToCzkRate(),
     prisma.groupDefinition.findMany({
       where: { isActive: true },
@@ -213,9 +214,15 @@ export default async function ManageMerchPage({
           credits={credits}
           creditToCzkRate={creditToCzkRate}
           isAdmin={user.role === "ADMIN"}
+          canManageCredits={canManageCredits}
           groups={groups.map((group) => ({
             value: `${group.category}:${group.code}`,
             label: group.name,
+          }))}
+          creditGroupOptions={groups.map((group) => ({
+            category: group.category,
+            code: group.code,
+            name: group.name,
           }))}
         />
       </Suspense>

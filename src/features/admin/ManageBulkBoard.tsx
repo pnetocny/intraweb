@@ -1,8 +1,16 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import {
+  ChevronDown,
+  ChevronRight,
+  ChevronsDownUp,
+  ChevronsUpDown,
+  FileText,
+  FolderTree,
+} from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -18,8 +26,50 @@ import { EmptyState } from "@/components/shared/EmptyState";
 import { ContentStatusBadge } from "@/features/admin/ContentStatusBadge";
 import { ManageLifecycleDates } from "@/features/admin/ManageLifecycleDates";
 
+const PAGES_COLLAPSED_STORAGE_KEY = "intraweb-manage-pages-collapsed-v1";
+const PAGES_COLLAPSED_EVENT = "intraweb-manage-pages-collapsed-change";
+
+function parseCollapsedIds(raw: string): string[] {
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) {
+      return [];
+    }
+    return parsed.filter((item): item is string => typeof item === "string");
+  } catch {
+    return [];
+  }
+}
+
+function subscribeCollapsed(onStoreChange: () => void): () => void {
+  window.addEventListener(PAGES_COLLAPSED_EVENT, onStoreChange);
+  window.addEventListener("storage", onStoreChange);
+  return () => {
+    window.removeEventListener(PAGES_COLLAPSED_EVENT, onStoreChange);
+    window.removeEventListener("storage", onStoreChange);
+  };
+}
+
+function getCollapsedSnapshot(): string {
+  try {
+    return localStorage.getItem(PAGES_COLLAPSED_STORAGE_KEY) ?? "[]";
+  } catch {
+    return "[]";
+  }
+}
+
+function writeCollapsedIds(ids: string[]): void {
+  try {
+    localStorage.setItem(PAGES_COLLAPSED_STORAGE_KEY, JSON.stringify(ids));
+    window.dispatchEvent(new Event(PAGES_COLLAPSED_EVENT));
+  } catch {
+    // Úložiště prohlížeče není povinné.
+  }
+}
+
 export type ManageBulkItem = {
   id: string;
+  parentId?: string | null;
   title: string;
   meta: string;
   href?: string;
@@ -33,6 +83,8 @@ export type ManageBulkItem = {
   deletedAt?: string | null;
   depth?: number;
   childCount?: number;
+  visibleChildCount?: number;
+  sortOrder?: number;
   canMoveUp?: boolean;
   canMoveDown?: boolean;
   isHub?: boolean;
@@ -51,6 +103,20 @@ function affectedChildLabel(count: number): string {
     return "podstránky";
   }
   return "podstránek";
+}
+
+function subpageCountLabel(count: number): string {
+  if (count === 1) {
+    return "1 podstránka";
+  }
+  if (count >= 2 && count <= 4) {
+    return `${count} podstránky`;
+  }
+  return `${count} podstránek`;
+}
+
+function isPageHubItem(item: ManageBulkItem): boolean {
+  return item.isHub === true || (item.childCount ?? 0) > 0 || (item.visibleChildCount ?? 0) > 0;
 }
 
 function bulkSelectionHeading(module: "articles" | "documents" | "pages", count: number): string {
@@ -85,6 +151,7 @@ export function ManageBulkBoard({
   module,
   entityType,
   trash,
+  searchQuery = "",
   items,
   canEdit,
   canDelete,
@@ -96,6 +163,7 @@ export function ManageBulkBoard({
   module: "articles" | "documents" | "pages";
   entityType: "ARTICLE" | "DOCUMENT" | "PAGE";
   trash: boolean;
+  searchQuery?: string;
   items: ManageBulkItem[];
   canEdit: boolean;
   canDelete: boolean;
@@ -113,13 +181,84 @@ export function ManageBulkBoard({
   const [trashPrompt, setTrashPrompt] = useState<{ ids: string[]; childCount: number } | null>(null);
   const [childrenAction, setChildrenAction] = useState<"detach" | "reparent">("detach");
   const [reparentToId, setReparentToId] = useState("");
+  const [sessionCollapsed, setSessionCollapsed] = useState<string[] | null>(null);
+  const [searchCollapsedByQuery, setSearchCollapsedByQuery] = useState<Record<string, string[]>>({});
 
-  const allSelected = items.length > 0 && selected.length === items.length;
+  const storedCollapsedRaw = useSyncExternalStore(subscribeCollapsed, getCollapsedSnapshot, () => "[]");
+  const isPagesTree = module === "pages" && !trash;
+  const normalizedSearch = searchQuery.trim();
+  const hasActiveSearch = isPagesTree && normalizedSearch.length > 0;
+
+  const collapsibleIds = useMemo(
+    () => (isPagesTree ? items.filter((item) => (item.visibleChildCount ?? 0) > 0).map((item) => item.id) : []),
+    [isPagesTree, items],
+  );
+
+  const effectiveCollapsedSet = useMemo(() => {
+    if (!isPagesTree) {
+      return new Set<string>();
+    }
+    if (hasActiveSearch) {
+      // Při aktivním vyhledávání jsou větve se shodou automaticky rozbalené,
+      // pokud si uživatel větev v rámci daného dotazu ručně nesbalí.
+      return new Set(searchCollapsedByQuery[normalizedSearch] ?? []);
+    }
+    return new Set(sessionCollapsed ?? parseCollapsedIds(storedCollapsedRaw));
+  }, [hasActiveSearch, isPagesTree, normalizedSearch, searchCollapsedByQuery, sessionCollapsed, storedCollapsedRaw]);
+
+  const visibleItems = useMemo(() => {
+    if (!isPagesTree || effectiveCollapsedSet.size === 0) {
+      return items;
+    }
+    const parentById = new Map(items.map((item) => [item.id, item.parentId ?? null]));
+    return items.filter((item) => {
+      let ancestor = item.parentId ?? null;
+      const seen = new Set<string>([item.id]);
+      while (ancestor && !seen.has(ancestor)) {
+        if (effectiveCollapsedSet.has(ancestor)) {
+          return false;
+        }
+        seen.add(ancestor);
+        ancestor = parentById.get(ancestor) ?? null;
+      }
+      return true;
+    });
+  }, [effectiveCollapsedSet, isPagesTree, items]);
+
+  function updateCollapsedIds(next: string[]) {
+    const unique = [...new Set(next)];
+    if (hasActiveSearch) {
+      setSearchCollapsedByQuery((current) => ({ ...current, [normalizedSearch]: unique }));
+      return;
+    }
+    setSessionCollapsed(unique);
+    writeCollapsedIds(unique);
+  }
+
+  function toggleCollapsed(id: string) {
+    if (effectiveCollapsedSet.has(id)) {
+      updateCollapsedIds([...effectiveCollapsedSet].filter((itemId) => itemId !== id));
+    } else {
+      updateCollapsedIds([...effectiveCollapsedSet, id]);
+    }
+  }
+
+  function expandAll() {
+    updateCollapsedIds([]);
+  }
+
+  function collapseAll() {
+    updateCollapsedIds(collapsibleIds);
+  }
+
+  const allExpanded = collapsibleIds.every((id) => !effectiveCollapsedSet.has(id));
+  const allCollapsed = collapsibleIds.length > 0 && collapsibleIds.every((id) => effectiveCollapsedSet.has(id));
+
+  const selectedSet = useMemo(() => new Set(selected), [selected]);
+  const allSelected = visibleItems.length > 0 && visibleItems.every((item) => selectedSet.has(item.id));
   const selectedCount = selected.length;
   const bulkUrl =
     module === "articles" ? "/api/v1/articles/bulk" : module === "pages" ? "/api/v1/pages/bulk" : "/api/v1/documents/bulk";
-
-  const selectedSet = useMemo(() => new Set(selected), [selected]);
 
   async function runBulk(action: "publish" | "archive" | "trash" | "restore" | "addTag" | "removeTag") {
     if (selected.length === 0) {
@@ -397,67 +536,164 @@ export function ManageBulkBoard({
         </div>
       ) : null}
       {summary ? <p className="text-[length:14px] text-[var(--text-muted)]">{summary}</p> : null}
-      <label className="flex items-center gap-2 text-[length:14px]">
-        <Checkbox
-          checked={allSelected}
-          onChange={(event) => setSelected(event.target.checked ? items.map((item) => item.id) : [])}
-        />
-        Vybrat vše na stránce
-      </label>
+      {isPagesTree ? (
+        <div
+          role="note"
+          aria-label="Legenda typů stránek"
+          className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface-muted)] px-3 py-2 text-[length:13px] text-[var(--text-primary)]"
+        >
+          <span className="inline-flex items-center gap-2">
+            <span
+              aria-hidden
+              className="inline-flex h-5 items-center rounded-[var(--radius-sm)] border border-[var(--border)] border-l-4 border-l-[var(--brand-accent)] bg-[var(--prose-highlight-accent)] px-1.5 text-[var(--brand-accent)]"
+            >
+              <FolderTree className="size-3.5" />
+            </span>
+            <span>
+              <strong>Rozcestník</strong> — sekce s podstránkami
+            </span>
+          </span>
+          <span className="inline-flex items-center gap-2">
+            <span
+              aria-hidden
+              className="inline-flex h-5 items-center rounded-[var(--radius-sm)] border border-[var(--border)] bg-[var(--surface)] px-1.5 text-[var(--text-muted)]"
+            >
+              <FileText className="size-3.5" />
+            </span>
+            <span>
+              <strong>Obsah</strong> — běžná obsahová stránka
+            </span>
+          </span>
+        </div>
+      ) : null}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <label className="flex items-center gap-2 text-[length:14px]">
+          <Checkbox
+            checked={allSelected}
+            onChange={(event) => setSelected(event.target.checked ? visibleItems.map((item) => item.id) : [])}
+          />
+          Vybrat vše na stránce
+        </label>
+        {isPagesTree && collapsibleIds.length > 0 ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <Button type="button" size="sm" variant="outline" disabled={allExpanded} onClick={expandAll}>
+              <ChevronsUpDown className="size-4" aria-hidden />
+              Rozbalit vše
+            </Button>
+            <Button type="button" size="sm" variant="outline" disabled={allCollapsed} onClick={collapseAll}>
+              <ChevronsDownUp className="size-4" aria-hidden />
+              Sbalit vše
+            </Button>
+          </div>
+        ) : null}
+      </div>
       <ul className="flex flex-col gap-2">
-        {items.map((item) => (
+        {visibleItems.map((item) => {
+          const isHubRow = isPagesTree && isPageHubItem(item);
+          const canToggleBranch = isPagesTree && (item.visibleChildCount ?? 0) > 0;
+          const isCollapsed = canToggleBranch && effectiveCollapsedSet.has(item.id);
+          const rowSurfaceClass = isHubRow
+            ? "border border-[var(--border)] border-l-4 border-l-[var(--brand-accent)] bg-[var(--prose-highlight-accent)]"
+            : "border border-[var(--border)] bg-[var(--surface)]";
+          return (
           <li
             key={item.id}
-            className="flex min-w-0 flex-col gap-3 rounded-[var(--radius)] border border-[var(--border)] px-4 py-3 sm:flex-row sm:items-start"
+            data-page-kind={isPagesTree ? (isHubRow ? "hub" : "content") : undefined}
+            className={`flex min-w-0 flex-col gap-3 rounded-[var(--radius)] px-4 py-3 sm:flex-row sm:items-start ${rowSurfaceClass}`}
             style={item.depth ? { marginLeft: `${Math.min(item.depth, 6) * 16}px` } : undefined}
           >
-            <Checkbox
-              checked={selectedSet.has(item.id)}
-              onChange={(event) =>
-                setSelected((current) =>
-                  event.target.checked ? [...current, item.id] : current.filter((id) => id !== item.id),
-                )
-              }
-            />
-            <div className="min-w-0 flex-1">
-              {item.href && !trash ? (
-                <Link href={item.href} className="font-semibold text-[var(--text-primary)] hover:underline">
-                  {item.title}
-                </Link>
-              ) : (
-                <p className="font-semibold text-[var(--text-primary)]">{item.title}</p>
-              )}
-              <div className="mt-1 flex flex-wrap items-center gap-2">
-                {item.status ? <ContentStatusBadge status={item.status} deleted={item.deleted === true || trash} /> : null}
-                {item.isHub ? (
-                  <span className="inline-flex h-6 items-center rounded-full bg-[var(--surface-muted)] px-2 text-[length:12px] font-semibold leading-4 text-[var(--text-primary)]">
-                    Rozcestník
-                  </span>
+            <div className="flex min-w-0 flex-1 items-start gap-2.5">
+              <div className="mt-0.5 flex shrink-0 items-center gap-1.5">
+                {canToggleBranch ? (
+                  <button
+                    type="button"
+                    onClick={() => toggleCollapsed(item.id)}
+                    aria-expanded={!isCollapsed}
+                    aria-label={isCollapsed ? `Rozbalit podstránky pro ${item.title}` : `Sbalit podstránky pro ${item.title}`}
+                    className="inline-flex size-7 items-center justify-center rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] text-[var(--text-primary)] hover:bg-[var(--surface-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+                  >
+                    {isCollapsed ? (
+                      <ChevronRight className="size-4" aria-hidden />
+                    ) : (
+                      <ChevronDown className="size-4" aria-hidden />
+                    )}
+                  </button>
                 ) : null}
-                {item.mandatoryLabel ? (
-                  <span className="inline-flex h-6 items-center rounded-full bg-[var(--status-warning-bg)] px-2 text-[length:12px] font-semibold leading-4 text-[var(--status-warning)]">
-                    {item.mandatoryLabel}
-                  </span>
+                <Checkbox
+                  checked={selectedSet.has(item.id)}
+                  onChange={(event) =>
+                    setSelected((current) =>
+                      event.target.checked ? [...current, item.id] : current.filter((id) => id !== item.id),
+                    )
+                  }
+                />
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="flex items-start gap-2">
+                  {isPagesTree ? (
+                    isHubRow ? (
+                      <FolderTree className="mt-1 size-4 shrink-0 text-[var(--brand-accent)]" aria-hidden />
+                    ) : (
+                      <FileText className="mt-1 size-4 shrink-0 text-[var(--text-muted)]" aria-hidden />
+                    )
+                  ) : null}
+                  {item.href && !trash ? (
+                    <Link href={item.href} className="min-w-0 break-words font-semibold text-[var(--text-primary)] hover:underline">
+                      {item.title}
+                    </Link>
+                  ) : (
+                    <p className="min-w-0 break-words font-semibold text-[var(--text-primary)]">{item.title}</p>
+                  )}
+                </div>
+                <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                  {item.status ? <ContentStatusBadge status={item.status} deleted={item.deleted === true || trash} /> : null}
+                  {isPagesTree ? (
+                    isHubRow ? (
+                      <>
+                        <span className="inline-flex h-6 items-center gap-1 rounded-full bg-[var(--brand-accent)] px-2.5 text-[length:12px] font-semibold leading-4 text-[var(--brand-accent-foreground)]">
+                          <FolderTree className="size-3.5" aria-hidden />
+                          Rozcestník
+                        </span>
+                        <span className="text-[length:12px] font-medium text-[var(--text-muted)]">
+                          ({subpageCountLabel(item.childCount ?? 0)})
+                        </span>
+                      </>
+                    ) : (
+                      <span className="inline-flex h-6 items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--surface-muted)] px-2 text-[length:12px] font-medium leading-4 text-[var(--text-muted)]">
+                        <FileText className="size-3.5" aria-hidden />
+                        Obsah
+                      </span>
+                    )
+                  ) : item.isHub ? (
+                    <span className="inline-flex h-6 items-center rounded-full bg-[var(--surface-muted)] px-2 text-[length:12px] font-semibold leading-4 text-[var(--text-primary)]">
+                      Rozcestník
+                    </span>
+                  ) : null}
+                  {item.mandatoryLabel ? (
+                    <span className="inline-flex h-6 items-center rounded-full bg-[var(--status-warning-bg)] px-2 text-[length:12px] font-semibold leading-4 text-[var(--status-warning)]">
+                      {item.mandatoryLabel}
+                    </span>
+                  ) : null}
+                </div>
+                <p className="mt-1 truncate text-[length:12px] text-[var(--text-muted)]">{item.meta}</p>
+                {item.createdAt ? (
+                  <ManageLifecycleDates
+                    createdAt={item.createdAt}
+                    publishedAt={item.publishedAt}
+                    archivedAt={item.archivedAt}
+                    deletedAt={item.deletedAt}
+                    trash={trash}
+                  />
+                ) : null}
+                {item.downloadHref && !trash ? (
+                  <a
+                    href={item.downloadHref}
+                    className="text-[length:14px] text-[var(--brand-primary)] underline-offset-4 hover:underline"
+                  >
+                    Stáhnout náhled
+                  </a>
                 ) : null}
               </div>
-              <p className="truncate text-[length:12px] text-[var(--text-muted)]">{item.meta}</p>
-              {item.createdAt ? (
-                <ManageLifecycleDates
-                  createdAt={item.createdAt}
-                  publishedAt={item.publishedAt}
-                  archivedAt={item.archivedAt}
-                  deletedAt={item.deletedAt}
-                  trash={trash}
-                />
-              ) : null}
-              {item.downloadHref && !trash ? (
-                <a
-                  href={item.downloadHref}
-                  className="text-[length:14px] text-[var(--brand-primary)] underline-offset-4 hover:underline"
-                >
-                  Stáhnout náhled
-                </a>
-              ) : null}
             </div>
             {trash ? (
               <div className="flex shrink-0 flex-wrap gap-2">
@@ -545,7 +781,8 @@ export function ManageBulkBoard({
               </div>
             )}
           </li>
-        ))}
+          );
+        })}
       </ul>
       <Dialog open={trashPrompt !== null} onOpenChange={(open) => (!open ? setTrashPrompt(null) : undefined)}>
         <DialogContent>

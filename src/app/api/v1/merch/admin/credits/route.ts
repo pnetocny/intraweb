@@ -1,7 +1,6 @@
-import { apiError, apiSuccess } from "@/lib/api-error";
+import { apiError, apiSuccess, NO_STORE_CACHE } from "@/lib/api-error";
 import { isErrorResponse, requireModule, requireUser } from "@/lib/require-user";
-import { requireAdmin } from "@/lib/require-editor";
-import { listCreditBalances } from "@/features/merch/merch-credits";
+import { canManageMerchCredits, listCreditBalances } from "@/features/merch/merch-credits";
 
 export async function GET(req: Request) {
   const user = await requireUser(req);
@@ -12,12 +11,11 @@ export async function GET(req: Request) {
   if (isErrorResponse(moduleCheck)) {
     return moduleCheck;
   }
-  const admin = requireAdmin(user);
-  if (isErrorResponse(admin)) {
-    return admin;
-  }
-  if (user.role !== "ADMIN") {
+  if (!canManageMerchCredits(user)) {
     return apiError("FORBIDDEN");
   }
-  return apiSuccess({ data: await listCreditBalances() });
+  const url = new URL(req.url);
+  const includeInactive = url.searchParams.get("includeInactive") === "1";
+  const rows = await listCreditBalances({ includeInactive });
+  return apiSuccess({ data: rows }, { cacheControl: NO_STORE_CACHE });
 }

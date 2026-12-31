@@ -62,9 +62,36 @@ export async function POST(req: Request) {
     parentId: parentIdFromBody(body.parentId) ?? null,
     sortOrder: body.sortOrder,
     isHub: body.isHub === true,
+    heroMediaId: parentIdFromBody(body.heroMediaId),
+    heroHeightPx: body.heroHeightPx,
+    heroPosition: body.heroPosition,
+    heroAlt: body.heroAlt,
   });
   if (!created.ok) {
-    return apiError("VALIDATION_ERROR", { details: [{ field: "page", issue: created.issue }] });
+    const field =
+      created.issue === "invalid_sort_order"
+        ? "sortOrder"
+        : created.issue === "invalid_hero_height"
+          ? "heroHeightPx"
+          : created.issue === "invalid_hero_position"
+            ? "heroPosition"
+            : created.issue === "invalid_media" || created.issue === "forbidden_media"
+              ? "heroMediaId"
+              : "page";
+    const message =
+      created.issue === "invalid_sort_order"
+        ? "Pořadí musí být celé číslo od 1 do 9999 (záporné hodnoty ani nula nejsou povoleny)."
+        : created.issue === "invalid_hero_height"
+          ? "Výška hero banneru musí být celé číslo od 120 do 420 px."
+          : created.issue === "invalid_hero_position"
+            ? "Pozice výřezu musí být top, center nebo bottom."
+            : created.issue === "invalid_media" || created.issue === "forbidden_media"
+              ? "Vybraný obrázek hero banneru není platný nebo k němu nemáte oprávnění."
+              : undefined;
+    return apiError("VALIDATION_ERROR", {
+      details: [{ field, issue: created.issue }],
+      message,
+    });
   }
   revalidatePageSurfaces();
   return apiSuccess({ data: created.page }, { status: 201, cacheControl: NO_STORE_CACHE });

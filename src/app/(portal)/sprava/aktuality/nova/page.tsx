@@ -4,7 +4,7 @@ import { PageHeader } from "@/components/shared/PageHeader";
 import { requireManagementAccess } from "@/lib/portal-access";
 import { ArticleEditorForm } from "@/features/news/ArticleEditorForm";
 import { canMarkMandatoryArticle, hasEditorPermission } from "@/lib/permissions";
-import { getMaxMediaUploadMb } from "@/lib/media-uploads";
+import { getMaxMediaUploadMb, getMaxVideoUploadMb } from "@/lib/media-uploads";
 import { notFound } from "next/navigation";
 
 export default async function NewArticlePage() {
@@ -20,6 +20,7 @@ export default async function NewArticlePage() {
         canPublish={user.role === "ADMIN" || hasEditorPermission(user, "news", "canPublish")}
         canMarkMandatory={canMarkMandatoryArticle(user)}
         maxMediaUploadMb={getMaxMediaUploadMb()}
+        maxVideoUploadMb={getMaxVideoUploadMb()}
       />
     </div>
   );

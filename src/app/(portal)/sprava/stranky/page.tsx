@@ -18,7 +18,7 @@ import {
   parseManageListQuery,
   PAGE_MANAGE_SORT_OPTIONS,
 } from "@/features/admin/manage-list";
-import { arrangeManagedPages } from "@/features/pages/page-manage-tree";
+import { arrangeManagedPages, filterManagedPagesWithAncestors } from "@/features/pages/page-manage-tree";
 import { firstSearchParam } from "@/lib/content-query";
 
 export default async function ManagePagesPage({
@@ -41,11 +41,11 @@ export default async function ManagePagesPage({
     countManagedTrash({ user, entityType: "PAGE" }),
   ]);
   const source = query.trash ? trashItems : active;
-  const filtered = arrangeManagedPages(
-    filterManagedByTab(source, query.trash ? "vse" : query.tab).filter((page) => matchesQuery(page.title, query.query)),
-    sort,
-    query.trash,
-  );
+  const tabFiltered = filterManagedByTab(source, query.trash ? "vse" : query.tab);
+  const queryFiltered = query.trash
+    ? tabFiltered.filter((page) => matchesQuery(page.title, query.query))
+    : filterManagedPagesWithAncestors(tabFiltered, query.query);
+  const filtered = arrangeManagedPages(queryFiltered, sort, query.trash);
   const canCreate = user.role === "ADMIN" || hasEditorPermission(user, "pages", "canCreate");
   const canEdit = user.role === "ADMIN" || hasEditorPermission(user, "pages", "canEdit");
   const canDelete = user.role === "ADMIN" || hasEditorPermission(user, "pages", "canDelete");
@@ -79,6 +79,7 @@ export default async function ManagePagesPage({
         module="pages"
         entityType="PAGE"
         trash={query.trash}
+        searchQuery={query.query}
         canEdit={canEdit}
         canDelete={canDelete}
         canPublish={canPublish}
@@ -86,8 +87,9 @@ export default async function ManagePagesPage({
         reparentOptions={reparentOptions}
         items={filtered.map((page) => ({
           id: page.id,
+          parentId: page.effectiveParentId,
           title: page.title,
-          meta: page.slug,
+          meta: query.trash ? page.slug : `Pořadí ${page.sortOrder} · /stranky/${page.slug}`,
           href: `/sprava/stranky/${page.id}`,
           status: page.status,
           deleted: query.trash,
@@ -97,6 +99,8 @@ export default async function ManagePagesPage({
           deletedAt: page.deletedAt ? page.deletedAt.toISOString() : null,
           depth: page.depth,
           childCount: page.childCount,
+          visibleChildCount: page.visibleChildCount,
+          sortOrder: page.sortOrder,
           canMoveUp: page.canMoveUp,
           canMoveDown: page.canMoveDown,
           isHub: page.isHub,

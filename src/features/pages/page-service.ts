@@ -1,9 +1,16 @@
 import { prisma } from "@/lib/db";
 import { loadAudienceMap, replaceAudience } from "@/lib/audience";
 import { EMPTY_BLOCKNOTE_BODY, parseBlockNoteBody, validateBlockNoteContent } from "@/lib/blocknote-content";
-import { validateAndAttachBodyMedia } from "@/features/media/media-service";
+import { validateAndAttachBodyMedia, validateAndAttachMediaIds } from "@/features/media/media-service";
 import { canPreviewContent, canReadPublishedContent, filterReaderContent } from "@/lib/content-access";
 import { lifecycleDatesForStatus } from "@/lib/content-lifecycle";
+import {
+  DEFAULT_PAGE_HERO_HEIGHT_PX,
+  parseHeroHeightPx,
+  sanitizeHeroText,
+  validateOptionalHeroPosition,
+  type HeroPosition,
+} from "@/lib/hero-config";
 import { slugifyTitle } from "@/lib/slug";
 import type { CurrentUser } from "@/lib/current-user";
 import type { Prisma } from "@/generated/prisma/client";
@@ -23,6 +30,10 @@ export type PageWriteIssue =
   | "cycle"
   | "parent_not_found"
   | "invalid_sort_order"
+  | "invalid_hero_height"
+  | "invalid_hero_position"
+  | "invalid_media"
+  | "forbidden_media"
   | "children_action_required"
   | "invalid_reparent";
 
@@ -77,24 +88,116 @@ export async function validatePageParent(input: {
   return { ok: true };
 }
 
-function parseSortOrder(value: unknown, fallback: number): { ok: true; value: number } | { ok: false } {
+export type PageTxClient = Prisma.TransactionClient | typeof prisma;
+
+type SortOrderParseResult =
+  | { ok: true; value: number; explicit: boolean }
+  | { ok: false };
+
+function parseSortOrder(value: unknown, fallback: number): SortOrderParseResult {
   if (value === undefined) {
-    return { ok: true, value: fallback };
+    return { ok: true, value: fallback, explicit: false };
   }
-  const parsed = typeof value === "number" ? value : Number(value);
-  if (!Number.isInteger(parsed) || parsed < 0 || parsed > 9999) {
+  if (value === null || value === "" || typeof value === "boolean") {
     return { ok: false };
   }
-  return { ok: true, value: parsed };
+  const parsed = typeof value === "number" ? value : Number(value);
+  if (!Number.isInteger(parsed) || parsed < 1 || parsed > 9999) {
+    return { ok: false };
+  }
+  return { ok: true, value: parsed, explicit: true };
+}
+
+function compareSiblingsDeterministic(
+  left: { id: string; sortOrder: number; title: string },
+  right: { id: string; sortOrder: number; title: string },
+): number {
+  const order = comparePagesByOrder(left, right);
+  if (order !== 0) {
+    return order;
+  }
+  return left.id.localeCompare(right.id);
+}
+
+export async function normalizeSiblingSortOrders(
+  tx: PageTxClient,
+  parentId: string | null,
+  options?: { movedId?: string; targetPosition?: number },
+): Promise<Array<{ id: string; sortOrder: number }>> {
+  const siblings = await tx.page.findMany({
+    where: { deletedAt: null, parentId },
+    select: { id: true, sortOrder: true, title: true },
+  });
+  if (siblings.length === 0) {
+    return [];
+  }
+
+  let ordered: Array<{ id: string; sortOrder: number; title: string }>;
+  if (options?.movedId && options.targetPosition !== undefined) {
+    const moved = siblings.find((item) => item.id === options.movedId);
+    const others = siblings
+      .filter((item) => item.id !== options.movedId)
+      .sort(compareSiblingsDeterministic);
+    if (moved) {
+      const insertAt = Math.max(0, Math.min(others.length, options.targetPosition - 1));
+      ordered = [...others.slice(0, insertAt), moved, ...others.slice(insertAt)];
+    } else {
+      ordered = siblings.sort(compareSiblingsDeterministic);
+    }
+  } else {
+    ordered = siblings.sort(compareSiblingsDeterministic);
+  }
+
+  const normalized: Array<{ id: string; sortOrder: number }> = [];
+  for (let index = 0; index < ordered.length; index += 1) {
+    const item = ordered[index];
+    if (!item) {
+      continue;
+    }
+    const nextSortOrder = index + 1;
+    if (item.sortOrder !== nextSortOrder) {
+      await tx.page.update({
+        where: { id: item.id },
+        data: { sortOrder: nextSortOrder },
+      });
+    }
+    normalized.push({ id: item.id, sortOrder: nextSortOrder });
+  }
+  return normalized;
+}
+
+export async function normalizeAllPageSortOrders(): Promise<{
+  groups: number;
+  updatedPages: number;
+}> {
+  return prisma.$transaction(async (tx) => {
+    const active = await tx.page.findMany({
+      where: { deletedAt: null },
+      select: { id: true, parentId: true, sortOrder: true },
+    });
+    const beforeMap = new Map(active.map((row) => [row.id, row.sortOrder]));
+    const parentIds = new Set<string | null>([null]);
+    for (const row of active) {
+      parentIds.add(row.parentId);
+    }
+    let updatedPages = 0;
+    for (const parentId of parentIds) {
+      const normalized = await normalizeSiblingSortOrders(tx, parentId);
+      for (const item of normalized) {
+        if (beforeMap.get(item.id) !== item.sortOrder) {
+          updatedPages += 1;
+        }
+      }
+    }
+    return { groups: parentIds.size, updatedPages };
+  });
 }
 
 async function nextSiblingSortOrder(parentId: string | null): Promise<number> {
-  const last = await prisma.page.findFirst({
+  const count = await prisma.page.count({
     where: { deletedAt: null, parentId },
-    orderBy: [{ sortOrder: "desc" }, { title: "desc" }],
-    select: { sortOrder: true },
   });
-  return (last?.sortOrder ?? 0) + 10;
+  return count + 1;
 }
 
 export async function listReaderPages(user: CurrentUser) {
@@ -260,6 +363,61 @@ async function uniquePageSlug(base: string, excludeId?: string): Promise<string>
   }
 }
 
+function parsePageHeroFields(input: {
+  heroMediaId?: string | null;
+  heroHeightPx?: unknown;
+  heroPosition?: unknown;
+  heroAlt?: unknown;
+}):
+  | {
+      ok: true;
+      heroMediaId?: string | null;
+      heroHeightPx?: number | null;
+      heroPosition?: HeroPosition | null;
+      heroAlt?: string | null;
+    }
+  | { ok: false; issue: PageWriteIssue } {
+  let heroMediaId: string | null | undefined;
+  if (input.heroMediaId !== undefined) {
+    if (input.heroMediaId === null || input.heroMediaId === "") {
+      heroMediaId = null;
+    } else if (typeof input.heroMediaId === "string" && isUuid(input.heroMediaId)) {
+      heroMediaId = input.heroMediaId;
+    } else {
+      return { ok: false, issue: "invalid_media" };
+    }
+  }
+
+  let heroHeightPx: number | null | undefined;
+  if (input.heroHeightPx !== undefined) {
+    if (input.heroHeightPx === null || input.heroHeightPx === "") {
+      heroHeightPx = null;
+    } else {
+      const parsed = parseHeroHeightPx(input.heroHeightPx, DEFAULT_PAGE_HERO_HEIGHT_PX);
+      if (parsed === null) {
+        return { ok: false, issue: "invalid_hero_height" };
+      }
+      heroHeightPx = parsed;
+    }
+  }
+
+  let heroPosition: HeroPosition | null | undefined;
+  if (input.heroPosition !== undefined) {
+    const parsedPos = validateOptionalHeroPosition(input.heroPosition);
+    if (!parsedPos.ok) {
+      return { ok: false, issue: "invalid_hero_position" };
+    }
+    heroPosition = parsedPos.value;
+  }
+
+  let heroAlt: string | null | undefined;
+  if (input.heroAlt !== undefined) {
+    heroAlt = sanitizeHeroText(input.heroAlt, 240);
+  }
+
+  return { ok: true, heroMediaId, heroHeightPx, heroPosition, heroAlt };
+}
+
 export async function createPage(input: {
   user: CurrentUser;
   title: string;
@@ -269,6 +427,10 @@ export async function createPage(input: {
   parentId?: string | null;
   sortOrder?: unknown;
   isHub?: boolean;
+  heroMediaId?: string | null;
+  heroHeightPx?: unknown;
+  heroPosition?: unknown;
+  heroAlt?: unknown;
 }) {
   const body = parseBlockNoteBody(input.body) ?? EMPTY_BLOCKNOTE_BODY;
   const validation = validateBlockNoteContent(body);
@@ -284,6 +446,15 @@ export async function createPage(input: {
   if (!sortParsed.ok) {
     return { ok: false as const, issue: "invalid_sort_order" as const };
   }
+  const heroParsed = parsePageHeroFields({
+    heroMediaId: input.heroMediaId,
+    heroHeightPx: input.heroHeightPx,
+    heroPosition: input.heroPosition,
+    heroAlt: input.heroAlt,
+  });
+  if (!heroParsed.ok) {
+    return heroParsed;
+  }
   const page = await prisma.page.create({
     data: {
       title: input.title.trim(),
@@ -294,6 +465,10 @@ export async function createPage(input: {
       parentId,
       sortOrder: sortParsed.value,
       isHub: input.isHub === true,
+      heroMediaId: heroParsed.heroMediaId ?? null,
+      heroHeightPx: heroParsed.heroHeightPx ?? null,
+      heroPosition: heroParsed.heroPosition ?? null,
+      heroAlt: heroParsed.heroAlt ?? null,
     },
   });
   const mediaResult = await validateAndAttachBodyMedia({
@@ -306,8 +481,27 @@ export async function createPage(input: {
     await prisma.page.delete({ where: { id: page.id } });
     return { ok: false as const, issue: mediaResult.issue };
   }
+  if (heroParsed.heroMediaId) {
+    const heroAttach = await validateAndAttachMediaIds({
+      user: input.user,
+      entityType: "PAGE",
+      entityId: page.id,
+      mediaIds: [heroParsed.heroMediaId],
+    });
+    if (!heroAttach.ok) {
+      await prisma.page.delete({ where: { id: page.id } });
+      return { ok: false as const, issue: heroAttach.issue };
+    }
+  }
   await replaceAudience("PAGE", page.id, input.groupIds);
-  return { ok: true as const, page };
+  const normalized = await prisma.$transaction((tx) =>
+    normalizeSiblingSortOrders(tx, parentId, {
+      movedId: page.id,
+      targetPosition: sortParsed.explicit ? sortParsed.value : Number.MAX_SAFE_INTEGER,
+    }),
+  );
+  const finalSortOrder = normalized.find((item) => item.id === page.id)?.sortOrder ?? page.sortOrder;
+  return { ok: true as const, page: { ...page, sortOrder: finalSortOrder } };
 }
 
 export async function updatePage(input: {
@@ -320,6 +514,10 @@ export async function updatePage(input: {
   parentId?: string | null;
   sortOrder?: unknown;
   isHub?: boolean;
+  heroMediaId?: string | null;
+  heroHeightPx?: unknown;
+  heroPosition?: unknown;
+  heroAlt?: unknown;
 }) {
   if (!isUuid(input.id)) {
     return { ok: false as const, issue: "not_found" as const };
@@ -363,16 +561,38 @@ export async function updatePage(input: {
     bodyJson = parsed as Prisma.InputJsonValue;
   }
 
+  const previousParentId = page.parentId;
   const parentId = input.parentId !== undefined ? input.parentId : page.parentId;
+  const parentChanged = parentId !== previousParentId;
   if (input.parentId !== undefined) {
     const parentCheck = await validatePageParent({ pageId: page.id, parentId });
     if (!parentCheck.ok) {
       return parentCheck;
     }
   }
-  const sortParsed = parseSortOrder(input.sortOrder, page.sortOrder);
+  const sortParsed = parseSortOrder(input.sortOrder, Math.max(1, page.sortOrder));
   if (!sortParsed.ok) {
     return { ok: false as const, issue: "invalid_sort_order" as const };
+  }
+  const heroParsed = parsePageHeroFields({
+    heroMediaId: input.heroMediaId,
+    heroHeightPx: input.heroHeightPx,
+    heroPosition: input.heroPosition,
+    heroAlt: input.heroAlt,
+  });
+  if (!heroParsed.ok) {
+    return heroParsed;
+  }
+  if (heroParsed.heroMediaId) {
+    const heroAttach = await validateAndAttachMediaIds({
+      user: input.user,
+      entityType: "PAGE",
+      entityId: page.id,
+      mediaIds: [heroParsed.heroMediaId],
+    });
+    if (!heroAttach.ok) {
+      return { ok: false as const, issue: heroAttach.issue };
+    }
   }
 
   const status = input.status ?? page.status;
@@ -383,27 +603,57 @@ export async function updatePage(input: {
     archivedAt: page.archivedAt,
   });
 
-  const updated = await prisma.page.update({
-    where: { id: page.id },
-    data: {
-      title: input.title?.trim() ?? page.title,
-      slug:
-        input.title && input.title.trim() !== page.title
-          ? await uniquePageSlug(input.title, page.id)
-          : page.slug,
-      body: bodyJson ?? (page.body as Prisma.InputJsonValue),
-      status,
+  const nextSlug =
+    input.title && input.title.trim() !== page.title
+      ? await uniquePageSlug(input.title, page.id)
+      : page.slug;
+
+  const { updated, finalSortOrder } = await prisma.$transaction(async (tx) => {
+    const saved = await tx.page.update({
+      where: { id: page.id },
+      data: {
+        title: input.title?.trim() ?? page.title,
+        slug: nextSlug,
+        body: bodyJson ?? (page.body as Prisma.InputJsonValue),
+        status,
+        parentId,
+        sortOrder: sortParsed.explicit ? sortParsed.value : page.sortOrder,
+        isHub: input.isHub ?? page.isHub,
+        heroMediaId: heroParsed.heroMediaId !== undefined ? heroParsed.heroMediaId : page.heroMediaId,
+        heroHeightPx: heroParsed.heroHeightPx !== undefined ? heroParsed.heroHeightPx : page.heroHeightPx,
+        heroPosition: heroParsed.heroPosition !== undefined ? heroParsed.heroPosition : page.heroPosition,
+        heroAlt: heroParsed.heroAlt !== undefined ? heroParsed.heroAlt : page.heroAlt,
+        publishedAt: dates.publishedAt,
+        archivedAt: dates.archivedAt,
+      },
+    });
+    if (parentChanged) {
+      await normalizeSiblingSortOrders(tx, previousParentId);
+      const normalized = await normalizeSiblingSortOrders(tx, parentId, {
+        movedId: page.id,
+        targetPosition: sortParsed.explicit ? sortParsed.value : Number.MAX_SAFE_INTEGER,
+      });
+      return {
+        updated: saved,
+        finalSortOrder: normalized.find((item) => item.id === page.id)?.sortOrder ?? saved.sortOrder,
+      };
+    }
+    const normalized = await normalizeSiblingSortOrders(
+      tx,
       parentId,
-      sortOrder: sortParsed.value,
-      isHub: input.isHub ?? page.isHub,
-      publishedAt: dates.publishedAt,
-      archivedAt: dates.archivedAt,
-    },
+      sortParsed.explicit && sortParsed.value !== page.sortOrder
+        ? { movedId: page.id, targetPosition: sortParsed.value }
+        : undefined,
+    );
+    return {
+      updated: saved,
+      finalSortOrder: normalized.find((item) => item.id === page.id)?.sortOrder ?? saved.sortOrder,
+    };
   });
   if (input.groupIds) {
     await replaceAudience("PAGE", page.id, input.groupIds);
   }
-  return { ok: true as const, page: updated };
+  return { ok: true as const, page: { ...updated, sortOrder: finalSortOrder } };
 }
 
 export async function movePageSortOrder(input: {
@@ -415,37 +665,28 @@ export async function movePageSortOrder(input: {
   if (!page) {
     return { ok: false as const, issue: "not_found" as const };
   }
-  const siblings = await prisma.page.findMany({
-    where: { deletedAt: null, parentId: page.parentId },
-    orderBy: [{ sortOrder: "asc" }, { title: "asc" }],
-  });
   const managed = await listManagedPages(input.user);
   const managedIds = new Set(managed.map((item) => item.id));
-  const visibleSiblings = siblings.filter((item) => managedIds.has(item.id)).sort(comparePagesByOrder);
-  const index = visibleSiblings.findIndex((item) => item.id === page.id);
-  const swapIndex = input.direction === "up" ? index - 1 : index + 1;
-  if (index < 0 || swapIndex < 0 || swapIndex >= visibleSiblings.length) {
-    return { ok: true as const, moved: false };
-  }
-  const current = visibleSiblings[index];
-  const swapWith = visibleSiblings[swapIndex];
-  if (!current || !swapWith) {
-    return { ok: true as const, moved: false };
-  }
-  const currentOrder = current.sortOrder;
-  const otherOrder = swapWith.sortOrder;
-  if (currentOrder === otherOrder) {
-    await prisma.page.update({
-      where: { id: current.id },
-      data: { sortOrder: input.direction === "up" ? otherOrder - 1 : otherOrder + 1 },
-    });
-  } else {
-    await prisma.$transaction([
-      prisma.page.update({ where: { id: current.id }, data: { sortOrder: otherOrder } }),
-      prisma.page.update({ where: { id: swapWith.id }, data: { sortOrder: currentOrder } }),
-    ]);
-  }
-  return { ok: true as const, moved: true };
+
+  const moved = await prisma.$transaction(async (tx) => {
+    const normalized = await normalizeSiblingSortOrders(tx, page.parentId);
+    const visibleSiblings = normalized.filter((item) => managedIds.has(item.id));
+    const index = visibleSiblings.findIndex((item) => item.id === page.id);
+    const swapIndex = input.direction === "up" ? index - 1 : index + 1;
+    if (index < 0 || swapIndex < 0 || swapIndex >= visibleSiblings.length) {
+      return false;
+    }
+    const current = visibleSiblings[index];
+    const swapWith = visibleSiblings[swapIndex];
+    if (!current || !swapWith) {
+      return false;
+    }
+    await tx.page.update({ where: { id: current.id }, data: { sortOrder: swapWith.sortOrder } });
+    await tx.page.update({ where: { id: swapWith.id }, data: { sortOrder: current.sortOrder } });
+    return true;
+  });
+
+  return { ok: true as const, moved };
 }
 
 export async function countLiveChildPages(pageId: string): Promise<number> {
@@ -459,15 +700,18 @@ export async function reassignPageChildren(input: {
 }): Promise<{ ok: true } | { ok: false; issue: PageWriteIssue }> {
   const children = await prisma.page.findMany({
     where: { parentId: input.pageId, deletedAt: null },
-    select: { id: true },
+    select: { id: true, sortOrder: true, title: true },
   });
   if (children.length === 0) {
     return { ok: true };
   }
   if (input.action === "detach") {
-    await prisma.page.updateMany({
-      where: { parentId: input.pageId, deletedAt: null },
-      data: { parentId: null },
+    await prisma.$transaction(async (tx) => {
+      await tx.page.updateMany({
+        where: { parentId: input.pageId, deletedAt: null },
+        data: { parentId: null },
+      });
+      await normalizeSiblingSortOrders(tx, null);
     });
     return { ok: true };
   }
@@ -484,9 +728,12 @@ export async function reassignPageChildren(input: {
   if (!parentCheck.ok) {
     return parentCheck;
   }
-  await prisma.page.updateMany({
-    where: { parentId: input.pageId, deletedAt: null },
-    data: { parentId: targetId },
+  await prisma.$transaction(async (tx) => {
+    await tx.page.updateMany({
+      where: { parentId: input.pageId, deletedAt: null },
+      data: { parentId: targetId },
+    });
+    await normalizeSiblingSortOrders(tx, targetId);
   });
   return { ok: true };
 }

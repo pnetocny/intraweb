@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Bot, LayoutDashboard, LogOut, Monitor, Moon, Search, Sun, UserRound } from "lucide-react";
+import { Bot, LogOut, Search, Settings, UserRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -24,9 +24,6 @@ const DevIdentitySwitcher = dynamic(
 );
 import { ThemeLogo } from "@/components/layout/ThemeLogo";
 import { signOutAction } from "@/features/auth/auth-actions";
-import { DASHBOARD_EDITOR_HREF } from "@/lib/dashboard-editor";
-import { saveThemePreference } from "@/lib/theme-client";
-import type { ThemePreference } from "@/lib/theme";
 import type { NavItem } from "@/lib/navigation";
 
 export function TopBar({
@@ -36,7 +33,6 @@ export function TopBar({
   userRole,
   navItems,
   devAuthEnabled,
-  themePreference,
   onOpenSearch,
   chatbotEnabled = false,
 }: {
@@ -46,7 +42,6 @@ export function TopBar({
   userRole: string;
   navItems: NavItem[];
   devAuthEnabled: boolean;
-  themePreference: ThemePreference;
   onOpenSearch: () => void;
   chatbotEnabled?: boolean;
 }) {
@@ -58,10 +53,6 @@ export function TopBar({
     .slice(0, 2)
     .map((part) => part[0]?.toUpperCase() ?? "")
     .join("");
-
-  async function chooseTheme(preference: ThemePreference) {
-    await saveThemePreference(preference);
-  }
 
   return (
     <header className="fixed inset-x-0 top-0 z-40 flex h-[var(--topbar-height)] items-center gap-3 border-b border-[var(--border)] bg-[var(--surface)] px-3 md:px-4">
@@ -136,28 +127,9 @@ export function TopBar({
             <UserRound className="size-4" aria-hidden />
             Moje údaje
           </DropdownMenuItem>
-          <DropdownMenuItem render={<Link href={DASHBOARD_EDITOR_HREF} />}>
-            <LayoutDashboard className="size-4" aria-hidden />
-            Nastavení nástěnky
-          </DropdownMenuItem>
-          <DropdownMenuSeparator />
-          <DropdownMenuGroup>
-            <DropdownMenuLabel>Motiv</DropdownMenuLabel>
-          </DropdownMenuGroup>
-          <DropdownMenuItem onClick={() => void chooseTheme("light")}>
-            <Sun className="size-4" aria-hidden />
-            Světlý
-            {themePreference === "light" ? <span className="ml-auto text-[length:12px] text-[var(--text-muted)]">aktivní</span> : null}
-          </DropdownMenuItem>
-          <DropdownMenuItem onClick={() => void chooseTheme("dark")}>
-            <Moon className="size-4" aria-hidden />
-            Tmavý
-            {themePreference === "dark" ? <span className="ml-auto text-[length:12px] text-[var(--text-muted)]">aktivní</span> : null}
-          </DropdownMenuItem>
-          <DropdownMenuItem onClick={() => void chooseTheme("default")}>
-            <Monitor className="size-4" aria-hidden />
-            Podle výchozího
-            {themePreference === "default" ? <span className="ml-auto text-[length:12px] text-[var(--text-muted)]">aktivní</span> : null}
+          <DropdownMenuItem render={<Link href="/nastaveni-uctu" />}>
+            <Settings className="size-4" aria-hidden />
+            Nastavení
           </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem

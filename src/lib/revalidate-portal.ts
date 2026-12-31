@@ -59,6 +59,27 @@ export function revalidateMandatorySurfaces(): void {
   safeRevalidate("/");
   safeRevalidate("/aktuality");
   safeRevalidate("/aktuality/[slug]", "page");
+  safeRevalidate("/nastaveni/povinne-cteni");
+  safeRevalidate("/nastaveni/domov");
+}
+
+export function revalidateHomeSurfaces(): void {
+  safeRevalidate("/", "layout");
+  safeRevalidate("/");
+  safeRevalidate("/nastaveni/domov");
+  safeRevalidate("/nastaveni/povinne-cteni");
+  safeRevalidate("/nastaveni-uctu");
+  safeRevalidate("/profil");
+}
+
+export function revalidatePollSurfaces(): void {
+  safeRevalidate("/", "layout");
+  safeRevalidate("/");
+  safeRevalidate("/aktuality");
+  safeRevalidate("/aktuality/[slug]", "page");
+  safeRevalidate("/sprava/aktuality");
+  safeRevalidate("/sprava/ankety");
+  safeRevalidate("/sprava/ankety/[id]", "page");
 }
 
 export function revalidateQuickLinksSurfaces(): void {
@@ -74,4 +95,8 @@ export function revalidateMerchSurfaces(): void {
   safeRevalidate("/merch/[slug]", "page");
   safeRevalidate("/sprava/merch");
   safeRevalidate("/sprava/merch/[id]", "page");
+}
+
+export function revalidateAuditSurfaces(): void {
+  safeRevalidate("/nastaveni/audit");
 }

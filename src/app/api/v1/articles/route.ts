@@ -83,6 +83,17 @@ export async function POST(req: Request) {
     coverMediaId = parsedCover.mediaId;
   }
 
+  let coverVideoMediaId: string | null | undefined;
+  if (body.coverVideoMediaId !== undefined) {
+    const parsedVideo = parseCoverMediaId(body.coverVideoMediaId);
+    if (!parsedVideo.ok) {
+      return apiError("VALIDATION_ERROR", {
+        details: [{ field: "coverVideoMediaId", issue: "invalid_media" }],
+      });
+    }
+    coverVideoMediaId = parsedVideo.mediaId;
+  }
+
   const created = await createArticle({
     user,
     title: body.title,
@@ -93,6 +104,7 @@ export async function POST(req: Request) {
     groupIds: stringArray(body.groupIds),
     isMandatory,
     coverMediaId,
+    coverVideoMediaId,
   });
 
   if (!created.ok) {

@@ -101,6 +101,13 @@ const MANAGEMENT_CHILDREN: ManagementChild[] = [
     visible: (user, enabled) => enabled.has("news") && canManageEditorModule(user, "news"),
   },
   {
+    id: "manage-polls",
+    label: "Ankety",
+    href: "/sprava/ankety",
+    moduleKey: "news",
+    visible: (user, enabled) => enabled.has("news") && canManageEditorModule(user, "news"),
+  },
+  {
     id: "manage-pages",
     label: "Stránky",
     href: "/sprava/stranky",
@@ -189,11 +196,12 @@ const SETTINGS_NAV: NavItem = {
   href: "/nastaveni/moduly",
   children: [
     { id: "settings-modules", label: "Moduly", href: "/nastaveni/moduly" },
+    { id: "settings-home", label: "Domovská stránka", href: "/nastaveni/domov" },
     { id: "settings-users", label: "Uživatelé a skupiny", href: "/nastaveni/uzivatele" },
     { id: "settings-permissions", label: "Oprávnění editorů", href: "/nastaveni/opravneni" },
     { id: "settings-appearance", label: "Vzhled", href: "/nastaveni/vzhled" },
     { id: "settings-integrations", label: "Integrace", href: "/nastaveni/integrace" },
-    { id: "settings-audit", label: "Audit", href: "/nastaveni/audit" },
+    { id: "settings-audit", label: "Audit a logy", href: "/nastaveni/audit" },
     { id: "settings-mandatory", label: "Povinné čtení", href: "/nastaveni/povinne-cteni" },
   ],
 };
@@ -332,6 +340,7 @@ export function buildSearchNavItems(
   }));
 
   items.push({ id: "profile", label: "Profil", href: "/profil", group: "Navigace" });
+  items.push({ id: "account-settings", label: "Nastavení", href: "/nastaveni-uctu", group: "Navigace" });
 
   const seen = new Set<string>();
   return items.filter((item) => {

@@ -100,6 +100,17 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
     coverMediaId = parsedCover.mediaId;
   }
 
+  let coverVideoMediaId: string | null | undefined;
+  if (body.coverVideoMediaId !== undefined) {
+    const parsedVideo = parseCoverMediaId(body.coverVideoMediaId);
+    if (!parsedVideo.ok) {
+      return apiError("VALIDATION_ERROR", {
+        details: [{ field: "coverVideoMediaId", issue: "invalid_media" }],
+      });
+    }
+    coverVideoMediaId = parsedVideo.mediaId;
+  }
+
   const updated = await updateArticle({
     user,
     id,
@@ -111,6 +122,7 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
     groupIds: stringArray(body.groupIds),
     isMandatory: typeof body.isMandatory === "boolean" ? body.isMandatory : undefined,
     coverMediaId,
+    coverVideoMediaId,
     status: body.status === "DRAFT" || body.status === "PUBLISHED" || body.status === "ARCHIVED" ? body.status : undefined,
     requireNewConfirmation: body.requireNewConfirmation === true,
   });

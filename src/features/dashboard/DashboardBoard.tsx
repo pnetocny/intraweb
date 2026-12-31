@@ -22,6 +22,8 @@ import {
 } from "@/lib/dashboard-widgets";
 import { MandatoryReadsEmptyStrip } from "@/features/dashboard/MandatoryReadsWidget";
 import { QuickLinksManager, type QuickLinkManageData } from "@/features/dashboard/QuickLinksManager";
+import { HeroBanner } from "@/components/shared/HeroBanner";
+import type { HomeHeroSettings } from "@/lib/home-settings";
 
 const COL_SPAN: Record<number, string> = {
   3: "md:col-span-3",
@@ -44,6 +46,7 @@ export function DashboardBoard(props: {
   cards: Partial<Record<WidgetKey, ReactNode>>;
   showMandatoryEmptyStrip: boolean;
   quickLinksManage: QuickLinkManageData;
+  homeHero?: HomeHeroSettings | null;
 }) {
   return (
     <Suspense fallback={<DashboardBoardFallback />}>
@@ -66,12 +69,14 @@ function DashboardBoardInner({
   cards,
   showMandatoryEmptyStrip,
   quickLinksManage,
+  homeHero,
 }: {
   initialWidgets: DashboardWidget[];
   visibleKeys: WidgetKey[];
   cards: Partial<Record<WidgetKey, ReactNode>>;
   showMandatoryEmptyStrip: boolean;
   quickLinksManage: QuickLinkManageData;
+  homeHero?: HomeHeroSettings | null;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -123,7 +128,17 @@ function DashboardBoardInner({
   });
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex min-w-0 flex-col gap-4">
+      {homeHero?.url ? (
+        <HeroBanner
+          src={homeHero.url}
+          heightPx={homeHero.heightPx}
+          position={homeHero.position}
+          alt={homeHero.alt}
+          title={homeHero.title}
+          subtitle={homeHero.subtitle}
+        />
+      ) : null}
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-[length:28px] font-[650] leading-9 text-[var(--text-primary)]">Domů</h1>

@@ -74,15 +74,38 @@ export default async function ManageNewsPage({
     <div>
       <PageHeader
         title="Správa aktualit"
-        description="Editorský přehled aktualit, konceptů a povinného čtení."
+        description="Editorský přehled aktualit, anket, konceptů a povinného čtení."
         actions={
           canCreate ? (
-            <Link href="/sprava/aktuality/nova" className={buttonVariants({ variant: "default" })}>
-              + Nový článek
-            </Link>
+            <div className="flex flex-wrap gap-2">
+              <Link href="/sprava/aktuality/nova" className={buttonVariants({ variant: "default" })}>
+                + Nový článek
+              </Link>
+              <Link href="/sprava/ankety/nova" className={buttonVariants({ variant: "outline" })}>
+                + Nová anketa
+              </Link>
+            </div>
           ) : undefined
         }
       />
+      <div className="mb-3 flex flex-wrap gap-2" role="tablist" aria-label="Sekce aktualit">
+        <Link
+          href="/sprava/aktuality"
+          role="tab"
+          aria-selected
+          className="rounded-[var(--radius)] border border-[var(--brand-primary)] bg-[var(--surface-muted)] px-3 py-1.5 text-[length:14px] font-semibold text-[var(--brand-primary)]"
+        >
+          Články
+        </Link>
+        <Link
+          href="/sprava/ankety"
+          role="tab"
+          aria-selected={false}
+          className="rounded-[var(--radius)] border border-[var(--border)] px-3 py-1.5 text-[length:14px] font-semibold text-[var(--text-primary)]"
+        >
+          Ankety
+        </Link>
+      </div>
       <ManageStatusTabs baseHref="/sprava/aktuality" active={query.tab} counts={countManageTabs(active, trashCount)} />
       <Suspense fallback={null}>
         <ContentFilterBar

@@ -77,11 +77,39 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
     parentId: parentIdFromBody(body.parentId),
     sortOrder: body.sortOrder,
     isHub: typeof body.isHub === "boolean" ? body.isHub : undefined,
+    heroMediaId: parentIdFromBody(body.heroMediaId),
+    heroHeightPx: body.heroHeightPx,
+    heroPosition: body.heroPosition,
+    heroAlt: body.heroAlt,
   });
   if (!updated.ok) {
-    return updated.issue === "not_found"
-      ? apiError("NOT_FOUND")
-      : apiError("VALIDATION_ERROR", { details: [{ field: "page", issue: updated.issue }] });
+    if (updated.issue === "not_found") {
+      return apiError("NOT_FOUND");
+    }
+    const field =
+      updated.issue === "invalid_sort_order"
+        ? "sortOrder"
+        : updated.issue === "invalid_hero_height"
+          ? "heroHeightPx"
+          : updated.issue === "invalid_hero_position"
+            ? "heroPosition"
+            : updated.issue === "invalid_media" || updated.issue === "forbidden_media"
+              ? "heroMediaId"
+              : "page";
+    const message =
+      updated.issue === "invalid_sort_order"
+        ? "Pořadí musí být celé číslo od 1 do 9999 (záporné hodnoty ani nula nejsou povoleny)."
+        : updated.issue === "invalid_hero_height"
+          ? "Výška hero banneru musí být celé číslo od 120 do 420 px."
+          : updated.issue === "invalid_hero_position"
+            ? "Pozice výřezu musí být top, center nebo bottom."
+            : updated.issue === "invalid_media" || updated.issue === "forbidden_media"
+              ? "Vybraný obrázek hero banneru není platný nebo k němu nemáte oprávnění."
+              : undefined;
+    return apiError("VALIDATION_ERROR", {
+      details: [{ field, issue: updated.issue }],
+      message,
+    });
   }
   revalidatePageSurfaces();
   return apiSuccess({ data: updated.page }, { cacheControl: NO_STORE_CACHE });

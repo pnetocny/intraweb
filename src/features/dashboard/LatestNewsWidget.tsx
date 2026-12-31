@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
-import { ArticleCoverImage } from "@/features/news/ArticleCoverImage";
+import { ArticleCoverMedia } from "@/features/news/ArticleCoverMedia";
+import { PollVoteCard } from "@/features/polls/PollVoteCard";
+import type { ReaderPoll } from "@/features/polls/poll-types";
 import { formatPragueDate } from "@/lib/prague-time";
 
 export type LatestNewsItem = {
@@ -13,14 +15,20 @@ export type LatestNewsItem = {
   categoryName: string;
   tagNames: string[];
   coverSrc: string | null;
+  videoSrc?: string | null;
+  videoDurationSeconds?: number | null;
 };
 
 export function LatestNewsWidget({
   articles,
   wide = true,
+  allHiddenAsRead = false,
+  featuredPoll = null,
 }: {
   articles: LatestNewsItem[];
   wide?: boolean;
+  allHiddenAsRead?: boolean;
+  featuredPoll?: ReaderPoll | null;
 }) {
   return (
     <div>
@@ -30,8 +38,29 @@ export function LatestNewsWidget({
           Všechny aktuality
         </Link>
       </div>
+      {featuredPoll ? (
+        <div className="mt-3">
+          <PollVoteCard poll={featuredPoll} compact />
+        </div>
+      ) : null}
       {articles.length === 0 ? (
-        <p className="mt-3 text-[length:14px] leading-5 text-[var(--text-muted)]">Ve vaší audience teď nejsou žádné publikované články.</p>
+        allHiddenAsRead ? (
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface-muted)] px-4 py-3">
+            <p className="text-[length:14px] leading-5 text-[var(--text-primary)]">
+              Všechny poslední aktuality máte přečtené.
+            </p>
+            <Link
+              href="/aktuality"
+              className="text-[length:14px] font-semibold text-[var(--brand-primary)] underline-offset-4 hover:underline"
+            >
+              Otevřít všechny aktuality
+            </Link>
+          </div>
+        ) : (
+          <p className="mt-3 text-[length:14px] leading-5 text-[var(--text-muted)]">
+            Ve vaší audience teď nejsou žádné publikované články.
+          </p>
+        )
       ) : (
         <ul className={wide ? "mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-3" : "mt-3 grid gap-3"}>
           {articles.map((article) => {
@@ -42,7 +71,13 @@ export function LatestNewsWidget({
                   href={`/aktuality/${article.slug}`}
                   className="flex h-full flex-col overflow-hidden rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--surface-muted)] focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-[var(--focus-ring)]"
                 >
-                  <ArticleCoverImage src={article.coverSrc} className="h-32 w-full" iconSize="sm" />
+                  <ArticleCoverMedia
+                    coverSrc={article.coverSrc}
+                    videoSrc={article.videoSrc}
+                    videoDurationSeconds={article.videoDurationSeconds}
+                    className="h-32 w-full"
+                    iconSize="sm"
+                  />
                   <div className="flex flex-1 flex-col gap-2 p-3">
                     <div className="flex flex-wrap items-center gap-2">
                       <Badge variant="outline">{article.categoryName}</Badge>

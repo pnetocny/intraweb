@@ -8,6 +8,24 @@ import {
 import type { CurrentUser } from "@/lib/current-user";
 import type { Prisma } from "@/generated/prisma/client";
 
+export async function getGlobalDashboardLayout(): Promise<DashboardWidget[]> {
+  const globalLayout = await prisma.dashboardLayout.findFirst({
+    where: { scope: "GLOBAL", userId: null },
+  });
+  if (globalLayout) {
+    return parseWidgets(globalLayout.widgets);
+  }
+  return DEFAULT_WIDGETS.map((widget) => ({ ...widget }));
+}
+
+export async function hasUserCustomDashboardLayout(userId: string): Promise<boolean> {
+  const existing = await prisma.dashboardLayout.findFirst({
+    where: { scope: "USER", userId },
+    select: { id: true },
+  });
+  return Boolean(existing);
+}
+
 export async function resolveDashboardLayout(user: CurrentUser): Promise<DashboardWidget[]> {
   const userLayout = await prisma.dashboardLayout.findFirst({
     where: { scope: "USER", userId: user.id },
@@ -23,14 +41,7 @@ export async function resolveDashboardLayout(user: CurrentUser): Promise<Dashboa
     return parseWidgets(roleLayout.widgets);
   }
 
-  const globalLayout = await prisma.dashboardLayout.findFirst({
-    where: { scope: "GLOBAL" },
-  });
-  if (globalLayout) {
-    return parseWidgets(globalLayout.widgets);
-  }
-
-  return DEFAULT_WIDGETS.map((widget) => ({ ...widget }));
+  return getGlobalDashboardLayout();
 }
 
 export async function saveUserDashboardLayout(user: CurrentUser, widgets: DashboardWidget[]): Promise<DashboardWidget[]> {
@@ -53,4 +64,40 @@ export async function saveUserDashboardLayout(user: CurrentUser, widgets: Dashbo
     });
   }
   return normalized;
+}
+
+export async function resetUserDashboardLayout(user: CurrentUser): Promise<DashboardWidget[]> {
+  await prisma.dashboardLayout.deleteMany({
+    where: { scope: "USER", userId: user.id },
+  });
+  return resolveDashboardLayout(user);
+}
+
+export async function saveGlobalDashboardLayout(
+  user: CurrentUser,
+  widgets: DashboardWidget[],
+): Promise<{ ok: true; widgets: DashboardWidget[] } | { ok: false; code: "FORBIDDEN" }> {
+  if (user.role !== "ADMIN") {
+    return { ok: false, code: "FORBIDDEN" };
+  }
+  const normalized = normalizeWidgets(widgets);
+  const existing = await prisma.dashboardLayout.findFirst({
+    where: { scope: "GLOBAL", userId: null },
+  });
+  if (existing) {
+    await prisma.dashboardLayout.update({
+      where: { id: existing.id },
+      data: { widgets: normalized as unknown as Prisma.InputJsonValue },
+    });
+  } else {
+    await prisma.dashboardLayout.create({
+      data: {
+        scope: "GLOBAL",
+        userId: null,
+        role: null,
+        widgets: normalized as unknown as Prisma.InputJsonValue,
+      },
+    });
+  }
+  return { ok: true, widgets: normalized };
 }

@@ -8,9 +8,11 @@ import { getSiteAppearance } from "@/lib/appearance";
 import { buildBottomBar, buildSidebarNav } from "@/lib/navigation";
 import { isDevAuthEnabled } from "@/lib/auth-mode";
 import { listPendingMandatoryArticles } from "@/features/news/mandatory-service";
+import { loadVideoDurationMap } from "@/features/news/article-service";
+import { resolveArticleCoverSrc } from "@/features/dashboard/article-cover";
 import { hasAuthoredPublishedMandatoryArticle } from "@/features/admin/read-receipt-report";
 import { listReaderPages } from "@/features/pages/page-service";
-import { getMandatoryReminderMinutes } from "@/lib/news-settings";
+import { getMandatoryNewsSettings } from "@/lib/news-settings";
 import { prisma } from "@/lib/db";
 import { parseThemePreference } from "@/lib/theme";
 
@@ -18,19 +20,22 @@ export const instant = false;
 
 async function AuthenticatedPortal({ children }: { children: ReactNode }) {
   const user = await requirePortalUser();
-  const [enabledModules, appearance, pendingMandatory, pages, reminderMinutes, prefs, authoredMandatoryRead] =
+  const [enabledModules, appearance, pendingMandatory, pages, mandatorySettings, prefs, authoredMandatoryRead] =
     await Promise.all([
       listEnabledModules(),
       getSiteAppearance(),
       listPendingMandatoryArticles(user),
       listReaderPages(user),
-      getMandatoryReminderMinutes(),
+      getMandatoryNewsSettings(),
       prisma.user.findUnique({
         where: { id: user.id },
         select: { themePreference: true },
       }),
       user.role === "EDITOR" ? hasAuthoredPublishedMandatoryArticle(user.id) : Promise.resolve(false),
     ]);
+  const mandatoryVideoDurations = await loadVideoDurationMap(
+    pendingMandatory.map((article) => article.coverVideoMediaId),
+  );
   const navItems = buildSidebarNav(
     user,
     enabledModules,
@@ -63,13 +68,19 @@ async function AuthenticatedPortal({ children }: { children: ReactNode }) {
         chatbotEnabled={enabledModules.includes("chatbot")}
         devAuthEnabled={isDevAuthEnabled()}
         themePreference={parseThemePreference(prefs?.themePreference)}
-        reminderMinutes={reminderMinutes}
+        reminderMinutes={mandatorySettings.mandatoryReminderMinutes}
+        countdownSeconds={mandatorySettings.mandatoryModalCountdownSeconds}
         pendingMandatory={pendingMandatory.map((article) => ({
           id: article.id,
           title: article.title,
           perex: article.perex,
           body: article.body,
           version: article.version,
+          videoSrc: article.coverVideoMediaId ? `/api/v1/media/${article.coverVideoMediaId}` : null,
+          videoPosterSrc: article.coverVideoMediaId ? resolveArticleCoverSrc(article) : null,
+          videoDurationSeconds: article.coverVideoMediaId
+            ? (mandatoryVideoDurations.get(article.coverVideoMediaId) ?? null)
+            : null,
         }))}
       >
         {children}

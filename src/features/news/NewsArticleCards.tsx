@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
-import { ArticleCoverImage } from "@/features/news/ArticleCoverImage";
+import { ArticleCoverMedia } from "@/features/news/ArticleCoverMedia";
 import { TagChip } from "@/features/taxonomy/TagFilterBar";
 import { tagFilterSearchParams } from "@/lib/tag-query";
 import { formatPragueDate } from "@/lib/prague-time";
@@ -18,10 +18,20 @@ export type NewsCardArticle = {
   categoryName: string;
   tags: Array<{ id: string; slug: string; name: string }>;
   coverSrc: string | null;
+  videoSrc?: string | null;
+  videoDurationSeconds?: number | null;
 };
 
 function Cover({ article, className }: { article: NewsCardArticle; className: string }) {
-  return <ArticleCoverImage src={article.coverSrc} className={className} categorySlug={article.categorySlug} />;
+  return (
+    <ArticleCoverMedia
+      coverSrc={article.coverSrc}
+      videoSrc={article.videoSrc}
+      videoDurationSeconds={article.videoDurationSeconds}
+      className={className}
+      categorySlug={article.categorySlug}
+    />
+  );
 }
 
 function Meta({ article }: { article: NewsCardArticle }) {

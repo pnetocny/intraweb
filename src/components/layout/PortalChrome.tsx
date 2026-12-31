@@ -26,6 +26,7 @@ export function PortalChrome({
   devAuthEnabled,
   themePreference,
   reminderMinutes,
+  countdownSeconds,
   pendingMandatory,
 }: {
   children: ReactNode;
@@ -41,6 +42,7 @@ export function PortalChrome({
   devAuthEnabled: boolean;
   themePreference: ThemePreference;
   reminderMinutes: number;
+  countdownSeconds: number;
   pendingMandatory: PendingMandatoryArticle[];
 }) {
   const [collapsed, setCollapsed] = useState(false);
@@ -67,14 +69,18 @@ export function PortalChrome({
         userRole={userRole}
         navItems={navItems}
         devAuthEnabled={devAuthEnabled}
-        themePreference={themePreference}
         onOpenSearch={() => setSearchOpen(true)}
         chatbotEnabled={chatbotEnabled}
       />
       <div className="flex flex-1 pt-[var(--topbar-height)]">
         <Sidebar items={navItems} collapsed={sidebarCollapsed} onToggle={() => setCollapsed((value) => !value)} />
         <div className="flex min-w-0 flex-1 flex-col">
-          <MandatoryReadExperience userId={userId} reminderMinutes={reminderMinutes} articles={pendingMandatory} />
+          <MandatoryReadExperience
+            userId={userId}
+            reminderMinutes={reminderMinutes}
+            countdownSeconds={countdownSeconds}
+            articles={pendingMandatory}
+          />
           <main className="mx-auto min-w-0 w-full max-w-[var(--content-max)] flex-1 overflow-x-hidden px-4 py-6 pb-[calc(var(--bottombar-height)+24px)] md:pb-24">
             <SectionBreadcrumb />
             {children}

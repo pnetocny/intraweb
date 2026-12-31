@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ImageIcon, Trash2, Upload } from "lucide-react";
+import { Film, ImageIcon, Trash2, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -11,29 +11,64 @@ import { DynamicEditor } from "@/features/editor/DynamicEditor";
 import { BlockNoteRenderer } from "@/features/editor/BlockNoteRenderer";
 import { EditorImportButton } from "@/features/editor/EditorImportButton";
 import { ArticleCoverImage } from "@/features/news/ArticleCoverImage";
+import { ArticleVideoPlayer } from "@/features/news/ArticleVideoPlayer";
 import { parseCoverMediaId, resolveArticleCoverSrc } from "@/features/dashboard/article-cover";
 import { TagPicker } from "@/features/taxonomy/TagPicker";
 import { AudiencePicker } from "@/features/taxonomy/AudiencePicker";
 import { EMPTY_BLOCKNOTE_BODY, parseBlockNoteBody, type BlockNoteBlock } from "@/lib/blocknote-content";
+import { MAX_VIDEO_DURATION_SECONDS, formatVideoDuration } from "@/lib/video-format";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
 type CategoryOption = { id: string; name: string };
 
+function readBrowserVideoDuration(file: File): Promise<number | null> {
+  return new Promise((resolve) => {
+    const objectUrl = URL.createObjectURL(file);
+    const video = document.createElement("video");
+    video.preload = "metadata";
+    const finish = (value: number | null) => {
+      video.onloadedmetadata = null;
+      video.onerror = null;
+      video.removeAttribute("src");
+      video.load();
+      URL.revokeObjectURL(objectUrl);
+      resolve(value);
+    };
+    const timeout = window.setTimeout(() => finish(null), 5000);
+    video.onloadedmetadata = () => {
+      window.clearTimeout(timeout);
+      finish(Number.isFinite(video.duration) && video.duration > 0 ? video.duration : null);
+    };
+    video.onerror = () => {
+      window.clearTimeout(timeout);
+      finish(null);
+    };
+    video.src = objectUrl;
+  });
+}
+
 export function ArticleEditorForm({
   articleId,
   initialCoverMediaId = null,
+  initialCoverVideoMediaId = null,
+  initialCoverVideoDurationSeconds = null,
   canPublish,
   canMarkMandatory = canPublish,
   maxMediaUploadMb = 10,
+  maxVideoUploadMb = 50,
 }: {
   articleId?: string;
   initialCoverMediaId?: string | null;
+  initialCoverVideoMediaId?: string | null;
+  initialCoverVideoDurationSeconds?: number | null;
   canPublish: boolean;
   canMarkMandatory?: boolean;
   maxMediaUploadMb?: number;
+  maxVideoUploadMb?: number;
 }) {
   const router = useRouter();
   const coverInputRef = useRef<HTMLInputElement | null>(null);
+  const videoInputRef = useRef<HTMLInputElement | null>(null);
   const [title, setTitle] = useState("");
   const [perex, setPerex] = useState("");
   const [categoryId, setCategoryId] = useState("");
@@ -41,8 +76,13 @@ export function ArticleEditorForm({
   const [tags, setTags] = useState<string[]>([]);
   const [groupIds, setGroupIds] = useState<string[]>([]);
   const [body, setBody] = useState<BlockNoteBlock[]>(EMPTY_BLOCKNOTE_BODY);
+  const [mediaTab, setMediaTab] = useState<"image" | "video">(initialCoverVideoMediaId ? "video" : "image");
   const [coverMediaId, setCoverMediaId] = useState<string | null>(initialCoverMediaId);
+  const [coverVideoMediaId, setCoverVideoMediaId] = useState<string | null>(initialCoverVideoMediaId);
+  const [coverVideoDuration, setCoverVideoDuration] = useState<number | null>(initialCoverVideoDurationSeconds);
   const [coverUploading, setCoverUploading] = useState(false);
+  const [videoUploading, setVideoUploading] = useState(false);
+  const [dragActive, setDragActive] = useState(false);
   const [coverError, setCoverError] = useState<string | null>(null);
   const [coverNotice, setCoverNotice] = useState<string | null>(null);
   const [loadedArticleId, setLoadedArticleId] = useState<string | null>(null);
@@ -89,6 +129,15 @@ export function ArticleEditorForm({
         setBody(parseBlockNoteBody(article.body) ?? EMPTY_BLOCKNOTE_BODY);
         const parsedCover = parseCoverMediaId(article.coverPath ?? null);
         setCoverMediaId(parsedCover.ok ? parsedCover.mediaId : null);
+        const parsedVideo = parseCoverMediaId(article.coverVideoMediaId ?? null);
+        const loadedVideoId = parsedVideo.ok ? parsedVideo.mediaId : null;
+        setCoverVideoMediaId(loadedVideoId);
+        setCoverVideoDuration(
+          typeof article.coverVideoDurationSeconds === "number" ? article.coverVideoDurationSeconds : null,
+        );
+        if (loadedVideoId) {
+          setMediaTab("video");
+        }
         const tagRows = Array.isArray(article.tags) ? article.tags : [];
         setTags(
           tagRows
@@ -109,18 +158,21 @@ export function ArticleEditorForm({
     };
   }, [articleId]);
 
-  async function persistCoverOnExistingArticle(nextCoverMediaId: string | null): Promise<boolean> {
+  async function persistCoverOnExistingArticle(patch: {
+    coverMediaId?: string | null;
+    coverVideoMediaId?: string | null;
+  }): Promise<boolean> {
     if (!articleId) {
       return true;
     }
     const patchRes = await fetch(`/api/v1/articles/${articleId}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ coverMediaId: nextCoverMediaId }),
+      body: JSON.stringify(patch),
     });
     if (!patchRes.ok) {
       const patchPayload = (await patchRes.json().catch(() => null)) as { error?: { message: string } } | null;
-      setCoverError(patchPayload?.error?.message ?? "Náhledový obrázek se nepodařilo uložit k článku.");
+      setCoverError(patchPayload?.error?.message ?? "Náhledové médium se nepodařilo uložit k článku.");
       return false;
     }
     router.refresh();
@@ -151,7 +203,7 @@ export function ArticleEditorForm({
         return;
       }
       const uploadedId = payload.data.id;
-      const saved = await persistCoverOnExistingArticle(uploadedId);
+      const saved = await persistCoverOnExistingArticle({ coverMediaId: uploadedId });
       if (!saved) {
         return;
       }
@@ -173,7 +225,7 @@ export function ArticleEditorForm({
     setCoverError(null);
     setCoverNotice(null);
     try {
-      const saved = await persistCoverOnExistingArticle(null);
+      const saved = await persistCoverOnExistingArticle({ coverMediaId: null });
       if (!saved) {
         return;
       }
@@ -183,6 +235,91 @@ export function ArticleEditorForm({
       setCoverError("Náhledový obrázek se nepodařilo odebrat.");
     } finally {
       setCoverUploading(false);
+    }
+  }
+
+  async function handleVideoUpload(file: File) {
+    setCoverError(null);
+    setCoverNotice(null);
+    const lower = file.name.toLowerCase();
+    if (
+      lower.endsWith(".svg") ||
+      (!lower.endsWith(".mp4") && !lower.endsWith(".webm")) ||
+      (file.type && file.type !== "video/mp4" && file.type !== "video/webm")
+    ) {
+      setCoverError("Povolené jsou pouze videa MP4 (H.264) nebo WebM.");
+      return;
+    }
+    if (file.size > maxVideoUploadMb * 1024 * 1024) {
+      setCoverError(`Video překračuje maximální povolenou velikost (${maxVideoUploadMb} MB).`);
+      return;
+    }
+
+    setVideoUploading(true);
+    try {
+      const probedClientDuration = await readBrowserVideoDuration(file);
+      if (probedClientDuration !== null && probedClientDuration > MAX_VIDEO_DURATION_SECONDS) {
+        setCoverError("Video nesmí být delší než 60 sekund.");
+        return;
+      }
+
+      const formData = new FormData();
+      formData.set("file", file);
+      formData.set("kind", "VIDEO");
+      formData.set("entityType", "ARTICLE");
+      if (articleId) {
+        formData.set("entityId", articleId);
+      }
+      const response = await fetch("/api/v1/media", {
+        method: "POST",
+        body: formData,
+      });
+      const payload = (await response.json()) as {
+        data?: { id: string; url: string; durationSeconds?: number };
+        error?: { message: string };
+      };
+      if (!response.ok || !payload.data?.id) {
+        setCoverError(payload.error?.message ?? "Video se nepodařilo nahrát.");
+        return;
+      }
+      const uploadedId = payload.data.id;
+      const saved = await persistCoverOnExistingArticle({ coverVideoMediaId: uploadedId });
+      if (!saved) {
+        return;
+      }
+      setCoverVideoMediaId(uploadedId);
+      setCoverVideoDuration(
+        typeof payload.data.durationSeconds === "number" ? payload.data.durationSeconds : probedClientDuration,
+      );
+      setMediaTab("video");
+      setCoverNotice(
+        articleId
+          ? "Video zpráva byla nahrána a uložena."
+          : "Video zpráva byla nahrána — uloží se spolu s článkem.",
+      );
+    } catch {
+      setCoverError("Video se nepodařilo nahrát.");
+    } finally {
+      setVideoUploading(false);
+    }
+  }
+
+  async function handleVideoRemove() {
+    setVideoUploading(true);
+    setCoverError(null);
+    setCoverNotice(null);
+    try {
+      const saved = await persistCoverOnExistingArticle({ coverVideoMediaId: null });
+      if (!saved) {
+        return;
+      }
+      setCoverVideoMediaId(null);
+      setCoverVideoDuration(null);
+      setCoverNotice(articleId ? "Video zpráva byla odebrána." : null);
+    } catch {
+      setCoverError("Video se nepodařilo odebrat.");
+    } finally {
+      setVideoUploading(false);
     }
   }
 
@@ -199,6 +336,7 @@ export function ArticleEditorForm({
         groupIds,
         body,
         coverMediaId,
+        coverVideoMediaId,
         isMandatory,
         requireNewConfirmation: isMandatory && requireNewConfirmation,
         status: targetStatus,
@@ -307,77 +445,233 @@ export function ArticleEditorForm({
       <section className="flex flex-col gap-3 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface-raised)] p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-[length:15px] font-semibold text-[var(--text-primary)]">
-            Náhledový obrázek (záhlaví a karta aktuality)
+            Náhledové médium (záhlaví a karta aktuality)
           </h2>
-          <div className="flex flex-wrap items-center gap-2">
-            <input
-              ref={coverInputRef}
-              type="file"
-              accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"
-              className="sr-only"
-              aria-label="Vybrat náhledový obrázek"
-              onChange={(event) => {
-                const selectedFile = event.target.files?.[0];
-                event.target.value = "";
-                if (selectedFile) {
-                  void handleCoverUpload(selectedFile);
-                }
-              }}
-            />
+          <div className="flex flex-wrap items-center gap-1" role="tablist" aria-label="Typ náhledového média">
             <Button
               type="button"
               size="sm"
-              variant={coverMediaId ? "outline" : "default"}
-              disabled={!editorReady || coverUploading || pending}
-              onClick={() => coverInputRef.current?.click()}
+              role="tab"
+              aria-selected={mediaTab === "image"}
+              variant={mediaTab === "image" ? "default" : "outline"}
+              onClick={() => setMediaTab("image")}
             >
-              <Upload className="size-3.5" aria-hidden />
-              {coverUploading ? "Nahrávám…" : coverMediaId ? "Změnit" : "Nahrát obrázek"}
+              <ImageIcon className="size-3.5" aria-hidden />
+              Obrázek
             </Button>
-            {coverMediaId ? (
+            <Button
+              type="button"
+              size="sm"
+              role="tab"
+              aria-selected={mediaTab === "video"}
+              variant={mediaTab === "video" ? "default" : "outline"}
+              onClick={() => setMediaTab("video")}
+            >
+              <Film className="size-3.5" aria-hidden />
+              Video zpráva (max. 60 s)
+            </Button>
+          </div>
+        </div>
+
+        <input
+          ref={coverInputRef}
+          type="file"
+          accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"
+          className="sr-only"
+          aria-label="Vybrat náhledový obrázek"
+          onChange={(event) => {
+            const selectedFile = event.target.files?.[0];
+            event.target.value = "";
+            if (selectedFile) {
+              void handleCoverUpload(selectedFile);
+            }
+          }}
+        />
+        <input
+          ref={videoInputRef}
+          type="file"
+          accept="video/mp4,video/webm,.mp4,.webm"
+          className="sr-only"
+          aria-label="Vybrat video zprávu"
+          onChange={(event) => {
+            const selectedFile = event.target.files?.[0];
+            event.target.value = "";
+            if (selectedFile) {
+              void handleVideoUpload(selectedFile);
+            }
+          }}
+        />
+
+        {mediaTab === "image" ? (
+          <>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant={coverMediaId ? "outline" : "default"}
+                disabled={!editorReady || coverUploading || videoUploading || pending}
+                onClick={() => coverInputRef.current?.click()}
+              >
+                <Upload className="size-3.5" aria-hidden />
+                {coverUploading ? "Nahrávám…" : coverMediaId ? "Změnit obrázek" : "Nahrát obrázek"}
+              </Button>
+              {coverMediaId ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={!editorReady || coverUploading || videoUploading || pending}
+                  onClick={() => void handleCoverRemove()}
+                >
+                  <Trash2 className="size-3.5" aria-hidden />
+                  Odebrat
+                </Button>
+              ) : null}
+              {coverVideoMediaId ? (
+                <span className="text-[length:12px] text-[var(--text-muted)]">
+                  K článku je připojeno také video ({formatVideoDuration(coverVideoDuration)} / 1:00) — tento obrázek se
+                  použije jako jeho náhled (poster).
+                </span>
+              ) : null}
+            </div>
+            <div className="aspect-video w-full overflow-hidden rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface-muted)]">
+              {coverMediaId ? (
+                <ArticleCoverImage src={`/api/v1/media/${coverMediaId}`} className="h-full w-full" />
+              ) : (
+                <div className="flex h-full w-full flex-col items-center justify-center gap-2 px-4 text-center text-[var(--text-muted)]">
+                  <ImageIcon className="size-8" aria-hidden />
+                  <p className="text-[length:14px] font-medium text-[var(--text-primary)]">
+                    Zatím není nahraný náhledový obrázek
+                  </p>
+                  <p className="text-[length:12px] leading-4 text-[var(--text-muted)]">
+                    Poměr stran 16:9 · JPEG, PNG nebo WebP
+                  </p>
+                </div>
+              )}
+            </div>
+            <div className="flex flex-col gap-1 text-[length:12px] leading-5 text-[var(--text-muted)]">
+              <p>
+                Povolené formáty: <strong className="font-medium text-[var(--text-primary)]">JPEG, PNG, WebP</strong> (bez
+                SVG) · Max. velikost:{" "}
+                <strong className="font-medium text-[var(--text-primary)]">{maxMediaUploadMb} MB</strong> · Doporučený poměr
+                stran <strong className="font-medium text-[var(--text-primary)]">16:9</strong> (např.{" "}
+                <code className="font-mono text-[length:11px]">1280 × 720 px</code>).
+              </p>
+              <p>
+                Pokud náhledový obrázek nenahrajete, na kartě se automaticky použije první obrázek z obsahu článku.
+              </p>
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant={coverVideoMediaId ? "outline" : "default"}
+                disabled={!editorReady || videoUploading || coverUploading || pending}
+                onClick={() => videoInputRef.current?.click()}
+              >
+                <Upload className="size-3.5" aria-hidden />
+                {videoUploading ? "Nahrávám a ověřuji video…" : coverVideoMediaId ? "Změnit video" : "Nahrát video"}
+              </Button>
+              {coverVideoMediaId ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={!editorReady || videoUploading || coverUploading || pending}
+                  onClick={() => void handleVideoRemove()}
+                >
+                  <Trash2 className="size-3.5" aria-hidden />
+                  Odebrat
+                </Button>
+              ) : null}
               <Button
                 type="button"
                 size="sm"
                 variant="outline"
-                disabled={!editorReady || coverUploading || pending}
-                onClick={() => void handleCoverRemove()}
+                disabled={!editorReady || coverUploading || videoUploading || pending}
+                onClick={() => coverInputRef.current?.click()}
               >
-                <Trash2 className="size-3.5" aria-hidden />
-                Odebrat
+                <ImageIcon className="size-3.5" aria-hidden />
+                {coverUploading
+                  ? "Nahrávám poster…"
+                  : coverMediaId
+                    ? "Změnit náhled (poster)"
+                    : "Volitelný náhled (poster)"}
               </Button>
-            ) : null}
-          </div>
-        </div>
-        <div className="aspect-video w-full overflow-hidden rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface-muted)]">
-          {coverMediaId ? (
-            <ArticleCoverImage src={`/api/v1/media/${coverMediaId}`} className="h-full w-full" />
-          ) : (
-            <div className="flex h-full w-full flex-col items-center justify-center gap-2 px-4 text-center text-[var(--text-muted)]">
-              <ImageIcon className="size-8" aria-hidden />
-              <p className="text-[length:14px] font-medium text-[var(--text-primary)]">
-                Zatím není nahraný náhledový obrázek
-              </p>
-              <p className="text-[length:12px] leading-4 text-[var(--text-muted)]">
-                Poměr stran 16:9 · JPEG, PNG nebo WebP
-              </p>
+              {coverMediaId ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={!editorReady || coverUploading || videoUploading || pending}
+                  onClick={() => void handleCoverRemove()}
+                >
+                  Odebrat poster
+                </Button>
+              ) : null}
             </div>
-          )}
-        </div>
+
+            {coverVideoMediaId ? (
+              <div className="flex flex-col gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[length:13px] text-[var(--text-primary)]">
+                  <span className="font-semibold">Nahraná video zpráva</span>
+                  <span className="rounded-full border border-[var(--border)] bg-[var(--surface-muted)] px-2.5 py-0.5 text-[length:12px] font-semibold">
+                    Délka: {formatVideoDuration(coverVideoDuration)} / 1:00
+                  </span>
+                </div>
+                <ArticleVideoPlayer
+                  src={`/api/v1/media/${coverVideoMediaId}`}
+                  posterSrc={coverMediaId ? `/api/v1/media/${coverMediaId}` : null}
+                  durationSeconds={coverVideoDuration}
+                />
+              </div>
+            ) : (
+              <div
+                onDragOver={(event) => {
+                  event.preventDefault();
+                  setDragActive(true);
+                }}
+                onDragLeave={() => setDragActive(false)}
+                onDrop={(event) => {
+                  event.preventDefault();
+                  setDragActive(false);
+                  const dropped = event.dataTransfer.files?.[0];
+                  if (dropped) {
+                    void handleVideoUpload(dropped);
+                  }
+                }}
+                className={`flex aspect-video w-full flex-col items-center justify-center gap-2 rounded-[var(--radius)] border-2 border-dashed px-4 text-center transition-colors ${
+                  dragActive
+                    ? "border-[var(--brand-primary)] bg-[var(--prose-highlight-primary)]"
+                    : "border-[var(--border)] bg-[var(--surface-muted)]"
+                }`}
+              >
+                <Film className="size-8 text-[var(--text-muted)]" aria-hidden />
+                <p className="text-[length:14px] font-medium text-[var(--text-primary)]">
+                  Přetáhněte sem MP4 / WebM video nebo klikněte na „Nahrát video“
+                </p>
+                <p className="text-[length:12px] leading-4 text-[var(--text-muted)]">
+                  Maximální délka 60 sekund · Max. {maxVideoUploadMb} MB
+                </p>
+              </div>
+            )}
+
+            <p className="text-[length:12px] leading-5 text-[var(--text-muted)]">
+              MP4 (H.264) nebo WebM, max. 60 s, max. {maxVideoUploadMb} MB. Na kartě se zobrazí přehrávač nebo náhledový
+              obrázek s ikonou videa.
+            </p>
+          </>
+        )}
+
         {coverNotice ? <p className="text-[length:13px] text-[var(--status-info)]">{coverNotice}</p> : null}
-        {coverError ? <p className="text-[length:13px] text-[var(--status-danger)]">{coverError}</p> : null}
-        <div className="flex flex-col gap-1 text-[length:12px] leading-5 text-[var(--text-muted)]">
-          <p>
-            Povolené formáty: <strong className="font-medium text-[var(--text-primary)]">JPEG, PNG, WebP</strong> (bez SVG) ·
-            Max. velikost: <strong className="font-medium text-[var(--text-primary)]">{maxMediaUploadMb} MB</strong> ·
-            Doporučený poměr stran <strong className="font-medium text-[var(--text-primary)]">16:9</strong> (např.{" "}
-            <code className="font-mono text-[length:11px]">1280 × 720 px</code>) — při jiném poměru se obrázek automaticky
-            vystředí a ořízne bez deformace.
+        {coverError ? (
+          <p role="alert" className="text-[length:13px] text-[var(--status-danger)]">
+            {coverError}
           </p>
-          <p>
-            Pokud náhledový obrázek nenahrajete, na kartě se automaticky použije první obrázek z obsahu článku (pokud jich
-            je víc, vždy ten první). Pokud článek neobsahuje žádný obrázek, zobrazí se neutrální ikona.
-          </p>
-        </div>
+        ) : null}
       </section>
       <label className="flex flex-col gap-1 text-[length:14px] font-medium">
         Perex
@@ -445,7 +739,14 @@ export function ArticleEditorForm({
           )
         ) : (
           <div className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-5">
-            {resolveArticleCoverSrc({ coverPath: coverMediaId, body }) ? (
+            {coverVideoMediaId ? (
+              <ArticleVideoPlayer
+                src={`/api/v1/media/${coverVideoMediaId}`}
+                posterSrc={coverMediaId ? `/api/v1/media/${coverMediaId}` : null}
+                durationSeconds={coverVideoDuration}
+                className="mb-4"
+              />
+            ) : resolveArticleCoverSrc({ coverPath: coverMediaId, body }) ? (
               <ArticleCoverImage
                 src={resolveArticleCoverSrc({ coverPath: coverMediaId, body })}
                 className="mb-4 aspect-video w-full rounded-[var(--radius)]"
@@ -460,11 +761,16 @@ export function ArticleEditorForm({
       <AudiencePicker value={groupIds} onChange={setGroupIds} />
       {error ? <p className="text-[length:14px] text-[var(--status-danger)]">{error}</p> : null}
       <div className="flex flex-wrap gap-2">
-        <Button type="submit" disabled={pending || coverUploading}>
+        <Button type="submit" disabled={pending || coverUploading || videoUploading}>
           {pending ? "Ukládám…" : articleId && status === "PUBLISHED" ? "Uložit změny" : "Uložit koncept"}
         </Button>
         {canPublish && status !== "PUBLISHED" ? (
-          <Button type="button" variant="outline" disabled={pending || coverUploading} onClick={() => void save("PUBLISHED")}>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={pending || coverUploading || videoUploading}
+            onClick={() => void save("PUBLISHED")}
+          >
             Publikovat
           </Button>
         ) : null}

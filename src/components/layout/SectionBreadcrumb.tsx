@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 
 const SETTINGS_LABELS: Record<string, string> = {
   "/nastaveni/moduly": "Moduly",
+  "/nastaveni/domov": "Domovská stránka",
   "/nastaveni/uzivatele": "Uživatelé a skupiny",
   "/nastaveni/opravneni": "Oprávnění editorů",
   "/nastaveni/vzhled": "Vzhled",
@@ -17,6 +18,7 @@ const SETTINGS_LABELS: Record<string, string> = {
 
 const MANAGEMENT_LABELS: Record<string, string> = {
   "/sprava/aktuality": "Aktuality",
+  "/sprava/ankety": "Ankety",
   "/sprava/dokumenty": "Dokumenty",
   "/sprava/lide": "Lidé",
   "/sprava/merch": "Merch",

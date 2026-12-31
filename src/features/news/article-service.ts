@@ -26,9 +26,31 @@ const articleListSelect = {
   version: true,
   publishedAt: true,
   updatedAt: true,
+  coverPath: true,
+  coverVideoMediaId: true,
   category: { select: { id: true, slug: true, name: true } },
   tags: { include: { tag: { select: { id: true, slug: true, name: true } } } },
 } satisfies Prisma.ArticleSelect;
+
+export async function loadVideoDurationMap(
+  videoMediaIds: ReadonlyArray<string | null | undefined>,
+): Promise<Map<string, number>> {
+  const uniqueIds = [...new Set(videoMediaIds.filter((id): id is string => typeof id === "string" && isUuid(id)))];
+  if (uniqueIds.length === 0) {
+    return new Map();
+  }
+  const assets = await prisma.mediaAsset.findMany({
+    where: { id: { in: uniqueIds }, kind: "VIDEO", deletedAt: null },
+    select: { id: true, durationSeconds: true },
+  });
+  const map = new Map<string, number>();
+  for (const asset of assets) {
+    if (typeof asset.durationSeconds === "number" && Number.isFinite(asset.durationSeconds)) {
+      map.set(asset.id, asset.durationSeconds);
+    }
+  }
+  return map;
+}
 
 export async function listReaderArticles(
   user: CurrentUser,
@@ -142,13 +164,24 @@ export async function getManagedArticle(user: CurrentUser, id: string) {
   ) {
     return null;
   }
-  const groupIds = (
-    await prisma.contentAudience.findMany({
+  const [groupRows, videoAsset] = await Promise.all([
+    prisma.contentAudience.findMany({
       where: { entityType: "ARTICLE", entityId: article.id },
       select: { groupId: true },
-    })
-  ).map((row) => row.groupId);
-  return { ...article, groupIds };
+    }),
+    article.coverVideoMediaId
+      ? prisma.mediaAsset.findFirst({
+          where: { id: article.coverVideoMediaId, kind: "VIDEO", deletedAt: null },
+          select: { durationSeconds: true },
+        })
+      : Promise.resolve(null),
+  ]);
+  const groupIds = groupRows.map((row) => row.groupId);
+  return {
+    ...article,
+    groupIds,
+    coverVideoDurationSeconds: videoAsset?.durationSeconds ?? null,
+  };
 }
 
 async function uniqueArticleSlug(base: string, excludeId?: string): Promise<string> {
@@ -175,6 +208,7 @@ export async function createArticle(input: {
   groupIds: string[];
   isMandatory: boolean;
   coverMediaId?: string | null;
+  coverVideoMediaId?: string | null;
   skipRagSync?: boolean;
 }) {
   const body = parseBlockNoteBody(input.body) ?? EMPTY_BLOCKNOTE_BODY;
@@ -194,6 +228,7 @@ export async function createArticle(input: {
       authorId: input.user.id,
       isMandatory: input.isMandatory,
       coverPath: input.coverMediaId ?? null,
+      coverVideoMediaId: input.coverVideoMediaId ?? null,
       status: "DRAFT",
     },
   });
@@ -202,6 +237,7 @@ export async function createArticle(input: {
     entityType: "ARTICLE",
     entityId: article.id,
     body,
+    coverVideoMediaId: input.coverVideoMediaId,
   });
   if (!mediaResult.ok) {
     await prisma.article.delete({ where: { id: article.id } });
@@ -213,6 +249,7 @@ export async function createArticle(input: {
       entityType: "ARTICLE",
       entityId: article.id,
       mediaIds: [input.coverMediaId],
+      expectedKind: "IMAGE",
     });
     if (!coverResult.ok) {
       await prisma.article.delete({ where: { id: article.id } });
@@ -242,6 +279,7 @@ export async function updateArticle(input: {
   groupIds?: string[];
   isMandatory?: boolean;
   coverMediaId?: string | null;
+  coverVideoMediaId?: string | null;
   status?: "DRAFT" | "PUBLISHED" | "ARCHIVED";
   requireNewConfirmation?: boolean;
 }) {
@@ -256,9 +294,23 @@ export async function updateArticle(input: {
       entityType: "ARTICLE",
       entityId: existing.id,
       mediaIds: [input.coverMediaId],
+      expectedKind: "IMAGE",
     });
     if (!coverResult.ok) {
       return { ok: false as const, issue: coverResult.issue };
+    }
+  }
+
+  if (input.coverVideoMediaId) {
+    const videoResult = await validateAndAttachMediaIds({
+      user: input.user,
+      entityType: "ARTICLE",
+      entityId: existing.id,
+      mediaIds: [input.coverVideoMediaId],
+      expectedKind: "VIDEO",
+    });
+    if (!videoResult.ok) {
+      return { ok: false as const, issue: videoResult.issue };
     }
   }
 
@@ -312,6 +364,8 @@ export async function updateArticle(input: {
       categoryId: input.categoryId ?? existing.categoryId,
       isMandatory: input.isMandatory ?? existing.isMandatory,
       coverPath: input.coverMediaId !== undefined ? input.coverMediaId : existing.coverPath,
+      coverVideoMediaId:
+        input.coverVideoMediaId !== undefined ? input.coverVideoMediaId : existing.coverVideoMediaId,
       status,
       version,
       publishedAt: dates.publishedAt,

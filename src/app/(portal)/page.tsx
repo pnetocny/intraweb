@@ -1,13 +1,16 @@
 export const instant = false;
 
 import type { ReactNode } from "react";
+import { redirect } from "next/navigation";
 import { requireEnabledModule, requirePortalUser } from "@/lib/portal-access";
 import { listEnabledModules } from "@/lib/modules";
 import { resolveDashboardLayout } from "@/lib/dashboard-layout";
 import { WIDGET_MODULE, type WidgetKey } from "@/lib/dashboard-widgets";
 import { DashboardBoard } from "@/features/dashboard/DashboardBoard";
-import { listReaderArticles } from "@/features/news/article-service";
+import { listReaderArticles, loadVideoDurationMap } from "@/features/news/article-service";
 import { listPendingMandatoryArticles } from "@/features/news/mandatory-service";
+import { filterLatestArticlesForHome, listReadArticleKeys } from "@/features/news/article-read-service";
+import { getFeaturedHomePoll } from "@/features/polls/poll-service";
 import { listQuickLinksForUser } from "@/features/dashboard/quick-link-service";
 import { loadAttendanceToday } from "@/lib/adapters/giriton";
 import { loadCalendarEvents, upcomingEvents } from "@/lib/adapters/calendar";
@@ -22,18 +25,45 @@ import { ChatbotEntryWidget } from "@/features/dashboard/ChatbotEntryWidget";
 import { resolveArticleCoverSrc } from "@/features/dashboard/article-cover";
 import { canManageGlobalQuickLinks } from "@/lib/quick-link-access";
 import { getCreditBalance } from "@/features/merch/merch-credits";
+import { getHomeSettings } from "@/lib/home-settings";
+import { DASHBOARD_EDITOR_PARAM, isDashboardEditorOpen } from "@/lib/dashboard-editor";
+import { firstSearchParam } from "@/lib/content-query";
 import { prisma } from "@/lib/db";
 
-export default async function DashboardPage() {
+export default async function DashboardPage({
+  searchParams,
+}: {
+  searchParams?: Promise<{ nastenka?: string | string[] }>;
+}) {
   const user = await requirePortalUser();
   await requireEnabledModule("dashboard");
-  const [enabledModules, widgets, articles, pending, quickLinkData] = await Promise.all([
+  const rawParams = searchParams ? await searchParams : undefined;
+  if (isDashboardEditorOpen(firstSearchParam(rawParams?.[DASHBOARD_EDITOR_PARAM]) || null)) {
+    redirect("/nastaveni-uctu#nastenka");
+  }
+
+  const [enabledModules, widgets, articles, pending, quickLinkData, homeSettings, userPrefs, featuredPoll] = await Promise.all([
     listEnabledModules(),
     resolveDashboardLayout(user),
     listReaderArticles(user),
     listPendingMandatoryArticles(user),
     listQuickLinksForUser(user),
+    getHomeSettings(),
+    prisma.user.findUnique({
+      where: { id: user.id },
+      select: { hideReadNewsOnHome: true },
+    }),
+    getFeaturedHomePoll(user),
   ]);
+  const hideReadNewsOnHome = userPrefs?.hideReadNewsOnHome === true;
+  const readKeys = hideReadNewsOnHome ? await listReadArticleKeys(user.id, articles) : new Set<string>();
+  const { items: latestArticles, allHiddenAsRead } = filterLatestArticlesForHome({
+    articles,
+    hideReadNewsOnHome,
+    readKeys,
+    limit: homeSettings.latestNewsLimit,
+  });
+
   const attendanceEnabled = enabledModules.includes("attendance");
   const calendarEnabled = enabledModules.includes("calendar");
   const merchEnabled = enabledModules.includes("merch");
@@ -59,14 +89,15 @@ export default async function DashboardPage() {
   const visibleKeys = (Object.keys(WIDGET_MODULE) as WidgetKey[]).filter((key) =>
     enabledModules.includes(WIDGET_MODULE[key]),
   );
-  const latestArticles = articles.slice(0, 6);
-  const coverRows =
+  const [coverRows, videoDurations] = await Promise.all([
     latestArticles.length === 0
-      ? []
-      : await prisma.article.findMany({
+      ? Promise.resolve([])
+      : prisma.article.findMany({
           where: { id: { in: latestArticles.map((article) => article.id) } },
-          select: { id: true, coverPath: true, body: true },
-        });
+          select: { id: true, coverPath: true, coverVideoMediaId: true, body: true },
+        }),
+    loadVideoDurationMap(latestArticles.map((article) => article.coverVideoMediaId)),
+  ]);
   const covers = new Map(coverRows.map((row) => [row.id, resolveArticleCoverSrc(row)]));
   const cards: Partial<Record<WidgetKey, ReactNode>> = {};
   const showMandatoryEmptyStrip = visibleKeys.includes("mandatory-reads") && pending.length === 0;
@@ -86,6 +117,8 @@ export default async function DashboardPage() {
   if (visibleKeys.includes("latest-news")) {
     cards["latest-news"] = (
       <LatestNewsWidget
+        allHiddenAsRead={allHiddenAsRead}
+        featuredPoll={featuredPoll}
         articles={latestArticles.map((article) => ({
           id: article.id,
           slug: article.slug,
@@ -96,6 +129,10 @@ export default async function DashboardPage() {
           categoryName: article.category.name,
           tagNames: article.tags.map((row) => row.tag.name),
           coverSrc: covers.get(article.id) ?? null,
+          videoSrc: article.coverVideoMediaId ? `/api/v1/media/${article.coverVideoMediaId}` : null,
+          videoDurationSeconds: article.coverVideoMediaId
+            ? (videoDurations.get(article.coverVideoMediaId) ?? null)
+            : null,
         }))}
       />
     );
@@ -150,6 +187,7 @@ export default async function DashboardPage() {
       visibleKeys={visibleKeys}
       cards={cards}
       showMandatoryEmptyStrip={showMandatoryEmptyStrip}
+      homeHero={homeSettings.hero.url ? homeSettings.hero : null}
       quickLinksManage={{
         company: quickLinkData.company.map((link) => ({
           id: link.id,

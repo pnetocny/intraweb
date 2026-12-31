@@ -4,8 +4,10 @@ import { Suspense } from "react";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { requireEnabledModule, requirePortalUser } from "@/lib/portal-access";
-import { listReaderArticles } from "@/features/news/article-service";
+import { listReaderArticles, loadVideoDurationMap } from "@/features/news/article-service";
 import { listPendingMandatoryArticles } from "@/features/news/mandatory-service";
+import { listReaderPolls } from "@/features/polls/poll-service";
+import { PollVoteCard } from "@/features/polls/PollVoteCard";
 import { resolveArticleCoverSrc } from "@/features/dashboard/article-cover";
 import { FeaturedNewsCard, NewsCardGrid, NewsList, type NewsCardArticle } from "@/features/news/NewsArticleCards";
 import { ContentFilterBar } from "@/features/taxonomy/ContentFilterBar";
@@ -22,6 +24,7 @@ export default async function NewsPage({
     kategorie?: string | string[];
     zobrazeni?: string | string[];
     povinne?: string | string[];
+    ankety?: string | string[];
   }>;
 }) {
   const user = await requirePortalUser();
@@ -32,8 +35,9 @@ export default async function NewsPage({
   const categorySlug = firstSearchParam(params.kategorie);
   const view = firstSearchParam(params.zobrazeni) === "seznam" ? "seznam" : "karty";
   const mandatoryOnly = firstSearchParam(params.povinne) === "1";
-  const [visible, pending, tags, categories] = await Promise.all([
-    listReaderArticles(user, { tagSlugs, mandatoryOnly }),
+  const pollsOnly = firstSearchParam(params.ankety) === "1";
+  const [visible, pending, tags, categories, allReaderPolls] = await Promise.all([
+    pollsOnly ? Promise.resolve([]) : listReaderArticles(user, { tagSlugs, mandatoryOnly }),
     listPendingMandatoryArticles(user),
     prisma.tag.findMany({
       where: { articles: { some: { article: { deletedAt: null, status: "PUBLISHED" } } } },
@@ -44,10 +48,26 @@ export default async function NewsPage({
       orderBy: { sortOrder: "asc" },
       select: { slug: true, name: true },
     }),
+    listReaderPolls(user, {
+      activeOnly: !pollsOnly,
+      categorySlug: categorySlug || undefined,
+    }),
   ]);
   const pendingIds = new Set(pending.map((article) => article.id));
 
   const queryLower = query.toLocaleLowerCase("cs-CZ");
+  const visiblePolls = allReaderPolls.filter((poll) => {
+    if (!pollsOnly && (mandatoryOnly || tagSlugs.length > 0)) {
+      return false;
+    }
+    if (!queryLower) {
+      return true;
+    }
+    return (
+      poll.title.toLocaleLowerCase("cs-CZ").includes(queryLower) ||
+      (poll.description ?? "").toLocaleLowerCase("cs-CZ").includes(queryLower)
+    );
+  });
   const filtered = visible.filter((article) => {
     if (categorySlug && article.category.slug !== categorySlug) {
       return false;
@@ -61,13 +81,15 @@ export default async function NewsPage({
     );
   });
 
-  const coverRows =
+  const [coverRows, videoDurations] = await Promise.all([
     filtered.length === 0
-      ? []
-      : await prisma.article.findMany({
+      ? Promise.resolve([])
+      : prisma.article.findMany({
           where: { id: { in: filtered.map((article) => article.id) } },
-          select: { id: true, coverPath: true, body: true },
-        });
+          select: { id: true, coverPath: true, coverVideoMediaId: true, body: true },
+        }),
+    loadVideoDurationMap(filtered.map((article) => article.coverVideoMediaId)),
+  ]);
   const covers = new Map(coverRows.map((row) => [row.id, resolveArticleCoverSrc(row)]));
   const cards: NewsCardArticle[] = filtered.map((article) => ({
     id: article.id,
@@ -82,6 +104,10 @@ export default async function NewsPage({
     categoryName: article.category.name,
     tags: article.tags.map((row) => row.tag),
     coverSrc: covers.get(article.id) ?? null,
+    videoSrc: article.coverVideoMediaId ? `/api/v1/media/${article.coverVideoMediaId}` : null,
+    videoDurationSeconds: article.coverVideoMediaId
+      ? (videoDurations.get(article.coverVideoMediaId) ?? null)
+      : null,
   }));
 
   const hasContentFilter = Boolean(query || categorySlug || tagSlugs.length > 0 || mandatoryOnly);
@@ -93,26 +119,53 @@ export default async function NewsPage({
       <PageHeader title="Aktuality" description="Novinky, akce a povinná sdělení ve vaší audience." />
       <Suspense fallback={null}>
         <ContentFilterBar
-          searchPlaceholder="Hledat v aktualitách"
+          searchPlaceholder="Hledat v aktualitách a anketách"
           categories={categories.map((category) => ({ value: category.slug, label: category.name }))}
           tags={tags.map((tag) => ({ value: tag.slug, label: tag.name }))}
           showViewToggle
           showMandatoryToggle
+          showPollsToggle
         />
       </Suspense>
-      {cards.length === 0 ? (
-        <EmptyState
-          title="Žádné aktuality"
-          description={
-            hasContentFilter
-              ? "Pro zadané filtry tu nejsou žádné aktuality, které byste mohli zobrazit."
-              : "V tuto chvíli tu nejsou žádné aktuality, které byste mohli zobrazit."
-          }
-        />
+      {pollsOnly ? (
+        visiblePolls.length === 0 ? (
+          <EmptyState
+            title="Žádné ankety"
+            description="V tuto chvíli tu nejsou žádné publikované ankety ve vaší audience."
+          />
+        ) : (
+          <div className="grid gap-4 md:grid-cols-2">
+            {visiblePolls.map((poll) => (
+              <PollVoteCard key={poll.id} poll={poll} />
+            ))}
+          </div>
+        )
       ) : (
         <>
-          {featured ? <FeaturedNewsCard article={featured} /> : null}
-          {rest.length > 0 ? view === "seznam" ? <NewsList articles={rest} /> : <NewsCardGrid articles={rest} /> : null}
+          {visiblePolls.length > 0 ? (
+            <section className="mb-6" aria-label="Aktivní ankety">
+              <div className="grid gap-4 md:grid-cols-2">
+                {visiblePolls.slice(0, 2).map((poll) => (
+                  <PollVoteCard key={poll.id} poll={poll} />
+                ))}
+              </div>
+            </section>
+          ) : null}
+          {cards.length === 0 && visiblePolls.length === 0 ? (
+            <EmptyState
+              title="Žádné aktuality"
+              description={
+                hasContentFilter
+                  ? "Pro zadané filtry tu nejsou žádné aktuality, které byste mohli zobrazit."
+                  : "V tuto chvíli tu nejsou žádné aktuality, které byste mohli zobrazit."
+              }
+            />
+          ) : (
+            <>
+              {featured ? <FeaturedNewsCard article={featured} /> : null}
+              {rest.length > 0 ? view === "seznam" ? <NewsList articles={rest} /> : <NewsCardGrid articles={rest} /> : null}
+            </>
+          )}
         </>
       )}
     </div>

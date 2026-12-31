@@ -19,12 +19,19 @@
   --brand-accent-foreground: #ffffff;
 
   --surface: #ffffff;
-  --surface-muted: #f4f6f8;
-  --surface-raised: #ffffff;
+  --surface-muted: #ebf0f5;
+  --surface-raised: #f5f8fb;
   --text-primary: #1a1f26;
   --text-muted: #5c6770;
   --border: #d5dbe1;
   --focus-ring: #1b365d;
+
+  --sidebar-admin-bg: #e4edf7;
+  --sidebar-admin-border: #bfd0e4;
+  --sidebar-admin-accent: #1b365d;
+  --sidebar-admin-text: #22354d;
+  --sidebar-admin-hover: #d7e4f3;
+  --sidebar-admin-active-bg: #ffffff;
 
   --status-success: #166534;
   --status-success-bg: #ecfdf3;
@@ -32,11 +39,17 @@
   --status-warning-bg: #fffbeb;
   --status-danger: #991b1b;
   --status-danger-bg: #fef2f2;
+  --status-error: var(--status-danger);
+  --status-error-bg: var(--status-danger-bg);
   --status-info: #1e40af;
   --status-info-bg: #eff6ff;
 
   --prose-highlight-primary: #e8eef6;
   --prose-highlight-accent: #e6f3f5;
+
+  --hero-overlay-bg: rgba(12, 20, 32, 0.72);
+  --hero-overlay-fg: #ffffff;
+  --hero-overlay-muted: #e5ecf4;
 
   --badge-danger: #991b1b;
   --badge-danger-foreground: #ffffff;
@@ -53,7 +66,7 @@
   --foreground: var(--text-primary);
   --card: var(--surface-raised);
   --card-foreground: var(--text-primary);
-  --popover: var(--surface-raised);
+  --popover: var(--surface);
   --popover-foreground: var(--text-primary);
   --primary: var(--brand-primary);
   --primary-foreground: var(--brand-primary-foreground);
@@ -100,6 +113,15 @@
   --border: #3d4856;
   --focus-ring: #9eb6d9;
 
+  --sidebar-admin-bg: #172336;
+  --sidebar-admin-border: #2c415e;
+  --sidebar-admin-accent: #9eb6d9;
+  --sidebar-admin-text: #d3e0f2;
+  --sidebar-admin-hover: #21324c;
+  --sidebar-admin-active-bg: #293e5e;
+
+  --popover: var(--surface-raised);
+
   --status-success: #86efac;
   --status-success-bg: #14532d;
   --status-warning: #fde68a;
@@ -111,6 +133,10 @@
 
   --prose-highlight-primary: #243044;
   --prose-highlight-accent: #1a3338;
+
+  --hero-overlay-bg: rgba(12, 20, 32, 0.78);
+  --hero-overlay-fg: #ffffff;
+  --hero-overlay-muted: #e5ecf4;
 
   --badge-danger: #991b1b;
   --badge-danger-foreground: #ffffff;
@@ -808,4 +834,15 @@ body {
   --bn-colors-side-menu: var(--text-muted);
   background: var(--surface);
   color: var(--text-primary);
+}
+
+/* Responzivní výška hero bannerů (Domů i statické stránky) */
+.intraweb-hero-banner {
+  height: var(--hero-h-mobile, 180px);
+}
+
+@media (min-width: 768px) {
+  .intraweb-hero-banner {
+    height: var(--hero-h, 240px);
+  }
 }

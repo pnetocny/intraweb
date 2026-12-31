@@ -51,6 +51,13 @@ enum ContentEntityType {
   MERCH_PRODUCT
   DASHBOARD_WIDGET
   QUICK_LINK
+  POLL
+}
+
+enum PollResultsPolicy {
+  ALWAYS
+  AFTER_VOTE
+  AFTER_CLOSE
 }
 
 enum QuickLinkScope {
@@ -71,6 +78,11 @@ enum MerchProductStatus {
   ARCHIVED
 }
 
+enum MediaKind {
+  IMAGE
+  VIDEO
+}
+
 model User {
   id            String    @id @default(uuid()) @db.Uuid
   email         String    @unique
@@ -87,6 +99,7 @@ model User {
   isActive                   Boolean  @default(true)
   themePreference            String   @default("default")
   inAppNotificationsEnabled  Boolean  @default(true)
+  hideReadNewsOnHome         Boolean  @default(false)
   adObjectId                 String?  @unique
   lastLoginAt   DateTime?
   createdAt     DateTime  @default(now())
@@ -107,6 +120,9 @@ model User {
   formSubmissions    FormSubmission[]       @relation("FormSubmitter")
   assignedFormSubmissions FormSubmission[]  @relation("FormSubmissionAssignee")
   readReceipts       ReadReceipt[]
+  articleReads       ArticleRead[]
+  authoredPolls      Poll[]                 @relation("PollAuthor")
+  pollVotes          PollVote[]
   merchLedger        MerchCreditLedger[]    @relation("LedgerUser")
   merchLedgerCreated MerchCreditLedger[]    @relation("LedgerCreatedBy")
   merchOrders        MerchOrder[]
@@ -210,16 +226,26 @@ model ModuleConfig {
 }
 
 model SiteSettings {
-  id            Int      @id @default(1)
-  siteName      String
-  logoPath      String?
-  faviconPath   String?
-  defaultLocale String   @default("cs")
-  timezone      String   @default("Europe/Prague")
-  appearance    Json?
-  updatedAt     DateTime @updatedAt
-  updatedById   String?  @db.Uuid
-  updatedBy     User?    @relation("SiteSettingsUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+  id               Int      @id @default(1)
+  siteName         String
+  logoPath         String?
+  faviconPath      String?
+  defaultLocale    String   @default("cs")
+  timezone         String   @default("Europe/Prague")
+  appearance       Json?
+  homeHeroMediaId  String?  @db.Uuid
+  homeHeroHeightPx Int?
+  homeHeroPosition String?
+  homeHeroAlt      String?
+  homeHeroTitle                 String?
+  homeHeroSubtitle              String?
+  retentionReadReceiptMonths    Int      @default(60)
+  retentionFormSubmissionMonths Int      @default(60)
+  retentionMerchMonths          Int      @default(120)
+  retentionAuditLogMonths       Int      @default(36)
+  updatedAt                     DateTime @updatedAt
+  updatedById      String?  @db.Uuid
+  updatedBy        User?    @relation("SiteSettingsUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
 }
 
 model DashboardLayout {
@@ -242,6 +268,7 @@ model Category {
   isActive    Boolean    @default(true)
   articles    Article[]
   documents   Document[]
+  polls       Poll[]
 }
 
 model Tag {
@@ -264,17 +291,20 @@ model Article {
   authorId    String        @db.Uuid
   isMandatory Boolean       @default(false)
   version     Int           @default(1)
-  publishedAt DateTime?
-  archivedAt  DateTime?
-  coverPath   String?
-  createdAt   DateTime      @default(now())
+  publishedAt       DateTime?
+  archivedAt        DateTime?
+  coverPath         String?
+  coverVideoMediaId String?       @db.Uuid
+  createdAt         DateTime      @default(now())
   updatedAt   DateTime      @updatedAt
   deletedAt   DateTime?
   category    Category      @relation(fields: [categoryId], references: [id])
   author      User          @relation("ArticleAuthor", fields: [authorId], references: [id])
   tags        ArticleTag[]
   receipts    ReadReceipt[]
+  reads       ArticleRead[]
   chunks      DocumentChunk[]
+  poll        Poll?
 }
 
 model ArticleTag {
@@ -305,10 +335,25 @@ model ReadReceipt {
   readAt         DateTime @default(now())
   userAgent      String?
   ipHash         String?
+  user           User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+  article        Article  @relation(fields: [articleId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, articleId, articleVersion])
+  @@index([articleId, articleVersion])
+}
+
+model ArticleRead {
+  id             String   @id @default(uuid()) @db.Uuid
+  userId         String   @db.Uuid
+  articleId      String   @db.Uuid
+  articleVersion Int
+  readAt         DateTime @default(now())
   user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   article        Article  @relation(fields: [articleId], references: [id], onDelete: Cascade)
 
   @@unique([userId, articleId, articleVersion])
+  @@index([userId, readAt])
+  @@index([articleId])
 }
 
 model Document {
@@ -345,23 +390,27 @@ model DocumentTag {
 }
 
 model Page {
-  id          String        @id @default(uuid()) @db.Uuid
-  title       String
-  slug        String        @unique
-  body        Json
-  status      ArticleStatus @default(DRAFT)
-  authorId    String        @db.Uuid
-  parentId    String?       @db.Uuid
-  sortOrder   Int           @default(0)
-  isHub       Boolean       @default(false)
-  publishedAt DateTime?
-  archivedAt  DateTime?
-  createdAt   DateTime      @default(now())
-  updatedAt   DateTime      @updatedAt
-  deletedAt   DateTime?
-  author      User          @relation("PageAuthor", fields: [authorId], references: [id])
-  parent      Page?         @relation("PageHierarchy", fields: [parentId], references: [id], onDelete: SetNull)
-  children    Page[]        @relation("PageHierarchy")
+  id           String        @id @default(uuid()) @db.Uuid
+  title        String
+  slug         String        @unique
+  body         Json
+  status       ArticleStatus @default(DRAFT)
+  authorId     String        @db.Uuid
+  parentId     String?       @db.Uuid
+  sortOrder    Int           @default(0)
+  isHub        Boolean       @default(false)
+  heroMediaId  String?       @db.Uuid
+  heroHeightPx Int?
+  heroPosition String?
+  heroAlt      String?
+  publishedAt  DateTime?
+  archivedAt   DateTime?
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  deletedAt    DateTime?
+  author       User          @relation("PageAuthor", fields: [authorId], references: [id])
+  parent       Page?         @relation("PageHierarchy", fields: [parentId], references: [id], onDelete: SetNull)
+  children     Page[]        @relation("PageHierarchy")
 
   @@index([parentId, sortOrder])
 }
@@ -394,7 +443,7 @@ model FormSubmission {
   createdAt      DateTime            @default(now())
   updatedAt      DateTime            @updatedAt
   form           FormDefinition      @relation(fields: [formId], references: [id], onDelete: Cascade)
-  user           User                @relation("FormSubmitter", fields: [userId], references: [id], onDelete: Cascade)
+  user           User                @relation("FormSubmitter", fields: [userId], references: [id], onDelete: Restrict)
   assignedTo     User?               @relation("FormSubmissionAssignee", fields: [assignedToId], references: [id], onDelete: SetNull)
 
   @@index([formId, createdAt])
@@ -470,16 +519,21 @@ model MerchProductVariant {
 }
 
 model MerchCreditLedger {
-  id          String   @id @default(uuid()) @db.Uuid
-  userId      String   @db.Uuid
-  delta       Int
-  reason      String
-  orderId     String?  @db.Uuid
-  createdAt   DateTime @default(now())
-  createdById String   @db.Uuid
-  user        User     @relation("LedgerUser", fields: [userId], references: [id], onDelete: Cascade)
-  createdBy   User     @relation("LedgerCreatedBy", fields: [createdById], references: [id])
-  order       MerchOrder? @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  id            String   @id @default(uuid()) @db.Uuid
+  userId        String   @db.Uuid
+  delta         Int
+  reason        String
+  orderId       String?  @db.Uuid
+  importBatchId String?  @db.Uuid
+  createdAt     DateTime @default(now())
+  createdById   String   @db.Uuid
+  user          User     @relation("LedgerUser", fields: [userId], references: [id], onDelete: Restrict)
+  createdBy     User     @relation("LedgerCreatedBy", fields: [createdById], references: [id])
+  order         MerchOrder? @relation(fields: [orderId], references: [id], onDelete: SetNull)
+
+  @@unique([importBatchId, userId])
+  @@index([importBatchId])
+  @@index([userId, createdAt])
 }
 
 model MerchOrder {
@@ -497,7 +551,7 @@ model MerchOrder {
   archivedAt                         DateTime?
   createdAt                          DateTime         @default(now())
   updatedAt                          DateTime         @updatedAt
-  user                               User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user                               User             @relation(fields: [userId], references: [id], onDelete: Restrict)
   items                              MerchOrderItem[]
   ledger                             MerchCreditLedger[]
 
@@ -534,6 +588,8 @@ model AuditLog {
   actor      User?    @relation(fields: [actorId], references: [id], onDelete: SetNull)
 
   @@index([createdAt])
+  @@index([actorId])
+  @@index([entityType, entityId])
 }
 
 model Notification {
@@ -588,19 +644,76 @@ model IntegrationSyncState {
 }
 
 model MediaAsset {
-  id             String             @id @default(uuid()) @db.Uuid
-  fileName       String
-  mimeType       String
-  byteSize       Int
-  storagePath    String
-  checksumSha256 String
-  entityType     ContentEntityType?
-  entityId       String?            @db.Uuid
-  uploadedById   String             @db.Uuid
-  createdAt      DateTime           @default(now())
-  deletedAt      DateTime?
-  uploadedBy     User               @relation("MediaUploader", fields: [uploadedById], references: [id])
+  id              String             @id @default(uuid()) @db.Uuid
+  fileName        String
+  mimeType        String
+  byteSize        Int
+  storagePath     String
+  checksumSha256  String
+  kind            MediaKind          @default(IMAGE)
+  durationSeconds Float?
+  entityType      ContentEntityType?
+  entityId        String?            @db.Uuid
+  uploadedById    String             @db.Uuid
+  createdAt       DateTime           @default(now())
+  deletedAt       DateTime?
+  uploadedBy      User               @relation("MediaUploader", fields: [uploadedById], references: [id])
 
   @@index([entityType, entityId])
   @@index([uploadedById])
+}
+
+model Poll {
+  id                String            @id @default(uuid()) @db.Uuid
+  title             String
+  description       String?
+  status            ArticleStatus     @default(DRAFT)
+  isMultipleChoice  Boolean           @default(false)
+  isAnonymous       Boolean           @default(false)
+  allowChangeVote   Boolean           @default(false)
+  showResultsPolicy PollResultsPolicy @default(AFTER_VOTE)
+  closesAt          DateTime?
+  authorId          String            @db.Uuid
+  categoryId        String?           @db.Uuid
+  articleId         String?           @unique @db.Uuid
+  publishedAt       DateTime?
+  archivedAt        DateTime?
+  deletedAt         DateTime?
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+  author            User              @relation("PollAuthor", fields: [authorId], references: [id])
+  category          Category?         @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  article           Article?          @relation(fields: [articleId], references: [id], onDelete: SetNull)
+  options           PollOption[]
+  votes             PollVote[]
+
+  @@index([status, deletedAt, publishedAt])
+  @@index([authorId])
+  @@index([closesAt])
+}
+
+model PollOption {
+  id        String     @id @default(uuid()) @db.Uuid
+  pollId    String     @db.Uuid
+  label     String
+  sortOrder Int        @default(0)
+  poll      Poll       @relation(fields: [pollId], references: [id], onDelete: Cascade)
+  votes     PollVote[]
+
+  @@index([pollId, sortOrder])
+}
+
+model PollVote {
+  id        String     @id @default(uuid()) @db.Uuid
+  pollId    String     @db.Uuid
+  optionId  String     @db.Uuid
+  userId    String     @db.Uuid
+  createdAt DateTime   @default(now())
+  poll      Poll       @relation(fields: [pollId], references: [id], onDelete: Cascade)
+  option    PollOption @relation(fields: [optionId], references: [id], onDelete: Cascade)
+  user      User       @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@unique([pollId, optionId, userId])
+  @@index([pollId, userId])
+  @@index([optionId])
 }

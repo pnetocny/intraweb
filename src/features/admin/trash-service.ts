@@ -6,6 +6,7 @@ import { hasEditorPermission } from "@/lib/permissions";
 import { deleteMediaFile } from "@/lib/media-uploads";
 import { deleteStoredFile } from "@/lib/uploads";
 import { removeArticleIndexSafe, removeDocumentIndexSafe, syncArticleIndexSafe, syncDocumentIndexSafe } from "@/lib/rag/lifecycle";
+import { normalizeSiblingSortOrders } from "@/features/pages/page-service";
 import type { CurrentUser } from "@/lib/current-user";
 import { isUuid } from "@/lib/uuid";
 
@@ -16,6 +17,9 @@ type TrashRecord = {
   status: "DRAFT" | "PUBLISHED" | "ARCHIVED";
   deletedAt: Date | null;
   storagePath?: string;
+  parentId?: string | null;
+  sortOrder?: number;
+  coverVideoMediaId?: string | null;
 };
 
 function moduleKeyFor(entityType: TrashEntityType): "news" | "documents" | "pages" | "forms" {
@@ -38,7 +42,7 @@ async function loadTrashRecord(entityType: TrashEntityType, id: string): Promise
   if (entityType === "ARTICLE") {
     return prisma.article.findUnique({
       where: { id },
-      select: { id: true, status: true, deletedAt: true },
+      select: { id: true, status: true, deletedAt: true, coverVideoMediaId: true },
     });
   }
   if (entityType === "DOCUMENT") {
@@ -50,7 +54,7 @@ async function loadTrashRecord(entityType: TrashEntityType, id: string): Promise
   if (entityType === "PAGE") {
     return prisma.page.findUnique({
       where: { id },
-      select: { id: true, status: true, deletedAt: true },
+      select: { id: true, status: true, deletedAt: true, parentId: true, sortOrder: true },
     });
   }
   return prisma.formDefinition.findUnique({
@@ -122,7 +126,14 @@ export async function moveContentToTrash(input: {
   if (!(await canPreviewTrashItem(input.user, input.entityType, record))) {
     return { ok: false, issue: "not_found" };
   }
-  await setDeletedAt(input.entityType, record.id, new Date());
+  if (input.entityType === "PAGE") {
+    await prisma.$transaction(async (tx) => {
+      await tx.page.update({ where: { id: record.id }, data: { deletedAt: new Date() } });
+      await normalizeSiblingSortOrders(tx, record.parentId ?? null);
+    });
+  } else {
+    await setDeletedAt(input.entityType, record.id, new Date());
+  }
   await removeIndex(input.entityType, record.id);
   await writeAuditLog({
     actorId: input.user.id,
@@ -149,7 +160,33 @@ export async function restoreContentFromTrash(input: {
   if (!(await canPreviewTrashItem(input.user, input.entityType, record))) {
     return { ok: false, issue: "not_found" };
   }
-  await setDeletedAt(input.entityType, record.id, null);
+  if (input.entityType === "PAGE") {
+    await prisma.$transaction(async (tx) => {
+      let effectiveParentId = record.parentId ?? null;
+      if (effectiveParentId) {
+        const liveParent = await tx.page.findFirst({
+          where: { id: effectiveParentId, deletedAt: null },
+          select: { id: true },
+        });
+        if (!liveParent) {
+          effectiveParentId = null;
+        }
+      }
+      await tx.page.update({
+        where: { id: record.id },
+        data: { deletedAt: null, parentId: effectiveParentId },
+      });
+      await normalizeSiblingSortOrders(tx, effectiveParentId, {
+        movedId: record.id,
+        targetPosition:
+          typeof record.sortOrder === "number" && record.sortOrder >= 1
+            ? record.sortOrder
+            : Number.MAX_SAFE_INTEGER,
+      });
+    });
+  } else {
+    await setDeletedAt(input.entityType, record.id, null);
+  }
   await restoreIndex(input.entityType, record.id, record.status, input.user.id);
   await writeAuditLog({
     actorId: input.user.id,
@@ -161,12 +198,20 @@ export async function restoreContentFromTrash(input: {
   return { ok: true };
 }
 
-async function deleteAttachedMedia(entityType: TrashEntityType, entityId: string): Promise<void> {
+async function deleteAttachedMedia(
+  entityType: TrashEntityType,
+  entityId: string,
+  extraMediaIds: Array<string | null | undefined> = [],
+): Promise<void> {
   if (entityType === "DOCUMENT") {
     return;
   }
+  const extraIds = extraMediaIds.filter((id): id is string => typeof id === "string" && isUuid(id));
   const assets = await prisma.mediaAsset.findMany({
-    where: { entityType, entityId },
+    where:
+      extraIds.length > 0
+        ? { OR: [{ entityType, entityId }, { id: { in: extraIds } }] }
+        : { entityType, entityId },
     select: { id: true, storagePath: true },
   });
   for (const asset of assets) {
@@ -222,7 +267,7 @@ export async function permanentlyDeleteContent(input: {
   if (storagePath) {
     await deleteStoredFile(storagePath);
   }
-  await deleteAttachedMedia(input.entityType, record.id);
+  await deleteAttachedMedia(input.entityType, record.id, [record.coverVideoMediaId]);
   await writeAuditLog({
     actorId: input.user.id,
     action: "CONTENT_PURGE",

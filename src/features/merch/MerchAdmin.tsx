@@ -19,6 +19,8 @@ import { EmptyState } from "@/components/shared/EmptyState";
 import { ErrorState } from "@/components/shared/ErrorState";
 import { MerchLabelPicker } from "@/features/merch/MerchLabelPicker";
 import { MerchProductStatusBadge } from "@/features/merch/MerchProductStatusBadge";
+import { MerchCreditsPanel } from "@/features/merch/MerchCreditsPanel";
+import type { CreditBalanceRow } from "@/features/merch/merch-credits";
 import {
   MERCH_COLOR_PRESETS,
   MERCH_DEFAULT_COLOR,
@@ -74,7 +76,7 @@ type OrderRow = {
   items: Array<{ quantity: number; selectedSize: string | null; selectedColor: string | null; product: { name: string } }>;
 };
 
-type CreditRow = { id: string; name: string; email: string; balance: number };
+type GroupOption = { category: string; code: string; name: string };
 
 const PRODUCT_TABS: Array<{ id: MerchProductTab; label: string }> = [
   { id: "vse", label: "Vše" },
@@ -105,7 +107,9 @@ export function MerchAdmin({
   credits,
   creditToCzkRate,
   isAdmin,
+  canManageCredits,
   groups,
+  creditGroupOptions,
 }: {
   section: "produkty" | "objednavky" | "kredity";
   productTab: MerchProductTab;
@@ -116,21 +120,18 @@ export function MerchAdmin({
   canReorderProducts: boolean;
   products: ProductRow[];
   orders: OrderRow[];
-  credits: CreditRow[];
+  credits: CreditBalanceRow[];
   creditToCzkRate: number;
   isAdmin: boolean;
+  canManageCredits: boolean;
   groups: Array<{ value: string; label: string }>;
+  creditGroupOptions: GroupOption[];
 }) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [reordering, setReordering] = useState(false);
-  const [rate, setRate] = useState(String(creditToCzkRate));
-  const [includeArchivedPayroll, setIncludeArchivedPayroll] = useState(false);
-  const [adjustUserId, setAdjustUserId] = useState(credits[0]?.id ?? "");
-  const [adjustDelta, setAdjustDelta] = useState("0");
-  const [adjustReason, setAdjustReason] = useState("");
   const [selectedOrderIds, setSelectedOrderIds] = useState<string[]>([]);
   const [variantDraft, setVariantDraft] = useState<{
     productId: string;
@@ -196,7 +197,9 @@ export function MerchAdmin({
         {[
           { id: "produkty", label: "Produkty" },
           { id: "objednavky", label: "Objednávky" },
-          ...(isAdmin ? [{ id: "kredity", label: "Kredity a mzdy" }] : []),
+          ...(canManageCredits
+            ? [{ id: "kredity", label: isAdmin ? "Kredity a mzdy" : "Kredity" }]
+            : []),
         ].map((tab) => {
           const selected = section === tab.id;
           return (
@@ -952,102 +955,13 @@ export function MerchAdmin({
         </>
       ) : null}
 
-      {section === "kredity" && isAdmin ? (
-        <>
-          <section className="rounded-[var(--radius)] border border-[var(--border)] p-4">
-            <h2 className="text-[length:18px] font-semibold">Kurz kreditů</h2>
-            <p className="mt-1 text-[length:14px] text-[var(--text-muted)]">
-              Doplatek v Kč = chybějící kredity × kurz. Výchozí hodnota je 1.
-            </p>
-            <div className="mt-3 flex flex-wrap items-end gap-3">
-              <label className="text-[length:14px]">
-                Kč za 1 kredit
-                <Input value={rate} onChange={(event) => setRate(event.target.value)} />
-              </label>
-              <Button
-                type="button"
-                onClick={() => {
-                  void fetch("/api/v1/merch/settings", {
-                    method: "PATCH",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ creditToCzkRate: Number(rate) }),
-                  })
-                    .then(parseResponse)
-                    .then(() => router.refresh())
-                    .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : "Kurz se nepodařilo uložit."));
-                }}
-              >
-                Uložit kurz
-              </Button>
-            </div>
-            <label className="mt-3 flex items-center gap-2 text-[length:14px]">
-              <Checkbox
-                checked={includeArchivedPayroll}
-                onChange={(event) => setIncludeArchivedPayroll(event.target.checked)}
-              />
-              Zahrnout i archivované vyřízené objednávky
-            </label>
-            <a
-              href={`/api/v1/merch/orders/export-payroll${includeArchivedPayroll ? "?archivovane=1" : ""}`}
-              className="mt-3 inline-block text-[length:14px] font-semibold text-[var(--brand-primary)] underline-offset-4 hover:underline"
-            >
-              Export pro mzdovou účtárnu
-            </a>
-          </section>
-          <section className="rounded-[var(--radius)] border border-[var(--border)] p-4">
-            <h2 className="text-[length:18px] font-semibold">Kredity uživatelů</h2>
-            <ul className="mt-3 flex flex-col gap-1 text-[length:14px]">
-              {credits.map((row) => (
-                <li key={row.id}>
-                  {row.name} · {row.email} · {row.balance} kreditů
-                </li>
-              ))}
-            </ul>
-            <div className="mt-3 grid gap-3 md:grid-cols-3">
-              <select
-                className="h-8 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2"
-                value={adjustUserId}
-                onChange={(event) => setAdjustUserId(event.target.value)}
-              >
-                {credits.map((row) => (
-                  <option key={row.id} value={row.id}>
-                    {row.name}
-                  </option>
-                ))}
-              </select>
-              <Input value={adjustDelta} onChange={(event) => setAdjustDelta(event.target.value)} />
-              <Input
-                placeholder="Důvod úpravy"
-                value={adjustReason}
-                onChange={(event) => setAdjustReason(event.target.value)}
-              />
-            </div>
-            <div className="mt-3">
-              <Button
-                type="button"
-                onClick={() => {
-                  void fetch("/api/v1/merch/credits/adjust", {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({
-                      userId: adjustUserId,
-                      delta: Number(adjustDelta),
-                      reason: adjustReason,
-                    }),
-                  })
-                    .then(parseResponse)
-                    .then(() => {
-                      setAdjustReason("");
-                      router.refresh();
-                    })
-                    .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : "Kredity se nepodařilo upravit."));
-                }}
-              >
-                Upravit kredity
-              </Button>
-            </div>
-          </section>
-        </>
+      {section === "kredity" && canManageCredits ? (
+        <MerchCreditsPanel
+          credits={credits}
+          creditToCzkRate={creditToCzkRate}
+          isAdmin={isAdmin}
+          groupOptions={creditGroupOptions}
+        />
       ) : null}
 
       <Dialog open={confirm !== null} onOpenChange={(open) => (!open ? setConfirm(null) : undefined)}>

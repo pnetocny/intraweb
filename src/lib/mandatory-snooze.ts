@@ -1,10 +1,25 @@
-export const MANDATORY_SNOOZE_GUARD_MS = 10_000;
+export const DEFAULT_MANDATORY_COUNTDOWN_SECONDS = 10;
+export const MIN_MANDATORY_COUNTDOWN_SECONDS = 3;
+export const MAX_MANDATORY_COUNTDOWN_SECONDS = 20;
+export const MANDATORY_SNOOZE_GUARD_MS = DEFAULT_MANDATORY_COUNTDOWN_SECONDS * 1000;
 export const DEFAULT_MANDATORY_REMINDER_MINUTES = 60;
 export const MANDATORY_SNOOZE_PREFIX = "intraweb-mandatory-snooze";
 
 export function parseMandatoryReminderMinutes(value: unknown): number | null {
   const numeric = typeof value === "number" ? value : typeof value === "string" && value.trim() !== "" ? Number(value) : Number.NaN;
   if (!Number.isInteger(numeric) || numeric < 0 || numeric > 1440) {
+    return null;
+  }
+  return numeric;
+}
+
+export function parseMandatoryCountdownSeconds(value: unknown): number | null {
+  const numeric = typeof value === "number" ? value : typeof value === "string" && value.trim() !== "" ? Number(value) : Number.NaN;
+  if (
+    !Number.isInteger(numeric) ||
+    numeric < MIN_MANDATORY_COUNTDOWN_SECONDS ||
+    numeric > MAX_MANDATORY_COUNTDOWN_SECONDS
+  ) {
     return null;
   }
   return numeric;
@@ -49,15 +64,21 @@ export function shouldOpenMandatoryModal(input: {
   return !isMandatorySnoozeActive(input);
 }
 
-export function canSnoozeMandatoryModal(elapsedMs: number): boolean {
-  return elapsedMs >= MANDATORY_SNOOZE_GUARD_MS;
+export function canSnoozeMandatoryModal(
+  elapsedMs: number,
+  guardSeconds = DEFAULT_MANDATORY_COUNTDOWN_SECONDS,
+): boolean {
+  return elapsedMs >= guardSeconds * 1000;
 }
 
 export function snoozeWritesReadReceipt(): false {
   return false;
 }
 
-export function remainingSnoozeGuardSeconds(elapsedMs: number): number {
-  const remaining = Math.ceil((MANDATORY_SNOOZE_GUARD_MS - elapsedMs) / 1000);
+export function remainingSnoozeGuardSeconds(
+  elapsedMs: number,
+  guardSeconds = DEFAULT_MANDATORY_COUNTDOWN_SECONDS,
+): number {
+  const remaining = Math.ceil((guardSeconds * 1000 - elapsedMs) / 1000);
   return remaining > 0 ? remaining : 0;
 }
