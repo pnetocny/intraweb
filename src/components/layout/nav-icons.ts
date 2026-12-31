@@ -4,6 +4,7 @@ import {
   BookOpen,
   Bot,
   CalendarDays,
+  CircleHelp,
   ClipboardList,
   FileText,
   FileUp,
@@ -59,6 +60,7 @@ export const NAV_ICONS: Record<string, LucideIcon> = {
   "settings-tags": FileText,
   "settings-mandatory": ClipboardList,
   chatbot: Bot,
+  help: CircleHelp,
   notifications: Bell,
   profile: Users,
 };

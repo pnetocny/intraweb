@@ -71,6 +71,7 @@ const MODULE_NAV: NavItem[] = [
     ],
   },
   { id: "chatbot", label: "AI Chatbot", href: "/asistent", moduleKey: "chatbot" },
+  { id: "help", label: "Nápověda", href: "/napoveda" },
 ];
 
 export type NavAccessOptions = {

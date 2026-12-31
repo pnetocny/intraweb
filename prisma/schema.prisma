@@ -239,6 +239,7 @@ model SiteSettings {
   homeHeroAlt      String?
   homeHeroTitle                 String?
   homeHeroSubtitle              String?
+  sectionHeroes                 Json     @default("{}")
   retentionReadReceiptMonths    Int      @default(60)
   retentionFormSubmissionMonths Int      @default(60)
   retentionMerchMonths          Int      @default(120)
@@ -305,6 +306,11 @@ model Article {
   reads       ArticleRead[]
   chunks      DocumentChunk[]
   poll        Poll?
+
+  @@index([status, deletedAt, publishedAt])
+  @@index([isMandatory, status, deletedAt])
+  @@index([categoryId])
+  @@index([authorId])
 }
 
 model ArticleTag {
@@ -378,6 +384,10 @@ model Document {
   uploadedBy     User          @relation("DocumentUploader", fields: [uploadedById], references: [id])
   tags           DocumentTag[]
   chunks         DocumentChunk[]
+
+  @@index([status, deletedAt])
+  @@index([categoryId])
+  @@index([uploadedById])
 }
 
 model DocumentTag {
@@ -403,6 +413,8 @@ model Page {
   heroHeightPx Int?
   heroPosition String?
   heroAlt      String?
+  heroTitle    String?
+  heroSubtitle String?
   publishedAt  DateTime?
   archivedAt   DateTime?
   createdAt    DateTime      @default(now())
@@ -411,8 +423,11 @@ model Page {
   author       User          @relation("PageAuthor", fields: [authorId], references: [id])
   parent       Page?         @relation("PageHierarchy", fields: [parentId], references: [id], onDelete: SetNull)
   children     Page[]        @relation("PageHierarchy")
+  chunks       DocumentChunk[]
 
   @@index([parentId, sortOrder])
+  @@index([status, deletedAt])
+  @@index([authorId])
 }
 
 model FormDefinition {
@@ -430,6 +445,9 @@ model FormDefinition {
   deletedAt      DateTime?
   author         User          @relation("FormAuthor", fields: [authorId], references: [id])
   submissions    FormSubmission[]
+
+  @@index([status, deletedAt])
+  @@index([authorId])
 }
 
 model FormSubmission {
@@ -455,6 +473,7 @@ model DocumentChunk {
   id         String                       @id @default(uuid()) @db.Uuid
   documentId String?                      @db.Uuid
   articleId  String?                      @db.Uuid
+  pageId     String?                      @db.Uuid
   chunkIndex Int
   content    String
   tokenCount Int
@@ -463,9 +482,11 @@ model DocumentChunk {
   createdAt  DateTime                     @default(now())
   document   Document?                    @relation(fields: [documentId], references: [id], onDelete: Cascade)
   article    Article?                     @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  page       Page?                        @relation(fields: [pageId], references: [id], onDelete: Cascade)
 
   @@index([documentId])
   @@index([articleId])
+  @@index([pageId])
 }
 
 model MerchProduct {
@@ -534,6 +555,7 @@ model MerchCreditLedger {
   @@unique([importBatchId, userId])
   @@index([importBatchId])
   @@index([userId, createdAt])
+  @@index([orderId])
 }
 
 model MerchOrder {
@@ -557,6 +579,7 @@ model MerchOrder {
 
   @@index([archivedAt])
   @@index([status, archivedAt])
+  @@index([userId, createdAt])
 }
 
 model MerchOrderItem {
@@ -574,6 +597,8 @@ model MerchOrderItem {
   variant         MerchProductVariant @relation(fields: [variantId], references: [id])
 
   @@index([variantId])
+  @@index([orderId])
+  @@index([productId])
 }
 
 model AuditLog {

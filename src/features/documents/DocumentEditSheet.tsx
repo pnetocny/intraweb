@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -36,12 +36,16 @@ export function DocumentEditSheet({
   documentId,
   canPublish,
   onClose,
+  onSaved,
 }: {
   documentId: string | null;
   canPublish: boolean;
   onClose: () => void;
+  onSaved?: (updated: { id: string; title: string; status: DocumentStatus }) => void;
 }) {
   const router = useRouter();
+  const [, startTransition] = useTransition();
+  const refreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [categories, setCategories] = useState<CategoryOption[]>([]);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -55,9 +59,18 @@ export function DocumentEditSheet({
   const loaded = documentId !== null && loadedId === documentId;
 
   useEffect(() => {
+    return () => {
+      if (refreshTimerRef.current) {
+        clearTimeout(refreshTimerRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
     void fetch("/api/v1/categories")
       .then((response) => response.json())
-      .then((payload: { data?: CategoryOption[] }) => setCategories(payload.data ?? []));
+      .then((payload: { data?: CategoryOption[] }) => setCategories(payload.data ?? []))
+      .catch(() => setCategories([]));
   }, []);
 
   useEffect(() => {
@@ -65,7 +78,7 @@ export function DocumentEditSheet({
       return;
     }
     let cancelled = false;
-    void fetch(`/api/v1/documents/${documentId}`)
+    void fetch(`/api/v1/documents/${documentId}`, { cache: "no-store" })
       .then((response) => response.json())
       .then((payload: { data?: ManagedDocumentDetail; error?: { message: string } }) => {
         if (cancelled) {
@@ -120,21 +133,55 @@ export function DocumentEditSheet({
           groupIds,
         }),
       });
-      const payload = (await response.json()) as { error?: { message: string; details?: Array<{ issue: string }> } };
+      let payload: { data?: { title?: string; status?: DocumentStatus }; error?: { message?: string; details?: Array<{ issue: string }> } } = {};
+      try {
+        payload = (await response.json()) as typeof payload;
+      } catch {
+        // Nevalidní JSON
+      }
       if (!response.ok) {
         const issue = payload.error?.details?.[0]?.issue;
-        setError(issue === "max_tags" ? "Na dokument lze přiřadit nejvýše 5 štítků." : (payload.error?.message ?? "Uložení se nezdařilo."));
+        setError(
+          issue === "max_tags"
+            ? "Na dokument lze přiřadit nejvýše 5 štítků."
+            : (payload.error?.message ?? "Uložení se nezdařilo."),
+        );
         return;
       }
+      onSaved?.({
+        id: documentId,
+        title: payload.data?.title ?? title,
+        status: payload.data?.status ?? status,
+      });
+      setLoadedId(null);
       onClose();
-      router.refresh();
+      // Počkáme na dokončení zavírací animace Base UI Sheetu (~200 ms), než spustíme RSC refresh,
+      // aby nikdy nezůstal viset backdrop nebo scroll lock.
+      if (refreshTimerRef.current) {
+        clearTimeout(refreshTimerRef.current);
+      }
+      refreshTimerRef.current = setTimeout(() => {
+        startTransition(() => {
+          router.refresh();
+        });
+      }, 240);
+    } catch {
+      setError("Spojení se serverem při ukládání selhalo. Zkuste to znovu.");
     } finally {
       setPending(false);
     }
   }
 
   return (
-    <Sheet open={documentId !== null} onOpenChange={(open) => (!open ? onClose() : undefined)}>
+    <Sheet
+      open={documentId !== null}
+      onOpenChange={(open) => {
+        if (!open && !pending) {
+          setLoadedId(null);
+          onClose();
+        }
+      }}
+    >
       <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-3xl">
         <SheetHeader>
           <SheetTitle>Upravit dokument</SheetTitle>
@@ -186,7 +233,15 @@ export function DocumentEditSheet({
           {error ? <p className="text-[length:14px] text-[var(--status-danger)]">{error}</p> : null}
         </div>
         <SheetFooter>
-          <Button type="button" variant="outline" onClick={onClose}>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={pending}
+            onClick={() => {
+              setLoadedId(null);
+              onClose();
+            }}
+          >
             Zrušit
           </Button>
           <Button type="button" disabled={pending || !loaded} onClick={() => void save()}>

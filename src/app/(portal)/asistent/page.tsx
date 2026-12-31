@@ -1,21 +1,31 @@
 export const instant = false;
 
 import { PageHeader } from "@/components/shared/PageHeader";
+import { SectionHeroBanner } from "@/components/shared/SectionHeroBanner";
+import { ErrorState } from "@/components/shared/ErrorState";
 import { ChatConversation } from "@/features/chatbot/ChatConversation";
 import { requireEnabledModule, requirePortalUser } from "@/lib/portal-access";
-import { isGeminiMockMode } from "@/lib/adapters/gemini";
+import { formatGeminiErrorCzech, GEMINI_MOCK_LABEL, isGeminiMockMode } from "@/lib/adapters/gemini";
 import { Badge } from "@/components/ui/badge";
-import { GEMINI_MOCK_LABEL } from "@/lib/adapters/gemini";
 
 export default async function AssistantPage() {
   await requirePortalUser();
   await requireEnabledModule("chatbot");
-  const mock = isGeminiMockMode();
+
+  let mock = false;
+  let configError: string | null = null;
+  try {
+    mock = isGeminiMockMode();
+  } catch (error) {
+    configError = formatGeminiErrorCzech(error);
+  }
+
   return (
-    <div>
+    <div className="min-w-0">
+      <SectionHeroBanner sectionKey="chatbot" />
       <PageHeader
         title="AI Chatbot"
-        description="Celostránkový asistent odpovídá jen z publikovaného obsahu ve vaší audience."
+        description="Celostránkový asistent odpovídá z publikovaných aktualit, dokumentů a statických stránek ve vaší audienci."
       />
       {mock ? (
         <div className="mb-4">
@@ -25,9 +35,9 @@ export default async function AssistantPage() {
         </div>
       ) : null}
       <p className="mb-4 text-[length:14px] leading-5 text-[var(--text-muted)]">
-        Statické stránky a formuláře do indexu RAG v této fázi nepatří.
+        Asistent odpovídá z publikovaných aktualit, dokumentů a statických stránek ve vaší audienci. Formuláře do indexu RAG nepatří.
       </p>
-      <ChatConversation />
+      {configError ? <ErrorState message={configError} /> : <ChatConversation />}
     </div>
   );
 }

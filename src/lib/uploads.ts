@@ -27,6 +27,11 @@ export function getMaxUploadBytes(): number {
   return Math.floor(megabytes * 1024 * 1024);
 }
 
+export function getMaxUploadMb(): number {
+  const mb = getMaxUploadBytes() / (1024 * 1024);
+  return Math.max(1, Math.round(mb * 10) / 10);
+}
+
 export function extensionOf(fileName: string): string {
   const base = path.basename(fileName).toLowerCase();
   const index = base.lastIndexOf(".");

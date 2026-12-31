@@ -3,6 +3,7 @@ export const instant = false;
 import { Suspense } from "react";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { PageHeader } from "@/components/shared/PageHeader";
+import { SectionHeroBanner } from "@/components/shared/SectionHeroBanner";
 import { requireEnabledModule, requirePortalUser } from "@/lib/portal-access";
 import { listReaderArticles, loadVideoDurationMap } from "@/features/news/article-service";
 import { listPendingMandatoryArticles } from "@/features/news/mandatory-service";
@@ -116,6 +117,7 @@ export default async function NewsPage({
 
   return (
     <div className="min-w-0">
+      <SectionHeroBanner sectionKey="news" />
       <PageHeader title="Aktuality" description="Novinky, akce a povinná sdělení ve vaší audience." />
       <Suspense fallback={null}>
         <ContentFilterBar

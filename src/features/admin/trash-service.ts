@@ -5,7 +5,14 @@ import { canPreviewContent } from "@/lib/content-access";
 import { hasEditorPermission } from "@/lib/permissions";
 import { deleteMediaFile } from "@/lib/media-uploads";
 import { deleteStoredFile } from "@/lib/uploads";
-import { removeArticleIndexSafe, removeDocumentIndexSafe, syncArticleIndexSafe, syncDocumentIndexSafe } from "@/lib/rag/lifecycle";
+import {
+  removeArticleIndexSafe,
+  removeDocumentIndexSafe,
+  removePageIndexSafe,
+  syncArticleIndexSafe,
+  syncDocumentIndexSafe,
+  syncPageIndexSafe,
+} from "@/lib/rag/lifecycle";
 import { normalizeSiblingSortOrders } from "@/features/pages/page-service";
 import type { CurrentUser } from "@/lib/current-user";
 import { isUuid } from "@/lib/uuid";
@@ -97,6 +104,9 @@ async function removeIndex(entityType: TrashEntityType, id: string): Promise<voi
   if (entityType === "DOCUMENT") {
     await removeDocumentIndexSafe(id);
   }
+  if (entityType === "PAGE") {
+    await removePageIndexSafe(id);
+  }
 }
 
 async function restoreIndex(entityType: TrashEntityType, id: string, status: TrashRecord["status"], actorId: string): Promise<void> {
@@ -108,6 +118,9 @@ async function restoreIndex(entityType: TrashEntityType, id: string, status: Tra
   }
   if (entityType === "DOCUMENT") {
     await syncDocumentIndexSafe(id, actorId);
+  }
+  if (entityType === "PAGE") {
+    await syncPageIndexSafe(id, actorId);
   }
 }
 
@@ -257,6 +270,7 @@ export async function permanentlyDeleteContent(input: {
       return;
     }
     if (input.entityType === "PAGE") {
+      await tx.documentChunk.deleteMany({ where: { pageId: record.id } });
       await tx.page.delete({ where: { id: record.id } });
       return;
     }

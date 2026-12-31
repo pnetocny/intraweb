@@ -40,6 +40,7 @@ export async function GET(req: Request, context: { params: Promise<{ id: string 
           headers: {
             "Content-Range": `bytes */${media.fileSize}`,
             "Accept-Ranges": "bytes",
+            "Content-Security-Policy": "default-src 'none'; sandbox",
             "X-Content-Type-Options": "nosniff",
             "Cache-Control": "private, no-store",
           },

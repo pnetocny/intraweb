@@ -5,6 +5,10 @@ const nextConfig: NextConfig = {
   output: "standalone",
   cacheComponents: true,
   partialPrefetching: true,
+  experimental: {
+    // Next.js 16 default pro proxy je 10 MB; držíme 60 MB pro dokumenty (25 MB) i videa (50 MB) + multipart režii.
+    proxyClientMaxBodySize: "60mb",
+  },
   serverExternalPackages: [
     "@prisma/adapter-pg",
     "pg",

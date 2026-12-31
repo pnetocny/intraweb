@@ -13,6 +13,7 @@ import {
 import { isSafeLinkUrl } from "@/lib/safe-url";
 import { uniqueNormalizedTags } from "@/lib/tags";
 import { writeAuditLog } from "@/lib/audit";
+import { syncPageIndexSafe } from "@/lib/rag/lifecycle";
 import {
   revalidateManageSurfaces,
   revalidateSpecificPage,
@@ -594,6 +595,7 @@ export async function commitImportBatch(input: {
         body: combinedBlocks as Prisma.InputJsonValue,
       },
     });
+    await syncPageIndexSafe(freshTarget.id, user.id);
 
     await writeAuditLog({
       actorId: user.id,

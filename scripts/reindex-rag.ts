@@ -8,10 +8,12 @@ async function main() {
       {
         articlesIndexed: summary.articlesIndexed,
         documentsIndexed: summary.documentsIndexed,
+        pagesIndexed: summary.pagesIndexed,
         articlesSkipped: summary.articlesSkipped,
         documentsSkipped: summary.documentsSkipped,
+        pagesSkipped: summary.pagesSkipped,
         errors: summary.errors,
-        note: "Statické Page a FormDefinition nejsou součástí DocumentChunk a v této fázi se neindexují.",
+        note: "Indexovány publikované aktuality, dokumenty a statické stránky; formuláře (FormDefinition) do RAG indexu nepatří.",
       },
       null,
       2,

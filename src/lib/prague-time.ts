@@ -1,5 +1,69 @@
 export const PRAGUE_TIME_ZONE = "Europe/Prague";
 
+const WINDOWS_TO_IANA_TZ: Record<string, string> = {
+  "central europe standard time": "Europe/Prague",
+  "central european standard time": "Europe/Warsaw",
+  "w. europe standard time": "Europe/Berlin",
+  "romance standard time": "Europe/Paris",
+  "gmt standard time": "Europe/London",
+  "greenwich standard time": "UTC",
+  "utc": "UTC",
+  "coordinated universal time": "UTC",
+  "e. europe standard time": "Europe/Chisinau",
+  "fle standard time": "Europe/Helsinki",
+  "gtb standard time": "Europe/Athens",
+  "eastern standard time": "America/New_York",
+  "central standard time": "America/Chicago",
+  "mountain standard time": "America/Denver",
+  "pacific standard time": "America/Los_Angeles",
+  "tokyo standard time": "Asia/Tokyo",
+  "china standard time": "Asia/Shanghai",
+  "india standard time": "Asia/Kolkata",
+  "aus eastern standard time": "Australia/Sydney",
+  "singapore standard time": "Asia/Singapore",
+  "israel standard time": "Asia/Jerusalem",
+  "south africa standard time": "Africa/Johannesburg",
+};
+
+const VALID_TIME_ZONES = new Map<string, boolean>();
+
+function isValidIanaTimeZone(candidate: string): boolean {
+  const cached = VALID_TIME_ZONES.get(candidate);
+  if (cached !== undefined) {
+    return cached;
+  }
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: candidate });
+    VALID_TIME_ZONES.set(candidate, true);
+    return true;
+  } catch {
+    VALID_TIME_ZONES.set(candidate, false);
+    return false;
+  }
+}
+
+/**
+ * Převede Windows/Exchange TZID (např. "Central Europe Standard Time") nebo libovolný TZID
+ * na platnou IANA zónu; pro neznámou zónu bezpečně spadne na Europe/Prague bez RangeError.
+ */
+export function resolveTimeZone(rawTimeZone: string | null | undefined, fallback = PRAGUE_TIME_ZONE): string {
+  if (!rawTimeZone) {
+    return fallback;
+  }
+  const cleaned = rawTimeZone.trim().replace(/^["'/]+|["']+$/g, "");
+  if (!cleaned) {
+    return fallback;
+  }
+  const mapped = WINDOWS_TO_IANA_TZ[cleaned.toLowerCase()];
+  if (mapped && isValidIanaTimeZone(mapped)) {
+    return mapped;
+  }
+  if (isValidIanaTimeZone(cleaned)) {
+    return cleaned;
+  }
+  return fallback;
+}
+
 export function pragueDateParts(value: Date): {
   year: string;
   month: string;
@@ -64,10 +128,11 @@ export function zonedLocalToUtc(
   second: number,
   timeZone: string,
 ): Date {
+  const safeZone = resolveTimeZone(timeZone, PRAGUE_TIME_ZONE);
   const utcGuess = Date.UTC(year, month - 1, day, hour, minute, second);
-  const offset = timeZoneOffsetMs(new Date(utcGuess), timeZone);
+  const offset = timeZoneOffsetMs(new Date(utcGuess), safeZone);
   const adjusted = new Date(utcGuess - offset);
-  const secondOffset = timeZoneOffsetMs(adjusted, timeZone);
+  const secondOffset = timeZoneOffsetMs(adjusted, safeZone);
   if (secondOffset !== offset) {
     return new Date(utcGuess - secondOffset);
   }

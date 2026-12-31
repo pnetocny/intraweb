@@ -5,6 +5,26 @@ import { isUuid } from "@/lib/uuid";
 import { isCategoryColorToken } from "@/lib/editor-modules";
 import type { CurrentUser } from "@/lib/current-user";
 import { canManageCategories } from "@/lib/permissions";
+import { syncArticleIndexSafe, syncDocumentIndexSafe } from "@/lib/rag/lifecycle";
+
+async function reindexPublishedCategoryContent(categoryId: string, actorId: string): Promise<void> {
+  const [articles, documents] = await Promise.all([
+    prisma.article.findMany({
+      where: { categoryId, status: "PUBLISHED", deletedAt: null },
+      select: { id: true },
+    }),
+    prisma.document.findMany({
+      where: { categoryId, status: "PUBLISHED", deletedAt: null },
+      select: { id: true },
+    }),
+  ]);
+  for (const article of articles) {
+    await syncArticleIndexSafe(article.id, actorId);
+  }
+  for (const document of documents) {
+    await syncDocumentIndexSafe(document.id, actorId);
+  }
+}
 
 export type ManagedCategoryRow = {
   id: string;
@@ -137,6 +157,9 @@ export async function updateCategory(input: {
     where: { id: existing.id },
     data: { name, slug, description, colorToken, sortOrder, isActive },
   });
+  if (name !== existing.name || slug !== existing.slug) {
+    await reindexPublishedCategoryContent(existing.id, input.user.id);
+  }
   await writeAuditLog({
     actorId: input.user.id,
     action: "CATEGORY_UPDATE",
@@ -188,6 +211,19 @@ export async function deleteCategory(input: {
     moveToCategoryId = target.id;
   }
 
+  const [affectedArticles, affectedDocuments] = moveToCategoryId
+    ? await Promise.all([
+        prisma.article.findMany({
+          where: { categoryId: existing.id, status: "PUBLISHED", deletedAt: null },
+          select: { id: true },
+        }),
+        prisma.document.findMany({
+          where: { categoryId: existing.id, status: "PUBLISHED", deletedAt: null },
+          select: { id: true },
+        }),
+      ])
+    : [[], []];
+
   await prisma.$transaction(async (tx) => {
     if (moveToCategoryId) {
       await tx.article.updateMany({
@@ -201,6 +237,15 @@ export async function deleteCategory(input: {
     }
     await tx.category.delete({ where: { id: existing.id } });
   });
+
+  if (moveToCategoryId) {
+    for (const article of affectedArticles) {
+      await syncArticleIndexSafe(article.id, input.user.id);
+    }
+    for (const document of affectedDocuments) {
+      await syncDocumentIndexSafe(document.id, input.user.id);
+    }
+  }
 
   await writeAuditLog({
     actorId: input.user.id,

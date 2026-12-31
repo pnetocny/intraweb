@@ -66,6 +66,8 @@ export async function POST(req: Request) {
     heroHeightPx: body.heroHeightPx,
     heroPosition: body.heroPosition,
     heroAlt: body.heroAlt,
+    heroTitle: body.heroTitle,
+    heroSubtitle: body.heroSubtitle,
   });
   if (!created.ok) {
     const field =

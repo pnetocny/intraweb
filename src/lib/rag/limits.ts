@@ -6,6 +6,38 @@ export const RAG_MAX_QUERY_CHARS = 2000;
 export const RAG_CHAT_RATE_LIMIT = 20;
 export const RAG_CHAT_RATE_WINDOW_SEC = 60;
 
+export const DEFAULT_RAG_MIN_SIMILARITY_LIVE = 0.56;
+export const DEFAULT_RAG_MIN_SIMILARITY_MOCK = 0.35;
+export const DEFAULT_RAG_EXTRACT_TIMEOUT_MS = 15_000;
+export const DEFAULT_RAG_PDF_MAX_PAGES = 100;
+export const DEFAULT_RAG_XLSX_MAX_ROWS = 5_000;
+export const DEFAULT_RAG_XLSX_MAX_CELLS = 50_000;
+export const DEFAULT_RAG_ZIP_MAX_UNCOMPRESSED_BYTES = 50 * 1024 * 1024;
+export const DEFAULT_RAG_ZIP_MAX_RATIO = 100;
+export const DEFAULT_RAG_ZIP_MAX_ENTRIES = 1_000;
+
+function readBoundedInt(raw: string | undefined, fallback: number, min: number, max: number): number {
+  if (raw === undefined || raw.trim() === "") {
+    return fallback;
+  }
+  const parsed = Number(raw);
+  if (!Number.isFinite(parsed)) {
+    return fallback;
+  }
+  return Math.min(Math.max(Math.floor(parsed), min), max);
+}
+
+function readBoundedFloat(raw: string | undefined, fallback: number, min: number, max: number): number {
+  if (raw === undefined || raw.trim() === "") {
+    return fallback;
+  }
+  const parsed = Number(raw);
+  if (!Number.isFinite(parsed)) {
+    return fallback;
+  }
+  return Math.min(Math.max(parsed, min), max);
+}
+
 export function getRagMaxFileBytes(): number {
   const raw = Number(process.env.MAX_UPLOAD_MB ?? "25");
   const megabytes = Number.isFinite(raw) && raw > 0 ? raw : 25;
@@ -13,11 +45,46 @@ export function getRagMaxFileBytes(): number {
 }
 
 export function getMaxContextChunks(): number {
-  const raw = Number(process.env.GEMINI_MAX_CONTEXT_CHUNKS ?? 8);
-  if (!Number.isFinite(raw) || raw < 1) {
-    return 8;
-  }
-  return Math.min(Math.floor(raw), 16);
+  return readBoundedInt(process.env.GEMINI_MAX_CONTEXT_CHUNKS, 8, 1, 16);
+}
+
+export function getRagMinSimilarity(mode: "mock" | "live"): number {
+  const modeSpecific = mode === "live" ? process.env.RAG_MIN_SIMILARITY_LIVE : process.env.RAG_MIN_SIMILARITY_MOCK;
+  const fallback = mode === "live" ? DEFAULT_RAG_MIN_SIMILARITY_LIVE : DEFAULT_RAG_MIN_SIMILARITY_MOCK;
+  return readBoundedFloat(modeSpecific ?? process.env.RAG_MIN_SIMILARITY, fallback, 0, 1);
+}
+
+export function getRagExtractTimeoutMs(): number {
+  return readBoundedInt(process.env.RAG_EXTRACT_TIMEOUT_MS, DEFAULT_RAG_EXTRACT_TIMEOUT_MS, 500, 60_000);
+}
+
+export function getRagPdfMaxPages(): number {
+  return readBoundedInt(process.env.RAG_PDF_MAX_PAGES, DEFAULT_RAG_PDF_MAX_PAGES, 1, 1_000);
+}
+
+export function getRagXlsxMaxRows(): number {
+  return readBoundedInt(process.env.RAG_XLSX_MAX_ROWS, DEFAULT_RAG_XLSX_MAX_ROWS, 1, 50_000);
+}
+
+export function getRagXlsxMaxCells(): number {
+  return readBoundedInt(process.env.RAG_XLSX_MAX_CELLS, DEFAULT_RAG_XLSX_MAX_CELLS, 10, 500_000);
+}
+
+export function getRagZipMaxUncompressedBytes(): number {
+  return readBoundedInt(
+    process.env.RAG_ZIP_MAX_UNCOMPRESSED_BYTES,
+    DEFAULT_RAG_ZIP_MAX_UNCOMPRESSED_BYTES,
+    1024,
+    200 * 1024 * 1024,
+  );
+}
+
+export function getRagZipMaxRatio(): number {
+  return readBoundedInt(process.env.RAG_ZIP_MAX_RATIO, DEFAULT_RAG_ZIP_MAX_RATIO, 2, 1_000);
+}
+
+export function getRagZipMaxEntries(): number {
+  return readBoundedInt(process.env.RAG_ZIP_MAX_ENTRIES, DEFAULT_RAG_ZIP_MAX_ENTRIES, 5, 10_000);
 }
 
 export function clipExtractedText(text: string): string {

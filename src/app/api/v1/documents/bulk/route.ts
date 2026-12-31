@@ -3,10 +3,18 @@ import { isRecord, readJsonBody } from "@/lib/json-body";
 import { isErrorResponse, requireModule, requireUser } from "@/lib/require-user";
 import { requireEditorAction } from "@/lib/require-editor";
 import { runBulkContentAction, type BulkAction } from "@/features/admin/bulk-content";
-import { revalidateManageSurfaces } from "@/lib/revalidate-portal";
+import { revalidateDocumentSurfaces } from "@/lib/revalidate-portal";
 
 function isBulkAction(value: unknown): value is BulkAction {
-  return value === "archive" || value === "trash" || value === "restore" || value === "addTag" || value === "removeTag";
+  return (
+    value === "publish" ||
+    value === "draft" ||
+    value === "archive" ||
+    value === "trash" ||
+    value === "restore" ||
+    value === "addTag" ||
+    value === "removeTag"
+  );
 }
 
 export async function POST(req: Request) {
@@ -25,11 +33,13 @@ export async function POST(req: Request) {
   if (!isRecord(body) || !Array.isArray(body.ids) || !isBulkAction(body.action)) {
     return apiError("VALIDATION_ERROR");
   }
-  const permission = requireEditorAction(
-    user,
-    "documents",
-    body.action === "trash" || body.action === "restore" ? "canDelete" : "canEdit",
-  );
+  const required =
+    body.action === "trash" || body.action === "restore"
+      ? "canDelete"
+      : body.action === "publish"
+        ? "canPublish"
+        : "canEdit";
+  const permission = requireEditorAction(user, "documents", required);
   if (isErrorResponse(permission)) {
     return permission;
   }
@@ -41,6 +51,6 @@ export async function POST(req: Request) {
     action: body.action,
     tag: typeof body.tag === "string" ? body.tag : undefined,
   });
-  revalidateManageSurfaces();
+  revalidateDocumentSurfaces();
   return apiSuccess({ data: result }, { cacheControl: NO_STORE_CACHE });
 }

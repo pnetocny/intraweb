@@ -10,7 +10,12 @@ import { extractPageOutline } from "@/features/pages/page-outline";
 import { PageOutlineNav } from "@/features/pages/PageOutlineNav";
 import { BlockNoteRenderer } from "@/features/editor/BlockNoteRenderer";
 import { PageChildrenGrid } from "@/features/pages/PagesDirectory";
-import { DEFAULT_PAGE_HERO_HEIGHT_PX, parseHeroHeightPx, parseHeroPosition } from "@/lib/hero-config";
+import {
+  DEFAULT_HOME_HERO_HEIGHT_PX,
+  DEFAULT_PAGE_HERO_HEIGHT_PX,
+  parseHeroHeightPx,
+  parseHeroPosition,
+} from "@/lib/hero-config";
 
 export default async function StaticPageDetail({ params }: { params: Promise<{ slug: string }> }) {
   const user = await requirePortalUser();
@@ -25,11 +30,23 @@ export default async function StaticPageDetail({ params }: { params: Promise<{ s
     getReaderParentPage(user, page.parentId),
   ]);
   const showChildren = page.isHub || children.length > 0;
-  const heroHeight = parseHeroHeightPx(page.heroHeightPx, DEFAULT_PAGE_HERO_HEIGHT_PX) ?? DEFAULT_PAGE_HERO_HEIGHT_PX;
+  const defaultHeroHeight = showChildren ? DEFAULT_HOME_HERO_HEIGHT_PX : DEFAULT_PAGE_HERO_HEIGHT_PX;
+  const heroHeight = parseHeroHeightPx(page.heroHeightPx, defaultHeroHeight) ?? defaultHeroHeight;
   const heroPosition = parseHeroPosition(page.heroPosition, "center");
 
   return (
     <div className="min-w-0">
+      {page.heroMediaId ? (
+        <HeroBanner
+          src={`/api/v1/media/${page.heroMediaId}`}
+          heightPx={heroHeight}
+          position={heroPosition}
+          alt={page.heroAlt ?? page.title}
+          title={page.heroTitle}
+          subtitle={page.heroSubtitle}
+          className="mb-4"
+        />
+      ) : null}
       <p className="mb-4 flex flex-wrap gap-3">
         <Link
           href="/stranky"
@@ -46,16 +63,7 @@ export default async function StaticPageDetail({ params }: { params: Promise<{ s
           </Link>
         ) : null}
       </p>
-      {page.heroMediaId ? (
-        <HeroBanner
-          src={`/api/v1/media/${page.heroMediaId}`}
-          heightPx={heroHeight}
-          position={heroPosition}
-          alt={page.heroAlt ?? page.title}
-          className="mb-5"
-        />
-      ) : null}
-      <div className="min-w-0 lg:grid lg:grid-cols-[minmax(0,var(--article-max))_minmax(180px,240px)] lg:items-start lg:gap-8">
+      <div className="min-w-0 lg:grid lg:grid-cols-[minmax(0,var(--article-max))_minmax(200px,260px)] lg:items-start lg:gap-8">
         <article className="min-w-0 max-w-[var(--article-max)]">
           <PageHeader title={page.title} />
           <div className="lg:hidden">
@@ -64,9 +72,9 @@ export default async function StaticPageDetail({ params }: { params: Promise<{ s
           <BlockNoteRenderer body={page.body} />
           {showChildren ? <PageChildrenGrid pages={children} /> : null}
         </article>
-        <div className="hidden lg:block">
+        <aside className="hidden lg:sticky lg:top-[calc(var(--topbar-height)+16px)] lg:block lg:self-start">
           <PageOutlineNav items={outline} />
-        </div>
+        </aside>
       </div>
     </div>
   );

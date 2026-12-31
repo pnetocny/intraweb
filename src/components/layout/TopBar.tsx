@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Bot, LogOut, Search, Settings, UserRound } from "lucide-react";
+import { Bot, CircleHelp, LogOut, Search, Settings, UserRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -99,6 +99,17 @@ export function TopBar({
           <Bot className="size-5" aria-hidden />
         </Button>
       ) : null}
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon"
+        aria-label="Nápověda"
+        title="Nápověda"
+        nativeButton={false}
+        render={<Link href="/napoveda" />}
+      >
+        <CircleHelp className="size-5" aria-hidden />
+      </Button>
       <NotificationBell />
       <DropdownMenu>
         <DropdownMenuTrigger render={<Button type="button" variant="ghost" size="icon" aria-label="Profil" />}>
@@ -130,6 +141,10 @@ export function TopBar({
           <DropdownMenuItem render={<Link href="/nastaveni-uctu" />}>
             <Settings className="size-4" aria-hidden />
             Nastavení
+          </DropdownMenuItem>
+          <DropdownMenuItem render={<Link href="/napoveda" />}>
+            <CircleHelp className="size-4" aria-hidden />
+            Nápověda
           </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem

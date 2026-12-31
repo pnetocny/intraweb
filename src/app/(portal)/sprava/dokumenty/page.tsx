@@ -14,6 +14,7 @@ import { ManageStatusTabs } from "@/features/admin/ManageStatusTabs";
 import { ManageBulkBoard } from "@/features/admin/ManageBulkBoard";
 import { DocumentBatchUpload } from "@/features/documents/DocumentBatchUpload";
 import { DocumentManageBoard } from "@/features/documents/DocumentManageBoard";
+import { getMaxUploadMb } from "@/lib/uploads";
 import { ContentFilterBar } from "@/features/taxonomy/ContentFilterBar";
 import {
   countManageTabs,
@@ -110,7 +111,7 @@ export default async function ManageDocumentsPage({
           ]}
         />
       </Suspense>
-      {canCreate && !query.trash ? <DocumentBatchUpload canPublish={canPublish} /> : null}
+      {canCreate && !query.trash ? <DocumentBatchUpload canPublish={canPublish} maxUploadMb={getMaxUploadMb()} /> : null}
       {query.trash ? (
         <ManageBulkBoard
           module="documents"
@@ -137,6 +138,7 @@ export default async function ManageDocumentsPage({
           canEdit={canEdit}
           canDelete={canDelete}
           canPublish={canPublish}
+          canExport={canExport}
           items={filtered.map((document) => ({
             id: document.id,
             title: document.title,

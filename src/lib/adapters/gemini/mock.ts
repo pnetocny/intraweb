@@ -55,9 +55,12 @@ export const mockGeminiAdapter: GeminiAdapter = {
     return texts.map((text) => mockVectorFromText(text));
   },
   async chat(input): Promise<GeminiChatResult> {
+    const notFound = input.contextChunks.length === 0;
     return {
       text: buildMockChatAnswer(input),
       usage: { promptTokens: null, completionTokens: null },
+      usedChunkIds: notFound ? [] : input.contextChunks.map((chunk) => chunk.chunkId),
+      notFound,
     };
   },
 };

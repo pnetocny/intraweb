@@ -35,23 +35,43 @@ export function getGiritonAdapter(): GiritonAdapter {
 
 function cacheTtlSec(): number {
   const value = Number(process.env.GIRITON_CACHE_TTL_SEC ?? 120);
-  return Number.isFinite(value) && value > 0 ? value : 120;
+  return Number.isFinite(value) && value > 0 ? Math.floor(value) : 120;
 }
 
-async function withCache<T>(key: string, loader: () => Promise<T>): Promise<T> {
-  const cached = await readCacheJson<T>(key);
+function staleCacheTtlSec(): number {
+  const value = Number(process.env.GIRITON_STALE_TTL_SEC ?? 86400);
+  const fallback = Math.max(cacheTtlSec() * 30, 3600);
+  return Number.isFinite(value) && value > cacheTtlSec() ? Math.floor(value) : fallback;
+}
+
+export function giritonCacheKeys(scope: string): { freshKey: string; staleKey: string } {
+  return {
+    freshKey: `intraweb:giriton:fresh:${scope}`,
+    staleKey: `intraweb:giriton:stale:${scope}`,
+  };
+}
+
+async function withFreshAndStaleCache<T>(
+  keys: { freshKey: string; staleKey: string },
+  loader: () => Promise<T>,
+): Promise<T> {
+  const cached = await readCacheJson<T>(keys.freshKey);
   if (cached) {
     return cached;
   }
   const fresh = await loader();
-  await writeCacheJson(key, fresh, cacheTtlSec());
+  await Promise.all([
+    writeCacheJson(keys.freshKey, fresh, cacheTtlSec()),
+    writeCacheJson(keys.staleKey, fresh, staleCacheTtlSec()),
+  ]);
   return fresh;
 }
 
 function degradedToday(employeeExternalId: string): AttendanceToday {
+  const parts = pragueDateParts(new Date());
   return {
     employeeExternalId,
-    date: `${pragueDateParts(new Date()).year}-${pragueDateParts(new Date()).month}-${pragueDateParts(new Date()).day}`,
+    date: `${parts.year}-${parts.month}-${parts.day}`,
     status: "UNKNOWN",
     arrivedAt: null,
     leftAt: null,
@@ -61,19 +81,20 @@ function degradedToday(employeeExternalId: string): AttendanceToday {
 
 export async function loadAttendanceToday(employeeExternalId: string): Promise<AttendanceResult<AttendanceToday>> {
   const mock = getGiritonMode() === "mock";
+  const keys = giritonCacheKeys(`today:${employeeExternalId}`);
   try {
     const adapter = getGiritonAdapter();
     const data = mock
       ? await adapter.getTodayStatus(employeeExternalId)
-      : await withCache(`intraweb:giriton:today:${employeeExternalId}`, () => adapter.getTodayStatus(employeeExternalId));
+      : await withFreshAndStaleCache(keys, () => adapter.getTodayStatus(employeeExternalId));
     await recordIntegrationSuccess("giriton", employeeExternalId);
     return { data, degraded: false, mock, message: null };
   } catch (error) {
     await recordIntegrationError("giriton", sanitizeIntegrationError(error));
-    const cached = await readCacheJson<AttendanceToday>(`intraweb:giriton:today:${employeeExternalId}`);
-    if (cached) {
+    const stale = await readCacheJson<AttendanceToday>(keys.staleKey);
+    if (stale) {
       return {
-        data: cached,
+        data: stale,
         degraded: true,
         mock,
         message: "Giriton je nedostupný, zobrazuje se poslední uložený stav.",
@@ -94,17 +115,25 @@ export async function loadAttendanceMonth(
   month: number,
 ): Promise<AttendanceResult<AttendanceMonth>> {
   const mock = getGiritonMode() === "mock";
+  const keys = giritonCacheKeys(`month:${employeeExternalId}:${year}-${month}`);
   try {
     const adapter = getGiritonAdapter();
     const data = mock
       ? await adapter.getMonthSummary(employeeExternalId, year, month)
-      : await withCache(`intraweb:giriton:month:${employeeExternalId}:${year}-${month}`, () =>
-          adapter.getMonthSummary(employeeExternalId, year, month),
-        );
+      : await withFreshAndStaleCache(keys, () => adapter.getMonthSummary(employeeExternalId, year, month));
     await recordIntegrationSuccess("giriton", employeeExternalId);
     return { data, degraded: false, mock, message: null };
   } catch (error) {
     await recordIntegrationError("giriton", sanitizeIntegrationError(error));
+    const stale = await readCacheJson<AttendanceMonth>(keys.staleKey);
+    if (stale) {
+      return {
+        data: stale,
+        degraded: true,
+        mock,
+        message: "Giriton je nedostupný, zobrazuje se poslední uložený měsíční přehled.",
+      };
+    }
     return {
       data: {
         employeeExternalId,
@@ -128,13 +157,25 @@ export async function loadTeamAttendanceToday(
   managerExternalId: string,
 ): Promise<AttendanceResult<AttendanceToday[]>> {
   const mock = getGiritonMode() === "mock";
+  const keys = giritonCacheKeys(`team:${managerExternalId}`);
   try {
     const adapter = getGiritonAdapter();
-    const data = await adapter.listTeamToday(managerExternalId);
+    const data = mock
+      ? await adapter.listTeamToday(managerExternalId)
+      : await withFreshAndStaleCache(keys, () => adapter.listTeamToday(managerExternalId));
     await recordIntegrationSuccess("giriton", managerExternalId);
     return { data, degraded: false, mock, message: null };
   } catch (error) {
     await recordIntegrationError("giriton", sanitizeIntegrationError(error));
+    const stale = await readCacheJson<AttendanceToday[]>(keys.staleKey);
+    if (stale) {
+      return {
+        data: stale,
+        degraded: true,
+        mock,
+        message: "Giriton je nedostupný, zobrazuje se poslední uložený stav týmu.",
+      };
+    }
     return {
       data: [],
       degraded: true,

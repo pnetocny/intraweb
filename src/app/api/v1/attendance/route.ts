@@ -1,4 +1,4 @@
-import { apiError, apiSuccess } from "@/lib/api-error";
+import { apiError, apiSuccess, NO_STORE_CACHE } from "@/lib/api-error";
 import { isErrorResponse, requireModule, requireUser } from "@/lib/require-user";
 import { getOwnAttendance, rejectForeignAttendanceQuery } from "@/features/attendance/attendance-service";
 
@@ -20,14 +20,23 @@ export async function GET(req: Request) {
   if (attendance.disabled) {
     return apiError("MODULE_DISABLED");
   }
-  return apiSuccess({
-    data: {
-      today: attendance.today.data,
-      month: attendance.month.data,
-      team: attendance.team?.data ?? null,
-      degraded: attendance.today.degraded || attendance.month.degraded,
-      mock: attendance.today.mock,
-      message: attendance.today.message ?? attendance.month.message,
+  if (attendance.invalid) {
+    return apiError("VALIDATION_ERROR", {
+      message: attendance.message,
+      details: [{ field: attendance.field, issue: attendance.issue }],
+    });
+  }
+  return apiSuccess(
+    {
+      data: {
+        today: attendance.today.data,
+        month: attendance.month.data,
+        team: attendance.team?.data ?? null,
+        degraded: attendance.today.degraded || attendance.month.degraded,
+        mock: attendance.today.mock,
+        message: attendance.today.message ?? attendance.month.message,
+      },
     },
-  });
+    { cacheControl: NO_STORE_CACHE },
+  );
 }

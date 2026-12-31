@@ -81,7 +81,7 @@ export function PortalChrome({
             countdownSeconds={countdownSeconds}
             articles={pendingMandatory}
           />
-          <main className="mx-auto min-w-0 w-full max-w-[var(--content-max)] flex-1 overflow-x-hidden px-4 py-6 pb-[calc(var(--bottombar-height)+24px)] md:pb-24">
+          <main className="mx-auto min-w-0 w-full max-w-[var(--content-max)] flex-1 overflow-x-clip px-4 py-6 pb-[calc(var(--bottombar-height)+24px)] md:pb-24">
             <SectionBreadcrumb />
             {children}
           </main>

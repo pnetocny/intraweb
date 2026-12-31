@@ -83,7 +83,7 @@ export function canAccessContent(input: ContentAccessInput): ContentAccessResult
   }
 
   for (const category of GROUP_CATEGORIES) {
-    const targets = targetGroups.filter((group) => group.category === category);
+    const targets = targetGroups.filter((group) => group.category === category && group.isActive !== false);
     if (targets.length === 0) {
       continue;
     }

@@ -22,6 +22,7 @@ export {
   GeminiDimensionError,
 } from "@/lib/adapters/gemini/types";
 export { assertEmbeddingDimensions, formatVectorLiteral, readEmbeddingDimensions } from "@/lib/adapters/gemini/dimensions";
+export { formatGeminiErrorCzech, isTransientGeminiError } from "@/lib/adapters/gemini/errors";
 export { mockGeminiAdapter, buildMockChatAnswer } from "@/lib/adapters/gemini/mock";
 export { liveGeminiAdapter, readGeminiLiveConfig } from "@/lib/adapters/gemini/live";
 

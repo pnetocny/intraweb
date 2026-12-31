@@ -7,6 +7,13 @@ import {
   type PageThemeId,
 } from "@/features/pages/page-outline";
 import { comparePagesByOrder } from "@/features/pages/page-tree";
+import { parseHeroPosition, type HeroPosition } from "@/lib/hero-config";
+
+const CARD_OBJECT_POSITION: Record<HeroPosition, string> = {
+  top: "object-top",
+  center: "object-center",
+  bottom: "object-bottom",
+};
 
 export type DirectoryPage = {
   id: string;
@@ -16,6 +23,9 @@ export type DirectoryPage = {
   parentId: string | null;
   sortOrder: number;
   isHub: boolean;
+  heroMediaId?: string | null;
+  heroPosition?: string | null;
+  heroAlt?: string | null;
 };
 
 function ThemeIcon({ theme }: { theme: PageThemeId }) {
@@ -65,30 +75,43 @@ export function PagesDirectory({ pages }: { pages: DirectoryPage[] }) {
         const theme = pageThemeId(page.slug);
         const children = [...(childrenByParent.get(page.id) ?? [])].sort(comparePagesByOrder);
         const showHub = page.isHub || children.length > 0;
+        const heroPos = parseHeroPosition(page.heroPosition, "center");
         return (
           <li key={page.id} className="h-full">
-            <article className="flex h-full min-w-0 flex-col rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface-raised)] p-4">
+            <article className="flex h-full min-w-0 flex-col overflow-hidden rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface-raised)]">
               <Link
                 href={`/stranky/${page.slug}`}
-                className="flex min-w-0 flex-col rounded-[var(--radius)] hover:bg-[var(--surface-muted)] focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-[var(--focus-ring)]"
+                className="flex min-w-0 flex-col hover:bg-[var(--surface-muted)] focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-[var(--focus-ring)]"
               >
-                <div className="flex items-center gap-3">
-                  <span className="flex size-10 items-center justify-center rounded-[var(--radius)] bg-[var(--surface-muted)]">
-                    <ThemeIcon theme={theme} />
-                  </span>
-                  <div className="min-w-0">
-                    <p className="break-words text-[length:16px] font-semibold leading-6 text-[var(--text-primary)]">
-                      {page.title}
-                    </p>
-                    <p className="text-[length:12px] leading-4 text-[var(--text-muted)]">{PAGE_THEME_LABELS[theme]}</p>
+                {page.heroMediaId ? (
+                  <div className="h-28 w-full overflow-hidden border-b border-[var(--border)] bg-[var(--surface-muted)]">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={`/api/v1/media/${page.heroMediaId}`}
+                      alt={page.heroAlt?.trim() || page.title}
+                      className={`h-full w-full object-cover ${CARD_OBJECT_POSITION[heroPos]}`}
+                    />
                   </div>
+                ) : null}
+                <div className="flex min-w-0 flex-col p-4">
+                  <div className="flex items-center gap-3">
+                    <span className="flex size-10 items-center justify-center rounded-[var(--radius)] bg-[var(--surface-muted)]">
+                      <ThemeIcon theme={theme} />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="break-words text-[length:16px] font-semibold leading-6 text-[var(--text-primary)]">
+                        {page.title}
+                      </p>
+                      <p className="text-[length:12px] leading-4 text-[var(--text-muted)]">{PAGE_THEME_LABELS[theme]}</p>
+                    </div>
+                  </div>
+                  <p className="mt-3 line-clamp-3 text-[length:14px] leading-5 text-[var(--text-muted)]">
+                    {pageExcerpt(page.body, "Otevřete stránku a přečtěte si podrobnosti.")}
+                  </p>
                 </div>
-                <p className="mt-3 line-clamp-3 text-[length:14px] leading-5 text-[var(--text-muted)]">
-                  {pageExcerpt(page.body, "Otevřete stránku a přečtěte si podrobnosti.")}
-                </p>
               </Link>
               {showHub ? (
-                <div className="mt-3 border-t border-[var(--border)] pt-3">
+                <div className="mx-4 mb-4 border-t border-[var(--border)] pt-3">
                   <p className="text-[length:13px] font-semibold text-[var(--text-primary)]">
                     {children.length > 0 ? childCountLabel(children.length) : "Rozcestník"}
                   </p>

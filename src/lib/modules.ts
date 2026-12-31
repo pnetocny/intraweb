@@ -11,6 +11,14 @@ export async function isModuleEnabled(moduleKey: ModuleKey): Promise<boolean> {
   return row?.enabled === true;
 }
 
+export async function isPagesModuleEnabled(): Promise<boolean> {
+  const row = await prisma.moduleConfig.findUnique({
+    where: { moduleKey: "pages" },
+    select: { enabled: true },
+  });
+  return row ? row.enabled === true : true;
+}
+
 export async function listEnabledModules(): Promise<ModuleKey[]> {
   const rows = await prisma.moduleConfig.findMany({
     where: { enabled: true },

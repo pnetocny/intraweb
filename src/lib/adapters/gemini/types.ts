@@ -27,6 +27,8 @@ export type GeminiChatResult = {
     promptTokens: number | null;
     completionTokens: number | null;
   };
+  usedChunkIds?: string[];
+  notFound?: boolean;
 };
 
 export type GeminiEmbedKind = "query" | "document";

@@ -13,7 +13,11 @@ import {
   hasEditorPermission,
 } from "@/lib/permissions";
 import { listManagedPages } from "@/features/pages/page-service";
-import { getGeminiMode, GeminiConfigError } from "@/lib/adapters/gemini";
+import {
+  formatGeminiErrorCzech as formatSharedGeminiErrorCzech,
+  getGeminiMode,
+  GeminiConfigError,
+} from "@/lib/adapters/gemini";
 import {
   blockNotePlainText,
   inlinePlainText,
@@ -230,120 +234,14 @@ function normalizePlain(text: string): string {
     .toLowerCase();
 }
 
-function extractErrorStatus(error: unknown): number | null {
-  if (!error || typeof error !== "object") {
-    return null;
-  }
-  const candidate = error as Record<string, unknown>;
-  for (const key of ["status", "statusCode", "code"] as const) {
-    const val = candidate[key];
-    if (typeof val === "number" && Number.isInteger(val) && val >= 100 && val < 600) {
-      return val;
-    }
-  }
-  if (candidate.error && typeof candidate.error === "object") {
-    return extractErrorStatus(candidate.error);
-  }
-  return null;
-}
-
-function extractRawErrorText(error: unknown): string {
-  if (typeof error === "string") {
-    return error;
-  }
-  if (error instanceof Error) {
-    return `${error.name}: ${error.message}`;
-  }
-  if (error && typeof error === "object") {
-    try {
-      return JSON.stringify(error);
-    } catch {
-      return String(error);
-    }
-  }
-  return "";
-}
-
 /**
  * Přeloží chybu z Gemini API do krátké, srozumitelné české zprávy bez syrového JSONu a bez klíče.
  */
 export function formatGeminiErrorCzech(error: unknown): string {
-  const raw = extractRawErrorText(error);
-  const lower = raw.toLowerCase();
-  const status = extractErrorStatus(error);
-
-  // Vlastní konfigurační chyby v češtině necháme srozumitelné
-  if (
-    error instanceof GeminiConfigError &&
-    (raw.includes("GEMINI_MODE") ||
-      raw.includes("GEMINI_API_KEY") ||
-      raw.includes("GEMINI_CHAT_MODEL") ||
-      raw.includes("Vertex AI") ||
-      raw.includes("Odpověď z Gemini") ||
-      raw.includes("Struktura odpovědi z Gemini") ||
-      raw.includes("Gemini nevrátil"))
-  ) {
-    return error.message;
-  }
-
-  // Timeout
-  if (
-    lower.includes("aborterror") ||
-    lower.includes("timeouterror") ||
-    lower.includes("timed out") ||
-    lower.includes("etimedout") ||
-    lower.includes("deadline_exceeded") ||
-    lower.includes("timeout") ||
-    lower.includes("aborted")
-  ) {
-    return "Analýza překročila časový limit (GEMINI_TIMEOUT_MS). Zkuste zkrátit text nebo použít méně sekcí.";
-  }
-
-  // 402 / vyčerpaný předplacený kredit
-  const mentionsPrepayment =
-    lower.includes("prepayment") ||
-    lower.includes("prepaid") ||
-    lower.includes("credit") ||
-    lower.includes("billing") ||
-    lower.includes("insufficient") ||
-    lower.includes("payment") ||
-    lower.includes("balance");
-  if (
-    status === 402 ||
-    lower.includes("402") ||
-    ((lower.includes("resource_exhausted") || status === 429) && mentionsPrepayment)
-  ) {
-    return "Vyčerpaný předplacený kredit Gemini API — zkontrolujte fakturaci v Google AI Studio.";
-  }
-
-  // 429 / rate limit / kvóta
-  if (
-    status === 429 ||
-    lower.includes("429") ||
-    lower.includes("resource_exhausted") ||
-    lower.includes("rate limit") ||
-    lower.includes("too many requests") ||
-    lower.includes("quota")
-  ) {
-    return "Překročen limit dotazů Gemini API (rate limit / kvóta). Chvíli počkejte a zkuste to znovu.";
-  }
-
-  // 401 / 403 / odmítnutý API klíč
-  if (
-    status === 401 ||
-    status === 403 ||
-    lower.includes("401") ||
-    lower.includes("403") ||
-    lower.includes("api_key_invalid") ||
-    lower.includes("api key not valid") ||
-    lower.includes("invalid api key") ||
-    lower.includes("permission_denied") ||
-    lower.includes("unauthenticated")
-  ) {
-    return "API klíč Gemini byl odmítnut nebo nemá oprávnění.";
-  }
-
-  return "Komunikace s Gemini API selhala. Zkuste to prosím znovu, nebo zkontrolujte nastavení integrace.";
+  return formatSharedGeminiErrorCzech(error, {
+    timeoutMessage:
+      "Analýza překročila časový limit (GEMINI_TIMEOUT_MS). Zkuste zkrátit text nebo použít méně sekcí.",
+  });
 }
 
 export async function loadImportContext(user: CurrentUser): Promise<LoadedImportContext> {

@@ -5,7 +5,7 @@ import { canPreviewContent } from "@/lib/content-access";
 import { hasEditorPermission } from "@/lib/permissions";
 import { MAX_TAGS_PER_ITEM, normalizeTagSlug } from "@/lib/tags";
 import { upsertTagsByNames } from "@/lib/tag-store";
-import { syncArticleIndexSafe, syncDocumentIndexSafe } from "@/lib/rag/lifecycle";
+import { syncArticleIndexSafe, syncDocumentIndexSafe, syncPageIndexSafe } from "@/lib/rag/lifecycle";
 import { moveContentToTrash, restoreContentFromTrash } from "@/features/admin/trash-service";
 import type { CurrentUser } from "@/lib/current-user";
 import { isUuid } from "@/lib/uuid";
@@ -188,6 +188,7 @@ async function applyBulkItem(input: {
         where: { id: page.id },
         data: { status: "ARCHIVED", publishedAt: dates.publishedAt, archivedAt: dates.archivedAt },
       });
+      await syncPageIndexSafe(page.id, input.user.id);
       await writeAuditLog({
         actorId: input.user.id,
         action: "PAGE_ARCHIVE",
@@ -207,6 +208,7 @@ async function applyBulkItem(input: {
         where: { id: page.id },
         data: { status: "PUBLISHED", publishedAt: dates.publishedAt, archivedAt: dates.archivedAt },
       });
+      await syncPageIndexSafe(page.id, input.user.id);
       await writeAuditLog({
         actorId: input.user.id,
         action: "PAGE_PUBLISH",
@@ -226,6 +228,7 @@ async function applyBulkItem(input: {
         where: { id: page.id },
         data: { status: "DRAFT", publishedAt: dates.publishedAt, archivedAt: dates.archivedAt },
       });
+      await syncPageIndexSafe(page.id, input.user.id);
       await writeAuditLog({
         actorId: input.user.id,
         action: "PAGE_DRAFT",
@@ -331,6 +334,57 @@ async function applyBulkItem(input: {
     })
   ) {
     return "not_found";
+  }
+  if (input.action === "publish") {
+    if (!hasEditorPermission(input.user, "documents", "canPublish")) {
+      return "forbidden";
+    }
+    if (document.status === "PUBLISHED" && document.publishedAt && !document.archivedAt) {
+      return "already_published";
+    }
+    const dates = lifecycleDatesForStatus({
+      nextStatus: "PUBLISHED",
+      previousStatus: document.status,
+      publishedAt: document.publishedAt,
+      archivedAt: document.archivedAt,
+    });
+    await prisma.document.update({
+      where: { id: document.id },
+      data: { status: "PUBLISHED", publishedAt: dates.publishedAt, archivedAt: dates.archivedAt },
+    });
+    await syncDocumentIndexSafe(document.id, input.user.id);
+    await writeAuditLog({
+      actorId: input.user.id,
+      action: "DOCUMENT_PUBLISH",
+      entityType: "Document",
+      entityId: document.id,
+      payload: { bulk: true },
+    });
+    return "updated";
+  }
+  if (input.action === "draft") {
+    if (document.status === "DRAFT") {
+      return "already_draft";
+    }
+    const dates = lifecycleDatesForStatus({
+      nextStatus: "DRAFT",
+      previousStatus: document.status,
+      publishedAt: document.publishedAt,
+      archivedAt: document.archivedAt,
+    });
+    await prisma.document.update({
+      where: { id: document.id },
+      data: { status: "DRAFT", publishedAt: dates.publishedAt, archivedAt: dates.archivedAt },
+    });
+    await syncDocumentIndexSafe(document.id, input.user.id);
+    await writeAuditLog({
+      actorId: input.user.id,
+      action: "DOCUMENT_DRAFT",
+      entityType: "Document",
+      entityId: document.id,
+      payload: { bulk: true },
+    });
+    return "updated";
   }
   if (input.action === "archive") {
     if (document.status === "ARCHIVED") {

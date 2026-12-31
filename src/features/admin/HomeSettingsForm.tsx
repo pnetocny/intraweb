@@ -135,6 +135,18 @@ export function HomeSettingsForm({ initial }: { initial: AdminHomeSettingsData }
         idPrefix="home-hero"
       />
 
+      <p className="text-[length:13px] text-[var(--text-muted)]">
+        Chcete nastavit header obrázek i pro další sekce hlavního menu (Aktuality, Stránky, Dokumenty, Lidé, Docházka,
+        Kalendář, Merch…)?{" "}
+        <Link
+          href="/nastaveni/vzhled#hlavicky-sekci"
+          className="font-semibold text-[var(--brand-primary)] underline-offset-4 hover:underline"
+        >
+          Otevřít nastavení úvodních obrázků sekcí ve Vzhledu
+        </Link>
+        .
+      </p>
+
       <section className="flex flex-col gap-4 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface-raised)] p-4">
         <h2 className="text-[length:16px] font-semibold text-[var(--text-primary)]">Poslední aktuality na Domů</h2>
         <div className="flex max-w-xs flex-col gap-1.5">

@@ -126,12 +126,13 @@ describe("URL validátor, kotvy nadpisů a chytrý výběr cíle rychlých odkaz
     expect(isSafeLinkUrl("/\\evil.com")).toBe(false);
   });
 
-  it("extractPageOutline generuje deterministická a unikátní id pro H2/H3/H4 včetně češtiny a duplicit", () => {
+  it("extractPageOutline generuje deterministická a unikátní id pouze pro H1/H2/H3 včetně češtiny a duplicit a vynechá H4", () => {
     const body = [
+      { id: "h0", type: "heading", props: { level: 1 }, content: [{ type: "text", text: "Úvod kapitoly" }] },
       { id: "h1", type: "heading", props: { level: 2 }, content: [{ type: "text", text: "Příliš žluťoučký kůň" }] },
       { id: "h2", type: "heading", props: { level: 3 }, content: [{ type: "text", text: "Sekce" }] },
       { id: "h3", type: "heading", props: { level: 3 }, content: [{ type: "text", text: "Sekce" }] },
-      { id: "h4", type: "heading", props: { level: 4 }, content: [{ type: "text", text: "Sekce 2" }] },
+      { id: "h4", type: "heading", props: { level: 4 }, content: [{ type: "text", text: "Podsekce H4 mimo obsah" }] },
       { id: "h5", type: "heading", props: { level: 2 }, content: [{ type: "text", text: "???" }] },
       { id: "h6", type: "heading", props: { level: 2 }, content: [{ type: "text", text: "???" }] },
     ];
@@ -140,10 +141,10 @@ describe("URL validátor, kotvy nadpisů a chytrý výběr cíle rychlých odkaz
     const second = extractPageOutline(body);
     expect(first).toEqual(second);
     expect(first).toEqual([
+      { id: "uvod-kapitoly", text: "Úvod kapitoly", level: 1 },
       { id: "prilis-zlutoucky-kun", text: "Příliš žluťoučký kůň", level: 2 },
       { id: "sekce", text: "Sekce", level: 3 },
       { id: "sekce-2", text: "Sekce", level: 3 },
-      { id: "sekce-2-2", text: "Sekce 2", level: 4 },
       { id: "nadpis", text: "???", level: 2 },
       { id: "nadpis-2", text: "???", level: 2 },
     ]);

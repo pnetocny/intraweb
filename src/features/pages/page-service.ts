@@ -12,6 +12,7 @@ import {
   type HeroPosition,
 } from "@/lib/hero-config";
 import { slugifyTitle } from "@/lib/slug";
+import { syncPageIndexSafe } from "@/lib/rag/lifecycle";
 import type { CurrentUser } from "@/lib/current-user";
 import type { Prisma } from "@/generated/prisma/client";
 import { isUuid } from "@/lib/uuid";
@@ -368,6 +369,8 @@ function parsePageHeroFields(input: {
   heroHeightPx?: unknown;
   heroPosition?: unknown;
   heroAlt?: unknown;
+  heroTitle?: unknown;
+  heroSubtitle?: unknown;
 }):
   | {
       ok: true;
@@ -375,6 +378,8 @@ function parsePageHeroFields(input: {
       heroHeightPx?: number | null;
       heroPosition?: HeroPosition | null;
       heroAlt?: string | null;
+      heroTitle?: string | null;
+      heroSubtitle?: string | null;
     }
   | { ok: false; issue: PageWriteIssue } {
   let heroMediaId: string | null | undefined;
@@ -415,7 +420,17 @@ function parsePageHeroFields(input: {
     heroAlt = sanitizeHeroText(input.heroAlt, 240);
   }
 
-  return { ok: true, heroMediaId, heroHeightPx, heroPosition, heroAlt };
+  let heroTitle: string | null | undefined;
+  if (input.heroTitle !== undefined) {
+    heroTitle = sanitizeHeroText(input.heroTitle, 120);
+  }
+
+  let heroSubtitle: string | null | undefined;
+  if (input.heroSubtitle !== undefined) {
+    heroSubtitle = sanitizeHeroText(input.heroSubtitle, 240);
+  }
+
+  return { ok: true, heroMediaId, heroHeightPx, heroPosition, heroAlt, heroTitle, heroSubtitle };
 }
 
 export async function createPage(input: {
@@ -431,6 +446,8 @@ export async function createPage(input: {
   heroHeightPx?: unknown;
   heroPosition?: unknown;
   heroAlt?: unknown;
+  heroTitle?: unknown;
+  heroSubtitle?: unknown;
 }) {
   const body = parseBlockNoteBody(input.body) ?? EMPTY_BLOCKNOTE_BODY;
   const validation = validateBlockNoteContent(body);
@@ -451,6 +468,8 @@ export async function createPage(input: {
     heroHeightPx: input.heroHeightPx,
     heroPosition: input.heroPosition,
     heroAlt: input.heroAlt,
+    heroTitle: input.heroTitle,
+    heroSubtitle: input.heroSubtitle,
   });
   if (!heroParsed.ok) {
     return heroParsed;
@@ -469,6 +488,8 @@ export async function createPage(input: {
       heroHeightPx: heroParsed.heroHeightPx ?? null,
       heroPosition: heroParsed.heroPosition ?? null,
       heroAlt: heroParsed.heroAlt ?? null,
+      heroTitle: heroParsed.heroTitle ?? null,
+      heroSubtitle: heroParsed.heroSubtitle ?? null,
     },
   });
   const mediaResult = await validateAndAttachBodyMedia({
@@ -487,6 +508,7 @@ export async function createPage(input: {
       entityType: "PAGE",
       entityId: page.id,
       mediaIds: [heroParsed.heroMediaId],
+      expectedKind: "IMAGE",
     });
     if (!heroAttach.ok) {
       await prisma.page.delete({ where: { id: page.id } });
@@ -518,6 +540,8 @@ export async function updatePage(input: {
   heroHeightPx?: unknown;
   heroPosition?: unknown;
   heroAlt?: unknown;
+  heroTitle?: unknown;
+  heroSubtitle?: unknown;
 }) {
   if (!isUuid(input.id)) {
     return { ok: false as const, issue: "not_found" as const };
@@ -579,6 +603,8 @@ export async function updatePage(input: {
     heroHeightPx: input.heroHeightPx,
     heroPosition: input.heroPosition,
     heroAlt: input.heroAlt,
+    heroTitle: input.heroTitle,
+    heroSubtitle: input.heroSubtitle,
   });
   if (!heroParsed.ok) {
     return heroParsed;
@@ -589,6 +615,7 @@ export async function updatePage(input: {
       entityType: "PAGE",
       entityId: page.id,
       mediaIds: [heroParsed.heroMediaId],
+      expectedKind: "IMAGE",
     });
     if (!heroAttach.ok) {
       return { ok: false as const, issue: heroAttach.issue };
@@ -623,6 +650,8 @@ export async function updatePage(input: {
         heroHeightPx: heroParsed.heroHeightPx !== undefined ? heroParsed.heroHeightPx : page.heroHeightPx,
         heroPosition: heroParsed.heroPosition !== undefined ? heroParsed.heroPosition : page.heroPosition,
         heroAlt: heroParsed.heroAlt !== undefined ? heroParsed.heroAlt : page.heroAlt,
+        heroTitle: heroParsed.heroTitle !== undefined ? heroParsed.heroTitle : page.heroTitle,
+        heroSubtitle: heroParsed.heroSubtitle !== undefined ? heroParsed.heroSubtitle : page.heroSubtitle,
         publishedAt: dates.publishedAt,
         archivedAt: dates.archivedAt,
       },
@@ -653,6 +682,7 @@ export async function updatePage(input: {
   if (input.groupIds) {
     await replaceAudience("PAGE", page.id, input.groupIds);
   }
+  await syncPageIndexSafe(updated.id, input.user.id);
   return { ok: true as const, page: { ...updated, sortOrder: finalSortOrder } };
 }
 

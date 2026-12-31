@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { PageHeader } from "@/components/shared/PageHeader";
+import { SectionHeroBanner } from "@/components/shared/SectionHeroBanner";
 import { requireEnabledModule, requirePortalUser } from "@/lib/portal-access";
 import { listReaderDocuments } from "@/features/documents/document-service";
 import { DocumentLibrary, DocumentsManageLink } from "@/features/documents/DocumentLibrary";
@@ -59,6 +60,7 @@ export default async function DocumentsPage({
 
   return (
     <div className="min-w-0">
+      <SectionHeroBanner sectionKey="documents" />
       <PageHeader
         title="Dokumenty"
         description="Knihovna směrnic, šablon a provozních podkladů. Stažení probíhá přes autorizované API."

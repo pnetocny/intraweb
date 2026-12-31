@@ -4,7 +4,7 @@ import { isErrorResponse, requireModule, requireUser } from "@/lib/require-user"
 import { requireEditorAction } from "@/lib/require-editor";
 import { hasEditorPermission } from "@/lib/permissions";
 import { getManagedDocument, softDeleteDocument, updateDocument } from "@/features/documents/document-service";
-import { revalidateManageSurfaces } from "@/lib/revalidate-portal";
+import { revalidateDocumentSurfaces } from "@/lib/revalidate-portal";
 
 export async function GET(req: Request, context: { params: Promise<{ id: string }> }) {
   const user = await requireUser(req);
@@ -94,7 +94,7 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
   }
   const { storagePath: _storagePath, ...publicDocument } = updated.document;
   void _storagePath;
-  revalidateManageSurfaces();
+  revalidateDocumentSurfaces();
   return apiSuccess({ data: publicDocument }, { cacheControl: NO_STORE_CACHE });
 }
 
@@ -116,5 +116,6 @@ export async function DELETE(req: Request, context: { params: Promise<{ id: stri
   if (!deleted) {
     return apiError("NOT_FOUND");
   }
+  revalidateDocumentSurfaces();
   return apiSuccess({ data: { id } }, { cacheControl: NO_STORE_CACHE });
 }

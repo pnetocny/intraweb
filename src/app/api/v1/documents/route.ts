@@ -3,6 +3,9 @@ import { isErrorResponse, requireModule, requireUser } from "@/lib/require-user"
 import { requireEditorAction } from "@/lib/require-editor";
 import { createDocumentFromUpload, listManagedDocuments, listReaderDocuments } from "@/features/documents/document-service";
 import { hasEditorPermission } from "@/lib/permissions";
+import { getMaxUploadBytes, getMaxUploadMb } from "@/lib/uploads";
+import { revalidateDocumentSurfaces } from "@/lib/revalidate-portal";
+import { isUuid } from "@/lib/uuid";
 
 function parseList(value: FormDataEntryValue | null): string[] {
   if (typeof value !== "string" || !value.trim()) {
@@ -55,14 +58,41 @@ export async function POST(req: Request) {
     return permission;
   }
 
-  const form = await req.formData();
+  let form: FormData;
+  try {
+    form = await req.formData();
+  } catch {
+    return apiError("VALIDATION_ERROR", {
+      message: `Soubor se nepodařilo přečíst. Zkontrolujte, zda nepřekračuje limit ${getMaxUploadMb()} MB.`,
+      details: [{ field: "file", issue: "invalid_form_data" }],
+    });
+  }
+
   const file = form.get("file");
   if (!(file instanceof File)) {
-    return apiError("VALIDATION_ERROR", { details: [{ field: "file", issue: "required" }] });
+    return apiError("VALIDATION_ERROR", {
+      message: "Vyberte soubor PDF, DOCX, XLSX nebo TXT.",
+      details: [{ field: "file", issue: "required" }],
+    });
   }
-  const categoryId = String(form.get("categoryId") ?? "");
-  if (!categoryId) {
-    return apiError("VALIDATION_ERROR", { details: [{ field: "categoryId", issue: "required" }] });
+  if (file.size === 0) {
+    return apiError("VALIDATION_ERROR", {
+      message: "Soubor je prázdný.",
+      details: [{ field: "file", issue: "empty_file" }],
+    });
+  }
+  if (file.size > getMaxUploadBytes()) {
+    return apiError("VALIDATION_ERROR", {
+      message: `Soubor překračuje povolený limit velikosti (${getMaxUploadMb()} MB).`,
+      details: [{ field: "file", issue: "file_too_large" }],
+    });
+  }
+  const categoryId = String(form.get("categoryId") ?? "").trim();
+  if (!categoryId || !isUuid(categoryId)) {
+    return apiError("VALIDATION_ERROR", {
+      message: "Vyberte platnou kategorii dokumentu.",
+      details: [{ field: "categoryId", issue: "required" }],
+    });
   }
 
   const publish = String(form.get("publish") ?? "") === "true";
@@ -86,9 +116,19 @@ export async function POST(req: Request) {
   });
 
   if (!created.ok) {
-    return apiError("VALIDATION_ERROR", { details: created.errors });
+    const firstIssue = created.errors[0]?.issue;
+    const message =
+      firstIssue === "file_too_large"
+        ? `Soubor překračuje povolený limit velikosti (${getMaxUploadMb()} MB).`
+        : firstIssue === "unsupported_extension" || firstIssue === "unsupported_mime" || firstIssue === "content_mismatch"
+          ? "Povolené jsou pouze soubory PDF, DOCX, XLSX a TXT s odpovídajícím obsahem."
+          : firstIssue === "max_tags"
+            ? "Na dokument lze přiřadit nejvýše 5 štítků."
+            : "Dokument se nepodařilo ověřit.";
+    return apiError("VALIDATION_ERROR", { message, details: created.errors });
   }
   const { storagePath: _storagePath, ...publicDocument } = created.document;
   void _storagePath;
+  revalidateDocumentSurfaces();
   return apiSuccess({ data: publicDocument }, { status: 201, cacheControl: NO_STORE_CACHE });
 }

@@ -58,11 +58,16 @@ export async function buildDocumentsCsv(input: {
   trash?: boolean;
   status?: string;
   query?: string;
+  ids?: string[];
 }): Promise<string> {
   const documents = await listManagedDocuments(input.user, { trash: input.trash === true });
+  const idSet = input.ids ? new Set(input.ids.map((id) => id.toLowerCase())) : null;
   const query = input.query?.trim().toLocaleLowerCase("cs-CZ") ?? "";
   const rows = documents
     .filter((document) => {
+      if (idSet && !idSet.has(document.id.toLowerCase())) {
+        return false;
+      }
       if (input.status && document.status !== input.status) {
         return false;
       }

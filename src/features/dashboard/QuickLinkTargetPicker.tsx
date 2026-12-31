@@ -18,7 +18,7 @@ import {
 type HeadingOption = {
   id: string;
   text: string;
-  level: 2 | 3 | 4;
+  level: 1 | 2 | 3;
 };
 
 type PageTargetOption = {
@@ -62,11 +62,11 @@ const EMPTY_TARGETS: TargetsPayload = {
   enabledModules: { news: true, documents: true },
 };
 
-function headingIndentPrefix(level: 2 | 3 | 4): string {
-  if (level === 4) {
+function headingIndentPrefix(level: 1 | 2 | 3): string {
+  if (level === 3) {
     return "—— ";
   }
-  if (level === 3) {
+  if (level === 2) {
     return "— ";
   }
   return "";
@@ -350,7 +350,7 @@ export function QuickLinkTargetPicker({
               </select>
               {selectedPage.headings.length === 0 ? (
                 <p className="text-[length:12px] text-[var(--text-muted)]">
-                  Tato stránka neobsahuje žádné podnadpisy H2–H4 pro přímý skok na kotvu.
+                  Tato stránka neobsahuje žádné nadpisy H1–H3 pro přímý skok na kotvu.
                 </p>
               ) : null}
             </div>

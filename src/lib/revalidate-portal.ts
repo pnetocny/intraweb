@@ -97,6 +97,32 @@ export function revalidateMerchSurfaces(): void {
   safeRevalidate("/sprava/merch/[id]", "page");
 }
 
+export function revalidateDocumentSurfaces(): void {
+  safeRevalidate("/");
+  safeRevalidate("/dokumenty");
+  safeRevalidate("/sprava/dokumenty");
+}
+
 export function revalidateAuditSurfaces(): void {
   safeRevalidate("/nastaveni/audit");
+}
+
+export function revalidateSectionHeroSurfaces(href?: string): void {
+  safeRevalidate("/nastaveni/vzhled");
+  safeRevalidate("/nastaveni/domov");
+  if (href) {
+    safeRevalidate(href);
+    return;
+  }
+  safeRevalidate("/aktuality");
+  safeRevalidate("/stranky");
+  safeRevalidate("/dokumenty");
+  safeRevalidate("/formulare");
+  safeRevalidate("/lide");
+  safeRevalidate("/lide/organizace");
+  safeRevalidate("/dochazka");
+  safeRevalidate("/kalendar");
+  safeRevalidate("/merch");
+  safeRevalidate("/asistent");
+  safeRevalidate("/napoveda");
 }

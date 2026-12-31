@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { PageHeader } from "@/components/shared/PageHeader";
+import { SectionHeroBanner } from "@/components/shared/SectionHeroBanner";
 import { buttonVariants } from "@/components/ui/button";
 import { requireEnabledModule, requirePortalUser } from "@/lib/portal-access";
 import { PeopleDirectory, type PeopleCard } from "@/features/people/PeopleDirectory";
@@ -116,6 +117,7 @@ export default async function PeoplePage({
 
   return (
     <div className="min-w-0">
+      <SectionHeroBanner sectionKey="people" />
       <PageHeader title="Lidé" description="Adresář kolegů s divizí, týmem, pobočkou a kontaktem." />
       <Suspense fallback={null}>
         <PeopleViewToggle defaultView={defaultView} currentView={view} />

@@ -19,11 +19,13 @@ import {
 } from "@/features/news/article-read-service";
 import { normalizeSiblingSortOrders } from "@/features/pages/page-service";
 import { GET as homeSettingsGet, PATCH as homeSettingsPatch } from "@/app/api/v1/admin/home-settings/route";
+import { GET as sectionHeroesGet, PATCH as sectionHeroesPatch } from "@/app/api/v1/admin/section-heroes/route";
 import { GET as newsSettingsGet, PATCH as newsSettingsPatch } from "@/app/api/v1/admin/news-settings/route";
+import { SECTION_HERO_KEYS, getSectionHeroMeta } from "@/lib/section-hero-config";
 import { POST as mediaUploadRoute } from "@/app/api/v1/media/route";
 import { GET as mediaDownloadRoute } from "@/app/api/v1/media/[id]/route";
 import { POST as pagesPostRoute } from "@/app/api/v1/pages/route";
-import { PATCH as pagesPatchRoute } from "@/app/api/v1/pages/[id]/route";
+import { GET as pagesGetRoute, PATCH as pagesPatchRoute } from "@/app/api/v1/pages/[id]/route";
 import { POST as articleReadPost, DELETE as articleReadDelete } from "@/app/api/v1/articles/[id]/read/route";
 import { GET as meGetRoute, PATCH as mePatchRoute } from "@/app/api/v1/me/route";
 
@@ -434,6 +436,330 @@ describe("Hero obrázek stránky — validace a fail-closed ABAC", () => {
       { params: Promise.resolve({ id: uploaded.data.id }) },
     );
     expect(t3Media.status).toBe(404);
+  });
+
+  it("rozcestník (isHub) ukládá heroTitle a heroSubtitle stejně jako Domů, respektuje ABAC a dovolí banner odebrat", async () => {
+    const admin = await loadIdentity("t5@intraweb.local");
+    const t1 = await loadIdentity("t1@intraweb.local");
+    const t3 = await loadIdentity("t3@intraweb.local");
+    const zlinGroup = await prisma.groupDefinition.findUnique({
+      where: { category_code: { category: "location", code: "ZLIN_ZA_DVOREM" } },
+    });
+    if (!zlinGroup) {
+      throw new Error("Chybí skupina ZLIN_ZA_DVOREM.");
+    }
+
+    authState.user = admin;
+    const uploadRes = await mediaUploadRoute(
+      new Request("http://localhost:3001/api/v1/media", {
+        method: "POST",
+        body: pngFormData("PAGE"),
+      }),
+    );
+    expect(uploadRes.status).toBe(201);
+    const uploaded = (await uploadRes.json()) as { data: { id: string } };
+    createdMediaIds.push(uploaded.data.id);
+
+    const createdRes = await pagesPostRoute(
+      new Request("http://localhost:3001/api/v1/pages", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: `${TEST_PAGE_PREFIX}rozcestnik-benefity`,
+          body: [{ type: "paragraph", content: [{ type: "text", text: "Úvod rozcestníku", styles: {} }] }],
+          groupIds: [zlinGroup.id],
+          isHub: true,
+          heroMediaId: uploaded.data.id,
+          heroHeightPx: 240,
+          heroPosition: "top",
+          heroAlt: "  Banner rozcestníku  ",
+          heroTitle: "  Firemní benefity  ",
+          heroSubtitle: "  Přehled všech výhod pro zaměstnance  ",
+        }),
+      }),
+    );
+    expect(createdRes.status).toBe(201);
+    const createdBody = (await createdRes.json()) as {
+      data: {
+        id: string;
+        isHub: boolean;
+        heroMediaId: string | null;
+        heroHeightPx: number | null;
+        heroPosition: string | null;
+        heroAlt: string | null;
+        heroTitle: string | null;
+        heroSubtitle: string | null;
+      };
+    };
+    createdPageIds.push(createdBody.data.id);
+    expect(createdBody.data.isHub).toBe(true);
+    expect(createdBody.data.heroMediaId).toBe(uploaded.data.id);
+    expect(createdBody.data.heroHeightPx).toBe(240);
+    expect(createdBody.data.heroPosition).toBe("top");
+    expect(createdBody.data.heroAlt).toBe("Banner rozcestníku");
+    expect(createdBody.data.heroTitle).toBe("Firemní benefity");
+    expect(createdBody.data.heroSubtitle).toBe("Přehled všech výhod pro zaměstnance");
+
+    // Publikace rozcestníku
+    const publishRes = await pagesPatchRoute(
+      new Request(`http://localhost:3001/api/v1/pages/${createdBody.data.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: "PUBLISHED" }),
+      }),
+      { params: Promise.resolve({ id: createdBody.data.id }) },
+    );
+    expect(publishRes.status).toBe(200);
+
+    // T1 (Zlín) vidí rozcestník včetně heroTitle/heroSubtitle i jeho media obrázek
+    authState.user = t1;
+    const t1PageRes = await pagesGetRoute(
+      new Request(`http://localhost:3001/api/v1/pages/${createdBody.data.id}`),
+      { params: Promise.resolve({ id: createdBody.data.id }) },
+    );
+    expect(t1PageRes.status).toBe(200);
+    const t1PageBody = (await t1PageRes.json()) as {
+      data: { heroTitle: string | null; heroSubtitle: string | null; heroMediaId: string | null };
+    };
+    expect(t1PageBody.data.heroMediaId).toBe(uploaded.data.id);
+    expect(t1PageBody.data.heroTitle).toBe("Firemní benefity");
+    expect(t1PageBody.data.heroSubtitle).toBe("Přehled všech výhod pro zaměstnance");
+
+    const t1Media = await mediaDownloadRoute(
+      new Request(`http://localhost:3001/api/v1/media/${uploaded.data.id}`),
+      { params: Promise.resolve({ id: uploaded.data.id }) },
+    );
+    expect(t1Media.status).toBe(200);
+
+    // T3 (Brno) nesmí vidět rozcestník ani jeho hero obrázek
+    authState.user = t3;
+    const t3PageRes = await pagesGetRoute(
+      new Request(`http://localhost:3001/api/v1/pages/${createdBody.data.id}`),
+      { params: Promise.resolve({ id: createdBody.data.id }) },
+    );
+    expect(t3PageRes.status).toBe(404);
+
+    // ADMIN může hero banner odebrat (vynulovat pole)
+    authState.user = admin;
+    const clearRes = await pagesPatchRoute(
+      new Request(`http://localhost:3001/api/v1/pages/${createdBody.data.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          heroMediaId: null,
+          heroHeightPx: null,
+          heroPosition: null,
+          heroAlt: null,
+          heroTitle: null,
+          heroSubtitle: null,
+        }),
+      }),
+      { params: Promise.resolve({ id: createdBody.data.id }) },
+    );
+    expect(clearRes.status).toBe(200);
+    const clearBody = (await clearRes.json()) as {
+      data: { heroMediaId: string | null; heroTitle: string | null; heroSubtitle: string | null };
+    };
+    expect(clearBody.data.heroMediaId).toBeNull();
+    expect(clearBody.data.heroTitle).toBeNull();
+    expect(clearBody.data.heroSubtitle).toBeNull();
+  });
+});
+
+describe("API /api/v1/admin/section-heroes — úvodní obrázky sekcí hlavního menu", () => {
+  it("vynucuje ADMIN RBAC, validuje vstupy, povolí stažení čtenáři a fail-closed skryje při vypnutí modulu či odebrání", async () => {
+    const t1 = await loadIdentity("t1@intraweb.local");
+    const t4 = await loadIdentity("t4@intraweb.local");
+    const t5 = await loadIdentity("t5@intraweb.local");
+    const merchMeta = getSectionHeroMeta("merch");
+
+    const originalSite = await prisma.siteSettings.findUnique({
+      where: { id: 1 },
+      select: { sectionHeroes: true },
+    });
+    const originalMerchModule = await prisma.moduleConfig.findUnique({
+      where: { moduleKey: "merch" },
+      select: { enabled: true },
+    });
+
+    try {
+      // Bez session -> 401
+      authState.user = null;
+      expect((await sectionHeroesGet(new Request("http://localhost:3001/api/v1/admin/section-heroes"))).status).toBe(
+        401,
+      );
+
+      // USER & EDITOR -> 403
+      for (const nonAdmin of [t1, t4]) {
+        authState.user = nonAdmin;
+        expect((await sectionHeroesGet(new Request("http://localhost:3001/api/v1/admin/section-heroes"))).status).toBe(
+          403,
+        );
+        expect(
+          (
+            await sectionHeroesPatch(
+              new Request("http://localhost:3001/api/v1/admin/section-heroes", {
+                method: "PATCH",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ sectionKey: "merch", heightPx: 240 }),
+              }),
+            )
+          ).status,
+        ).toBe(403);
+      }
+
+      // USER nesmí nahrát obrázek sekce
+      authState.user = t1;
+      expect(
+        (
+          await mediaUploadRoute(
+            new Request("http://localhost:3001/api/v1/media", {
+              method: "POST",
+              body: pngFormData("DASHBOARD_WIDGET", merchMeta.entityId),
+            }),
+          )
+        ).status,
+      ).toBe(403);
+
+      // ADMIN vidí všechny sekce hlavního menu
+      authState.user = t5;
+      const listRes = await sectionHeroesGet(new Request("http://localhost:3001/api/v1/admin/section-heroes"));
+      expect(listRes.status).toBe(200);
+      const listBody = (await listRes.json()) as { data: Array<{ key: string }> };
+      expect(listBody.data.map((item) => item.key)).toEqual([...SECTION_HERO_KEYS]);
+
+      // Neplatný sectionKey i výška -> 422
+      expect(
+        (
+          await sectionHeroesPatch(
+            new Request("http://localhost:3001/api/v1/admin/section-heroes", {
+              method: "PATCH",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ sectionKey: "neexistuje", heightPx: 240 }),
+            }),
+          )
+        ).status,
+      ).toBe(422);
+      expect(
+        (
+          await sectionHeroesPatch(
+            new Request("http://localhost:3001/api/v1/admin/section-heroes", {
+              method: "PATCH",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ sectionKey: "merch", heightPx: 119 }),
+            }),
+          )
+        ).status,
+      ).toBe(422);
+
+      // ADMIN nahraje obrázek pro Merch a uloží s nadpisem i podnadpisem
+      const uploadRes = await mediaUploadRoute(
+        new Request("http://localhost:3001/api/v1/media", {
+          method: "POST",
+          body: pngFormData("DASHBOARD_WIDGET", merchMeta.entityId),
+        }),
+      );
+      expect(uploadRes.status).toBe(201);
+      const uploaded = (await uploadRes.json()) as { data: { id: string } };
+      createdMediaIds.push(uploaded.data.id);
+
+      const saveRes = await sectionHeroesPatch(
+        new Request("http://localhost:3001/api/v1/admin/section-heroes", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            sectionKey: "merch",
+            mediaId: uploaded.data.id,
+            heightPx: 260,
+            position: "top",
+            alt: "  Firemní merch banner  ",
+            title: "  Nová kolekce merche  ",
+            subtitle: "  Objednávejte za zaměstnanecké kredity  ",
+          }),
+        }),
+      );
+      expect(saveRes.status).toBe(200);
+      const savedBody = (await saveRes.json()) as {
+        data: {
+          key: string;
+          mediaId: string | null;
+          url: string | null;
+          heightPx: number;
+          position: string;
+          alt: string | null;
+          title: string | null;
+          subtitle: string | null;
+        };
+      };
+      expect(savedBody.data.mediaId).toBe(uploaded.data.id);
+      expect(savedBody.data.url).toBe(`/api/v1/media/${uploaded.data.id}`);
+      expect(savedBody.data.heightPx).toBe(260);
+      expect(savedBody.data.position).toBe("top");
+      expect(savedBody.data.alt).toBe("Firemní merch banner");
+      expect(savedBody.data.title).toBe("Nová kolekce merche");
+      expect(savedBody.data.subtitle).toBe("Objednávejte za zaměstnanecké kredity");
+
+      // Bez session -> 401
+      authState.user = null;
+      expect(
+        (
+          await mediaDownloadRoute(new Request(`http://localhost:3001/api/v1/media/${uploaded.data.id}`), {
+            params: Promise.resolve({ id: uploaded.data.id }),
+          })
+        ).status,
+      ).toBe(401);
+
+      // Čtenář T1 -> 200 s bezpečnostními hlavičkami
+      authState.user = t1;
+      const t1Media = await mediaDownloadRoute(new Request(`http://localhost:3001/api/v1/media/${uploaded.data.id}`), {
+        params: Promise.resolve({ id: uploaded.data.id }),
+      });
+      expect(t1Media.status).toBe(200);
+      expect(t1Media.headers.get("X-Content-Type-Options")).toBe("nosniff");
+      expect(t1Media.headers.get("Content-Security-Policy")).toBe("default-src 'none'; sandbox");
+      expect(t1Media.headers.get("Cache-Control")).toBe("private, no-store");
+
+      // Vypnutý modul merch -> 404 fail-closed i pro stažení obrázku
+      await prisma.moduleConfig.update({ where: { moduleKey: "merch" }, data: { enabled: false } });
+      const disabledMedia = await mediaDownloadRoute(
+        new Request(`http://localhost:3001/api/v1/media/${uploaded.data.id}`),
+        { params: Promise.resolve({ id: uploaded.data.id }) },
+      );
+      expect(disabledMedia.status).toBe(404);
+      await prisma.moduleConfig.update({
+        where: { moduleKey: "merch" },
+        data: { enabled: originalMerchModule?.enabled ?? true },
+      });
+
+      // ADMIN banner odebere -> pro T1 už není aktivní (404)
+      authState.user = t5;
+      const clearRes = await sectionHeroesPatch(
+        new Request("http://localhost:3001/api/v1/admin/section-heroes", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ sectionKey: "merch", mediaId: null }),
+        }),
+      );
+      expect(clearRes.status).toBe(200);
+
+      authState.user = t1;
+      const afterClearMedia = await mediaDownloadRoute(
+        new Request(`http://localhost:3001/api/v1/media/${uploaded.data.id}`),
+        { params: Promise.resolve({ id: uploaded.data.id }) },
+      );
+      expect(afterClearMedia.status).toBe(404);
+    } finally {
+      await prisma.siteSettings.update({
+        where: { id: 1 },
+        data: { sectionHeroes: (originalSite?.sectionHeroes ?? {}) as object },
+      });
+      if (originalMerchModule) {
+        await prisma.moduleConfig.update({
+          where: { moduleKey: "merch" },
+          data: { enabled: originalMerchModule.enabled },
+        });
+      }
+    }
   });
 });
 

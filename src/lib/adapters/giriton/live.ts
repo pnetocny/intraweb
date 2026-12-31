@@ -2,6 +2,7 @@ import { pragueTodayIsoDate } from "@/lib/prague-time";
 import type { AttendanceMonth, AttendanceStatus, AttendanceToday, GiritonAdapter } from "@/lib/adapters/giriton/types";
 
 const LIVE_TIMEOUT_MS = 5000;
+const RETRY_DELAY_MS = 200;
 
 export class GiritonLiveConfigError extends Error {
   constructor(message: string) {
@@ -44,16 +45,30 @@ function asStatus(value: unknown): AttendanceStatus {
   return "UNKNOWN";
 }
 
-async function giritonGet(path: string): Promise<unknown> {
-  const config = readGiritonLiveConfig();
-  const response = await fetch(`${config.baseUrl}${path}`, {
+function isRetryableNetworkTimeout(error: unknown): boolean {
+  if (!(error instanceof Error)) {
+    return false;
+  }
+  const text = `${error.name} ${error.message}`.toLowerCase();
+  return (
+    text.includes("aborterror") ||
+    text.includes("timeouterror") ||
+    text.includes("timed out") ||
+    text.includes("etimedout") ||
+    text.includes("econnreset") ||
+    text.includes("fetch failed")
+  );
+}
+
+async function fetchOnce(url: string, token: string, timeoutMs: number): Promise<unknown> {
+  const response = await fetch(url, {
     method: "GET",
     redirect: "manual",
     headers: {
       Accept: "application/json",
-      Authorization: `Bearer ${config.token}`,
+      Authorization: `Bearer ${token}`,
     },
-    signal: AbortSignal.timeout(config.timeoutMs),
+    signal: AbortSignal.timeout(timeoutMs),
   });
   if (response.status >= 300 && response.status < 400) {
     throw new Error("Giriton odpověď nesmí přesměrovávat.");
@@ -62,6 +77,23 @@ async function giritonGet(path: string): Promise<unknown> {
     throw new Error(`Giriton vrátil HTTP ${response.status}.`);
   }
   return response.json() as Promise<unknown>;
+}
+
+async function giritonGet(path: string): Promise<unknown> {
+  const config = readGiritonLiveConfig();
+  const url = `${config.baseUrl}${path}`;
+  try {
+    return await fetchOnce(url, config.token, config.timeoutMs);
+  } catch (error) {
+    if (!isRetryableNetworkTimeout(error)) {
+      throw error;
+    }
+    const delayMs = Number(process.env.GIRITON_RETRY_DELAY_MS ?? RETRY_DELAY_MS);
+    if (Number.isFinite(delayMs) && delayMs > 0) {
+      await new Promise((resolve) => setTimeout(resolve, Math.min(delayMs, 1000)));
+    }
+    return fetchOnce(url, config.token, config.timeoutMs);
+  }
 }
 
 function mapToday(employeeExternalId: string, payload: unknown): AttendanceToday {

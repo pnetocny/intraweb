@@ -2,7 +2,7 @@ import path from "node:path";
 import { prisma } from "@/lib/db";
 import { loadAudienceMap } from "@/lib/audience";
 import { canPreviewContent, canReadPublishedContent } from "@/lib/content-access";
-import { isModuleEnabled } from "@/lib/modules";
+import { isModuleEnabled, isPagesModuleEnabled } from "@/lib/modules";
 import { hasEditorPermission, type AccessGroup, type AccessUser } from "@/lib/permissions";
 import { writeAuditLog } from "@/lib/audit";
 import {
@@ -23,7 +23,42 @@ import { MAX_VIDEO_DURATION_SECONDS, probeVideoDurationSeconds } from "@/lib/vid
 import { extractMediaIdsFromBody, type BlockNoteBlock } from "@/lib/blocknote-content";
 import type { CurrentUser } from "@/lib/current-user";
 import { HOME_HERO_ENTITY_ID } from "@/lib/hero-config";
+import { getSectionHeroByEntityId, type SectionHeroMeta } from "@/lib/section-hero-config";
 import { isUuid } from "@/lib/uuid";
+
+async function isSectionHeroActiveForUser(input: {
+  section: SectionHeroMeta;
+  assetId: string;
+  user: CurrentUser;
+}): Promise<boolean> {
+  const enabled =
+    input.section.key === "pages"
+      ? await isPagesModuleEnabled()
+      : input.section.moduleKey
+        ? await isModuleEnabled(input.section.moduleKey)
+        : true;
+  if (!enabled) {
+    return false;
+  }
+  const settings = await prisma.siteSettings.findUnique({
+    where: { id: 1 },
+    select: { sectionHeroes: true },
+  });
+  const heroes =
+    settings?.sectionHeroes && typeof settings.sectionHeroes === "object" && !Array.isArray(settings.sectionHeroes)
+      ? (settings.sectionHeroes as Record<string, unknown>)
+      : {};
+  const entry = heroes[input.section.key];
+  const activeMediaId =
+    entry && typeof entry === "object" && !Array.isArray(entry)
+      ? (entry as Record<string, unknown>).mediaId
+      : null;
+  const isActiveHero = typeof activeMediaId === "string" && activeMediaId === input.assetId;
+  if (!isActiveHero && input.user.role !== "ADMIN") {
+    return false;
+  }
+  return true;
+}
 
 export type MediaEntityType = "ARTICLE" | "PAGE" | "FORM" | "DASHBOARD_WIDGET";
 
@@ -158,18 +193,33 @@ async function loadMediaEntityContext(entityType: MediaEntityType, entityId: str
   }
 
   if (entityType === "DASHBOARD_WIDGET") {
-    if (entityId !== HOME_HERO_ENTITY_ID) {
+    if (entityId === HOME_HERO_ENTITY_ID) {
+      const [moduleEnabled, settings] = await Promise.all([
+        isModuleEnabled("dashboard"),
+        prisma.siteSettings.findUnique({ where: { id: 1 }, select: { homeHeroMediaId: true } }),
+      ]);
+      return {
+        status: settings?.homeHeroMediaId ? "PUBLISHED" : "DRAFT",
+        targetGroups: [],
+        moduleEnabled,
+        moduleKey: "dashboard",
+      };
+    }
+    const section = getSectionHeroByEntityId(entityId);
+    if (!section) {
       return null;
     }
-    const [moduleEnabled, settings] = await Promise.all([
-      isModuleEnabled("dashboard"),
-      prisma.siteSettings.findUnique({ where: { id: 1 }, select: { homeHeroMediaId: true } }),
-    ]);
+    const enabled =
+      section.key === "pages"
+        ? await isPagesModuleEnabled()
+        : section.moduleKey
+          ? await isModuleEnabled(section.moduleKey)
+          : true;
     return {
-      status: settings?.homeHeroMediaId ? "PUBLISHED" : "DRAFT",
+      status: "PUBLISHED",
       targetGroups: [],
-      moduleEnabled,
-      moduleKey: "dashboard",
+      moduleEnabled: enabled,
+      moduleKey: section.moduleKey ?? "dashboard",
     };
   }
 
@@ -230,14 +280,28 @@ export async function uploadMediaImage(input: {
       if (input.user.role !== "ADMIN") {
         return { ok: false, code: "FORBIDDEN" };
       }
-      if (input.entityId !== HOME_HERO_ENTITY_ID) {
-        return { ok: false, code: "NOT_FOUND" };
+      if (input.entityId === HOME_HERO_ENTITY_ID) {
+        const enabled = await isModuleEnabled("dashboard");
+        if (!enabled) {
+          return { ok: false, code: "MODULE_DISABLED" };
+        }
+        boundEntityId = null;
+      } else {
+        const section = getSectionHeroByEntityId(input.entityId);
+        if (!section) {
+          return { ok: false, code: "NOT_FOUND" };
+        }
+        const enabled =
+          section.key === "pages"
+            ? await isPagesModuleEnabled()
+            : section.moduleKey
+              ? await isModuleEnabled(section.moduleKey)
+              : true;
+        if (!enabled) {
+          return { ok: false, code: "MODULE_DISABLED" };
+        }
+        boundEntityId = null;
       }
-      const enabled = await isModuleEnabled("dashboard");
-      if (!enabled) {
-        return { ok: false, code: "MODULE_DISABLED" };
-      }
-      boundEntityId = null;
     } else {
       const entity = await loadMediaEntityContext(boundEntityType, input.entityId);
       if (!entity) {
@@ -524,6 +588,9 @@ export async function getAuthorizedMediaFile(input: {
     return null;
   }
 
+  const sectionHero =
+    asset.entityType === "DASHBOARD_WIDGET" ? getSectionHeroByEntityId(asset.entityId) : null;
+
   if (asset.entityType === "DASHBOARD_WIDGET" && asset.entityId === HOME_HERO_ENTITY_ID) {
     const [dashboardEnabled, settings] = await Promise.all([
       isModuleEnabled("dashboard"),
@@ -534,6 +601,15 @@ export async function getAuthorizedMediaFile(input: {
     }
     const isActiveHero = settings?.homeHeroMediaId === asset.id;
     if (!isActiveHero && input.user.role !== "ADMIN") {
+      return null;
+    }
+  } else if (sectionHero) {
+    const allowed = await isSectionHeroActiveForUser({
+      section: sectionHero,
+      assetId: asset.id,
+      user: input.user,
+    });
+    if (!allowed) {
       return null;
     }
   } else {
@@ -589,6 +665,9 @@ export async function getAuthorizedMedia(input: {
     return null;
   }
 
+  const sectionHero =
+    asset.entityType === "DASHBOARD_WIDGET" ? getSectionHeroByEntityId(asset.entityId) : null;
+
   if (asset.entityType === "DASHBOARD_WIDGET" && asset.entityId === HOME_HERO_ENTITY_ID) {
     const [dashboardEnabled, settings] = await Promise.all([
       isModuleEnabled("dashboard"),
@@ -599,6 +678,30 @@ export async function getAuthorizedMedia(input: {
     }
     const isActiveHero = settings?.homeHeroMediaId === asset.id;
     if (!isActiveHero && input.user.role !== "ADMIN") {
+      return null;
+    }
+    const bytes = await readMediaBytes(asset.storagePath);
+    if (!bytes) {
+      return null;
+    }
+    return {
+      asset: {
+        id: asset.id,
+        fileName: asset.fileName,
+        mimeType: asset.mimeType,
+        byteSize: asset.byteSize,
+      },
+      bytes,
+    };
+  }
+
+  if (sectionHero) {
+    const allowed = await isSectionHeroActiveForUser({
+      section: sectionHero,
+      assetId: asset.id,
+      user: input.user,
+    });
+    if (!allowed) {
       return null;
     }
     const bytes = await readMediaBytes(asset.storagePath);

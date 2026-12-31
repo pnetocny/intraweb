@@ -4,7 +4,7 @@ import { normalizeTagSlug } from "@/lib/tags";
 export type PageOutlineItem = {
   id: string;
   text: string;
-  level: 2 | 3 | 4;
+  level: 1 | 2 | 3;
 };
 
 export function nextHeadingAnchorId(text: string, used: Map<string, number>): string {
@@ -35,7 +35,7 @@ export function extractPageOutline(body: unknown): PageOutlineItem[] {
     for (const block of nodes) {
       if (block.type === "heading") {
         const levelRaw = typeof block.props?.level === "number" ? block.props.level : 2;
-        if (levelRaw === 2 || levelRaw === 3 || levelRaw === 4) {
+        if (levelRaw === 1 || levelRaw === 2 || levelRaw === 3) {
           const text = inlinePlainText(block.content).trim();
           if (text) {
             items.push({

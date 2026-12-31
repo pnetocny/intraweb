@@ -3,6 +3,7 @@ export const instant = false;
 import Link from "next/link";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { PageHeader } from "@/components/shared/PageHeader";
+import { SectionHeroBanner } from "@/components/shared/SectionHeroBanner";
 import { requireEnabledModule, requirePortalUser } from "@/lib/portal-access";
 import { listReaderForms } from "@/features/forms/form-service";
 
@@ -12,7 +13,8 @@ export default async function FormsOverviewPage() {
   const forms = await listReaderForms(user);
 
   return (
-    <div>
+    <div className="min-w-0">
+      <SectionHeroBanner sectionKey="forms" />
       <PageHeader title="Formuláře" description="Interní formuláře, průzkumy a žádosti, které můžete vyplnit." />
       {forms.length === 0 ? (
         <EmptyState title="Žádné formuláře" description="Zatím tu nejsou žádné formuláře k vyplnění." />

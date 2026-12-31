@@ -13,7 +13,8 @@ import { Badge } from "@/components/ui/badge";
 type ChatSource = {
   title: string;
   href: string;
-  kind: "article" | "document";
+  kind: "article" | "document" | "page";
+  sourceLabel?: "Aktualita" | "Dokument" | "Stránka";
 };
 
 type ChatMessage = {
@@ -22,6 +23,19 @@ type ChatMessage = {
   sources?: ChatSource[];
   mockLabel?: string | null;
 };
+
+function labelForSource(source: ChatSource): string {
+  if (source.sourceLabel) {
+    return source.sourceLabel;
+  }
+  if (source.kind === "page") {
+    return "Stránka";
+  }
+  if (source.kind === "article") {
+    return "Aktualita";
+  }
+  return "Dokument";
+}
 
 export function ChatConversation({ compact = false }: { compact?: boolean }) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -34,7 +48,8 @@ export function ChatConversation({ compact = false }: { compact?: boolean }) {
   useEffect(() => {
     void fetch("/api/v1/tags", { cache: "no-store" })
       .then((response) => response.json())
-      .then((body: { data?: Array<{ slug: string; name: string }> }) => setAvailableTags(body.data ?? []));
+      .then((body: { data?: Array<{ slug: string; name: string }> }) => setAvailableTags(body.data ?? []))
+      .catch(() => setAvailableTags([]));
   }, []);
 
   async function send() {
@@ -57,7 +72,7 @@ export function ChatConversation({ compact = false }: { compact?: boolean }) {
         }),
       });
       const payload = (await response.json()) as {
-        data?: { text: string; sources: ChatSource[]; mockLabel: string | null };
+        data?: { text: string; sources?: ChatSource[]; citations?: ChatSource[]; mockLabel: string | null };
         error?: { message: string; requestId: string };
       };
       if (!response.ok || !payload.data) {
@@ -67,12 +82,13 @@ export function ChatConversation({ compact = false }: { compact?: boolean }) {
         });
         return;
       }
+      const verifiedSources = payload.data.citations ?? payload.data.sources ?? [];
       setMessages((current) => [
         ...current,
         {
           role: "assistant",
           content: payload.data?.text ?? "",
-          sources: payload.data?.sources ?? [],
+          sources: verifiedSources,
           mockLabel: payload.data?.mockLabel ?? null,
         },
       ]);
@@ -89,7 +105,7 @@ export function ChatConversation({ compact = false }: { compact?: boolean }) {
         <EmptyState
           icon={Bot}
           title="Zeptejte se na firemní obsah"
-          description="Asistent odpovídá jen z publikovaných aktualit a dokumentů, které smíte vidět."
+          description="Asistent odpovídá z publikovaných aktualit, dokumentů a statických stránek, které smíte vidět."
         />
       ) : null}
 
@@ -112,8 +128,11 @@ export function ChatConversation({ compact = false }: { compact?: boolean }) {
             {message.sources && message.sources.length > 0 ? (
               <ul className="mt-2 flex flex-col gap-1">
                 {message.sources.map((source) => (
-                  <li key={source.href}>
-                    {source.kind === "article" ? (
+                  <li key={source.href} className="flex flex-wrap items-center gap-2">
+                    <Badge variant="secondary" className="text-[length:11px]">
+                      {labelForSource(source)}
+                    </Badge>
+                    {source.kind === "article" || source.kind === "page" ? (
                       <Link
                         href={source.href}
                         className="text-[length:14px] font-semibold text-[var(--brand-primary)] underline-offset-4 hover:underline"
@@ -178,16 +197,27 @@ export function ChatConversation({ compact = false }: { compact?: boolean }) {
           id={compact ? "chat-compact" : "chat-full"}
           value={draft}
           onChange={(event) => setDraft(event.target.value)}
-          placeholder="Napište otázku k aktualitám nebo dokumentům…"
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+              event.preventDefault();
+              void send();
+            }
+          }}
+          placeholder="Napište otázku k aktualitám, dokumentům nebo stránkám…"
           rows={compact ? 3 : 4}
         />
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           {compact ? (
-            <Link href="/asistent" className="text-[length:14px] font-semibold text-[var(--brand-primary)] underline-offset-4 hover:underline">
-              Otevřít celou stránku
-            </Link>
+            <div className="flex flex-col gap-0.5">
+              <Link href="/asistent" className="text-[length:14px] font-semibold text-[var(--brand-primary)] underline-offset-4 hover:underline">
+                Otevřít celou stránku
+              </Link>
+              <span className="text-[length:11px] text-[var(--text-muted)]">Enter odešle · Shift+Enter nový řádek</span>
+            </div>
           ) : (
-            <span className="text-[length:12px] text-[var(--text-muted)]">Odpovědi vycházejí jen z obsahu ve vaší audience.</span>
+            <span className="text-[length:12px] text-[var(--text-muted)]">
+              Enter odešle zprávu · Shift+Enter vloží nový řádek. Odpovědi vycházejí jen z obsahu ve vaší audience.
+            </span>
           )}
           <Button type="submit" disabled={pending || draft.trim().length === 0}>
             Odeslat

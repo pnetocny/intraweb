@@ -1,6 +1,7 @@
 export const instant = false;
 
 import { PageHeader } from "@/components/shared/PageHeader";
+import { SectionHeroBanner } from "@/components/shared/SectionHeroBanner";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { MockModeBadge } from "@/components/shared/MockModeBadge";
 import { DegradedNotice } from "@/components/shared/DegradedNotice";
@@ -12,7 +13,7 @@ export default async function AttendancePage() {
   const user = await requirePortalUser();
   await requireEnabledModule("attendance");
   const attendance = await getOwnAttendance(user, new URLSearchParams());
-  if (attendance.disabled) {
+  if (attendance.disabled || attendance.invalid) {
     return (
       <EmptyState title="Docházka není dostupná" description="Modul docházky je vypnutý." />
     );
@@ -22,6 +23,7 @@ export default async function AttendancePage() {
 
   return (
     <div className="flex flex-col gap-6">
+      <SectionHeroBanner sectionKey="attendance" className="" />
       <div className="flex flex-wrap items-start justify-between gap-3">
         <PageHeader title="Docházka" description="Dnešní stav a měsíční souhrn přihlášeného uživatele." />
         <MockModeBadge visible={attendance.today.mock} />

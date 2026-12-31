@@ -1,6 +1,7 @@
 export const instant = false;
 
 import { PageHeader } from "@/components/shared/PageHeader";
+import { SectionHeroBanner } from "@/components/shared/SectionHeroBanner";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { MockModeBadge } from "@/components/shared/MockModeBadge";
 import { DegradedNotice } from "@/components/shared/DegradedNotice";
@@ -18,6 +19,7 @@ export default async function CalendarPage() {
 
   return (
     <div className="flex flex-col gap-6">
+      <SectionHeroBanner sectionKey="calendar" className="" />
       <div className="flex flex-wrap items-start justify-between gap-3">
         <PageHeader title="Kalendář" description="Nejbližší firemní události v časové zóně Europe/Prague." />
         <MockModeBadge visible={calendar.mock} />

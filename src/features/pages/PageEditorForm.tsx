@@ -14,6 +14,7 @@ import { Label } from "@/components/ui/label";
 import { HeroBanner } from "@/components/shared/HeroBanner";
 import { HeroImageField, type HeroFieldValue } from "@/components/shared/HeroImageField";
 import {
+  DEFAULT_HOME_HERO_HEIGHT_PX,
   DEFAULT_PAGE_HERO_HEIGHT_PX,
   HERO_HEIGHT_MAX,
   HERO_HEIGHT_MIN,
@@ -50,9 +51,11 @@ export function PageEditorForm({ pageId, canPublish }: { pageId?: string; canPub
   const [isHub, setIsHub] = useState(false);
   const [hero, setHero] = useState<HeroFieldValue>({
     mediaId: null,
-    heightPx: DEFAULT_PAGE_HERO_HEIGHT_PX,
+    heightPx: DEFAULT_HOME_HERO_HEIGHT_PX,
     position: "center",
     alt: "",
+    title: "",
+    subtitle: "",
   });
   const [parentOptions, setParentOptions] = useState<ParentOption[]>([]);
   const [loadedPageId, setLoadedPageId] = useState<string | null>(null);
@@ -126,12 +129,16 @@ export function PageEditorForm({ pageId, canPublish }: { pageId?: string; canPub
         setParentId(typeof page.parentId === "string" ? page.parentId : "");
         const loadedOrder = typeof page.sortOrder === "number" && page.sortOrder >= 1 ? page.sortOrder : 1;
         setSortOrder(String(loadedOrder));
-        setIsHub(page.isHub === true);
+        const hubFlag = page.isHub === true;
+        const defaultHeroHeight = hubFlag ? DEFAULT_HOME_HERO_HEIGHT_PX : DEFAULT_PAGE_HERO_HEIGHT_PX;
+        setIsHub(hubFlag);
         setHero({
           mediaId: typeof page.heroMediaId === "string" ? page.heroMediaId : null,
-          heightPx: parseHeroHeightPx(page.heroHeightPx, DEFAULT_PAGE_HERO_HEIGHT_PX) ?? DEFAULT_PAGE_HERO_HEIGHT_PX,
+          heightPx: parseHeroHeightPx(page.heroHeightPx, defaultHeroHeight) ?? defaultHeroHeight,
           position: parseHeroPosition(page.heroPosition, "center"),
           alt: typeof page.heroAlt === "string" ? page.heroAlt : "",
+          title: typeof page.heroTitle === "string" ? page.heroTitle : "",
+          subtitle: typeof page.heroSubtitle === "string" ? page.heroSubtitle : "",
         });
         setEditorKey((current) => current + 1);
         setLoadedPageId(pageId);
@@ -180,6 +187,8 @@ export function PageEditorForm({ pageId, canPublish }: { pageId?: string; canPub
           heroHeightPx: hero.mediaId ? hero.heightPx : null,
           heroPosition: hero.mediaId ? hero.position : null,
           heroAlt: hero.mediaId ? hero.alt.trim() || null : null,
+          heroTitle: hero.mediaId ? hero.title?.trim() || null : null,
+          heroSubtitle: hero.mediaId ? hero.subtitle?.trim() || null : null,
         }),
       });
       const payload = (await response.json()) as {
@@ -304,6 +313,12 @@ export function PageEditorForm({ pageId, canPublish }: { pageId?: string; canPub
         entityId={pageId}
         value={hero}
         onChange={setHero}
+        showOverlayTextFields
+        heading={
+          isHub
+            ? "Úvodní horizontální obrázek rozcestníku (stejný jako na Domů)"
+            : "Úvodní horizontální obrázek (hero banner)"
+        }
         idPrefix="page-hero"
       />
       <div>
@@ -358,6 +373,8 @@ export function PageEditorForm({ pageId, canPublish }: { pageId?: string; canPub
                 heightPx={hero.heightPx}
                 position={hero.position}
                 alt={hero.alt || title}
+                title={hero.title}
+                subtitle={hero.subtitle}
               />
             ) : null}
             <BlockNoteRenderer body={body} />

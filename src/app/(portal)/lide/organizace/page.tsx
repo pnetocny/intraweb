@@ -1,6 +1,7 @@
 export const instant = false;
 
 import { PageHeader } from "@/components/shared/PageHeader";
+import { SectionHeroBanner } from "@/components/shared/SectionHeroBanner";
 import { requireEnabledModule, requirePortalUser } from "@/lib/portal-access";
 import { prisma } from "@/lib/db";
 import { compareDirectoryPeople, formatDirectoryName } from "@/lib/people-directory";
@@ -23,7 +24,8 @@ export default async function OrganizationPage() {
   }
 
   return (
-    <div>
+    <div className="min-w-0">
+      <SectionHeroBanner sectionKey="organization" />
       <PageHeader title="Organizace" description="Lidé seskupení podle divize." />
       <div className="grid gap-4 md:grid-cols-2">
         {[...divisions.entries()].map(([division, members]) => (

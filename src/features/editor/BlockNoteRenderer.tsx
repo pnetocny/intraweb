@@ -203,13 +203,15 @@ function renderSingleBlock(block: BlockNoteBlock, fallbackKey: string, headingSt
     const inline = renderInline(block.content, key);
     const headingText = inlinePlainText(block.content).trim();
     const headingId =
-      (levelRaw === 2 || levelRaw === 3 || levelRaw === 4) && headingText
+      (levelRaw === 1 || levelRaw === 2 || levelRaw === 3) && headingText
         ? nextHeadingAnchorId(headingText, headingState.used)
         : undefined;
     const headingClass = joinClasses(blockClasses, headingId ? "scroll-mt-[calc(var(--topbar-height)+1rem)]" : null);
     const headingEl =
       levelRaw === 1 ? (
-        <h1 className={blockClasses}>{inline}</h1>
+        <h1 id={headingId} className={headingClass}>
+          {inline}
+        </h1>
       ) : levelRaw === 2 ? (
         <h2 id={headingId} className={headingClass}>
           {inline}
@@ -219,9 +221,7 @@ function renderSingleBlock(block: BlockNoteBlock, fallbackKey: string, headingSt
           {inline}
         </h3>
       ) : (
-        <h4 id={headingId} className={headingClass}>
-          {inline}
-        </h4>
+        <h4 className={blockClasses}>{inline}</h4>
       );
     return (
       <Fragment key={key}>

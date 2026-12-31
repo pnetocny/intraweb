@@ -81,6 +81,8 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
     heroHeightPx: body.heroHeightPx,
     heroPosition: body.heroPosition,
     heroAlt: body.heroAlt,
+    heroTitle: body.heroTitle,
+    heroSubtitle: body.heroSubtitle,
   });
   if (!updated.ok) {
     if (updated.issue === "not_found") {

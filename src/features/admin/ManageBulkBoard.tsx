@@ -556,7 +556,7 @@ export function ManageBulkBoard({
           <span className="inline-flex items-center gap-2">
             <span
               aria-hidden
-              className="inline-flex h-5 items-center rounded-[var(--radius-sm)] border border-[var(--border)] bg-[var(--surface)] px-1.5 text-[var(--text-muted)]"
+              className="inline-flex h-5 items-center rounded-[var(--radius-sm)] border border-[var(--border)] bg-[var(--surface-raised)] px-1.5 text-[var(--text-muted)] shadow-xs"
             >
               <FileText className="size-3.5" />
             </span>
@@ -592,14 +592,19 @@ export function ManageBulkBoard({
           const isHubRow = isPagesTree && isPageHubItem(item);
           const canToggleBranch = isPagesTree && (item.visibleChildCount ?? 0) > 0;
           const isCollapsed = canToggleBranch && effectiveCollapsedSet.has(item.id);
+          const isSelected = selectedSet.has(item.id);
           const rowSurfaceClass = isHubRow
-            ? "border border-[var(--border)] border-l-4 border-l-[var(--brand-accent)] bg-[var(--prose-highlight-accent)]"
-            : "border border-[var(--border)] bg-[var(--surface)]";
+            ? isSelected
+              ? "border border-[var(--brand-primary)] border-l-4 border-l-[var(--brand-accent)] bg-[var(--prose-highlight-accent)] shadow-xs ring-1 ring-[var(--brand-primary)]"
+              : "border border-[var(--border)] border-l-4 border-l-[var(--brand-accent)] bg-[var(--prose-highlight-accent)] shadow-xs hover:border-[var(--brand-accent)]"
+            : isSelected
+              ? "border border-[var(--brand-primary)] bg-[var(--surface-raised)] shadow-xs ring-1 ring-[var(--brand-primary)]"
+              : "border border-[var(--border)] bg-[var(--surface-raised)] shadow-xs hover:border-[var(--brand-secondary)]";
           return (
           <li
             key={item.id}
             data-page-kind={isPagesTree ? (isHubRow ? "hub" : "content") : undefined}
-            className={`flex min-w-0 flex-col gap-3 rounded-[var(--radius)] px-4 py-3 sm:flex-row sm:items-start ${rowSurfaceClass}`}
+            className={`flex min-w-0 flex-col gap-3 rounded-[var(--radius)] px-4 py-3 transition-colors sm:flex-row sm:items-start ${rowSurfaceClass}`}
             style={item.depth ? { marginLeft: `${Math.min(item.depth, 6) * 16}px` } : undefined}
           >
             <div className="flex min-w-0 flex-1 items-start gap-2.5">

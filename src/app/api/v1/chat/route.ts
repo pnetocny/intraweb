@@ -1,4 +1,4 @@
-import { apiError, apiSuccess } from "@/lib/api-error";
+import { apiError, apiSuccess, NO_STORE_CACHE } from "@/lib/api-error";
 import { isRecord, readJsonBody } from "@/lib/json-body";
 import { isErrorResponse, requireModule, requireUser } from "@/lib/require-user";
 import {
@@ -7,7 +7,7 @@ import {
   ChatValidationError,
   ChatbotDisabledError,
 } from "@/lib/rag/chat";
-import { GeminiConfigError, GeminiDimensionError } from "@/lib/adapters/gemini";
+import { formatGeminiErrorCzech, GeminiConfigError, GeminiDimensionError } from "@/lib/adapters/gemini";
 import { sanitizeIntegrationError } from "@/lib/adapters/sanitize";
 import { parseTagSlugs } from "@/lib/tag-query";
 
@@ -53,7 +53,7 @@ export async function POST(req: Request) {
       history,
       tagSlugs,
     });
-    return apiSuccess({ data: answer });
+    return apiSuccess({ data: answer }, { cacheControl: NO_STORE_CACHE });
   } catch (error) {
     if (error instanceof ChatbotDisabledError) {
       return apiError("MODULE_DISABLED");
@@ -65,7 +65,7 @@ export async function POST(req: Request) {
       return apiError("VALIDATION_ERROR", { message: error.message });
     }
     if (error instanceof GeminiConfigError || error instanceof GeminiDimensionError) {
-      return apiError("INTEGRATION_UNAVAILABLE", { message: error.message });
+      return apiError("INTEGRATION_UNAVAILABLE", { message: formatGeminiErrorCzech(error) });
     }
     return apiError("INTERNAL_ERROR", { message: sanitizeIntegrationError(error) });
   }

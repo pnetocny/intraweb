@@ -1,4 +1,4 @@
-import { apiError, apiSuccess } from "@/lib/api-error";
+import { apiError, apiSuccess, NO_STORE_CACHE } from "@/lib/api-error";
 import { isErrorResponse, requireUser } from "@/lib/require-user";
 import {
   isMediaEntityType,
@@ -98,7 +98,7 @@ export async function POST(req: Request) {
                 : "Video se nepodařilo ověřit.";
       return apiError("VALIDATION_ERROR", { message, details: result.errors ?? [] });
     }
-    return apiSuccess({ data: result.asset }, { status: 201 });
+    return apiSuccess({ data: result.asset }, { status: 201, cacheControl: NO_STORE_CACHE });
   }
 
   // Kontrola velikosti před načtením obrázku do paměti
