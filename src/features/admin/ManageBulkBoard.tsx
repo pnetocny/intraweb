@@ -4,12 +4,15 @@ import { useMemo, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  BarChart3,
   ChevronDown,
   ChevronRight,
   ChevronsDownUp,
   ChevronsUpDown,
+  Download,
   FileText,
   FolderTree,
+  Lock,
 } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -69,6 +72,12 @@ function writeCollapsedIds(ids: string[]): void {
 
 export type ManageBulkItem = {
   id: string;
+  itemEntityType?: "ARTICLE" | "DOCUMENT" | "PAGE" | "POLL";
+  isPoll?: boolean;
+  pollBadges?: string[];
+  canClosePoll?: boolean;
+  pollExportHref?: string;
+  editLabel?: string;
   parentId?: string | null;
   title: string;
   meta: string;
@@ -119,8 +128,21 @@ function isPageHubItem(item: ManageBulkItem): boolean {
   return item.isHub === true || (item.childCount ?? 0) > 0 || (item.visibleChildCount ?? 0) > 0;
 }
 
-function bulkSelectionHeading(module: "articles" | "documents" | "pages", count: number): string {
+function bulkSelectionHeading(
+  module: "articles" | "documents" | "pages",
+  count: number,
+  includesPolls: boolean,
+): string {
   if (module === "articles") {
+    if (includesPolls) {
+      if (count === 1) {
+        return "Hromadné akce (vybrána 1 položka)";
+      }
+      if (count >= 2 && count <= 4) {
+        return `Hromadné akce (vybrány ${count} položky)`;
+      }
+      return `Hromadné akce (vybráno ${count} položek)`;
+    }
     if (count === 1) {
       return "Hromadné akce (vybrán 1 článek)";
     }
@@ -255,6 +277,10 @@ export function ManageBulkBoard({
   const allCollapsed = collapsibleIds.length > 0 && collapsibleIds.every((id) => effectiveCollapsedSet.has(id));
 
   const selectedSet = useMemo(() => new Set(selected), [selected]);
+  const selectedIncludesPolls = useMemo(
+    () => items.some((item) => item.isPoll === true && selectedSet.has(item.id)),
+    [items, selectedSet],
+  );
   const allSelected = visibleItems.length > 0 && visibleItems.every((item) => selectedSet.has(item.id));
   const selectedCount = selected.length;
   const bulkUrl =
@@ -307,19 +333,49 @@ export function ManageBulkBoard({
       params.set("kos", "1");
     }
     for (const id of selected) {
+      const matched = items.find((item) => item.id === id);
+      if (matched?.isPoll) {
+        continue;
+      }
       params.append("ids", id);
     }
     return `/api/v1/articles/export?${params.toString()}`;
-  }, [selected, trash]);
+  }, [items, selected, trash]);
+
+  const selectedArticleCount = useMemo(
+    () => selected.filter((id) => !items.find((item) => item.id === id)?.isPoll).length,
+    [items, selected],
+  );
 
   async function restoreOne(id: string) {
+    const targetEntityType = items.find((item) => item.id === id)?.itemEntityType ?? entityType;
     setPending(true);
     try {
       await fetch("/api/v1/admin/trash", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ entityType, id, action: "restore" }),
+        body: JSON.stringify({ entityType: targetEntityType, id, action: "restore" }),
       });
+      router.refresh();
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function closePollNow(id: string) {
+    setPending(true);
+    setSummary(null);
+    try {
+      const response = await fetch(`/api/v1/polls/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ closeNow: true }),
+      });
+      if (!response.ok) {
+        const payload = (await response.json()) as { error?: { message: string } };
+        setSummary(payload.error?.message ?? "Anketu se nepodařilo ukončit.");
+        return;
+      }
       router.refresh();
     } finally {
       setPending(false);
@@ -429,20 +485,40 @@ export function ManageBulkBoard({
     }
     setPending(true);
     try {
-      const response = await fetch("/api/v1/admin/trash", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body:
-          purgeIds.length === 1
-            ? JSON.stringify({ entityType, id: purgeIds[0], action: "purge" })
-            : JSON.stringify({ entityType, ids: purgeIds, action: "purge" }),
-      });
-      if (!response.ok) {
-        const payload = (await response.json()) as { error?: { message: string } };
-        setSummary(payload.error?.message ?? "Trvalé smazání se nezdařilo.");
+      const grouped = new Map<string, string[]>();
+      for (const id of purgeIds) {
+        const type = items.find((item) => item.id === id)?.itemEntityType ?? entityType;
+        const list = grouped.get(type) ?? [];
+        list.push(id);
+        grouped.set(type, list);
+      }
+      let totalPurged = 0;
+      let totalSkipped = 0;
+      let errorMessage: string | null = null;
+      for (const [groupEntityType, groupIds] of grouped.entries()) {
+        const response = await fetch("/api/v1/admin/trash", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body:
+            groupIds.length === 1
+              ? JSON.stringify({ entityType: groupEntityType, id: groupIds[0], action: "purge" })
+              : JSON.stringify({ entityType: groupEntityType, ids: groupIds, action: "purge" }),
+        });
+        if (!response.ok) {
+          const payload = (await response.json()) as { error?: { message: string } };
+          errorMessage = payload.error?.message ?? "Trvalé smazání se nezdařilo.";
+        } else if (groupIds.length > 1) {
+          const payload = (await response.json()) as { data?: { purged: number; skipped: number } };
+          totalPurged += payload.data?.purged ?? 0;
+          totalSkipped += payload.data?.skipped ?? 0;
+        } else {
+          totalPurged += 1;
+        }
+      }
+      if (errorMessage) {
+        setSummary(errorMessage);
       } else if (purgeIds.length > 1) {
-        const payload = (await response.json()) as { data?: { purged: number; skipped: number } };
-        setSummary(`Trvale smazáno ${payload.data?.purged ?? 0}, přeskočeno ${payload.data?.skipped ?? 0}.`);
+        setSummary(`Trvale smazáno ${totalPurged}, přeskočeno ${totalSkipped}.`);
         setSelected([]);
       }
       setPurgeIds(null);
@@ -466,7 +542,7 @@ export function ManageBulkBoard({
       {selectedCount > 0 ? (
         <div className="sticky top-[calc(var(--topbar-height)+8px)] z-10 flex flex-col gap-2 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface-raised)] p-3">
           <p className="text-[length:14px] font-semibold text-[var(--text-primary)]">
-            {bulkSelectionHeading(module, selectedCount)}
+            {bulkSelectionHeading(module, selectedCount, selectedIncludesPolls)}
           </p>
           <div className="flex flex-wrap items-center gap-2">
             {!trash && canPublish && (module === "articles" || module === "pages") ? (
@@ -508,15 +584,15 @@ export function ManageBulkBoard({
                 Trvale smazat
               </Button>
             ) : null}
-            {module === "articles" && canExport ? (
+            {module === "articles" && canExport && selectedArticleCount > 0 ? (
               <a
                 href={exportSelectedHref}
                 className={buttonVariants({ variant: "outline", size: "sm" })}
               >
-                Exportovat do CSV
+                Exportovat články do CSV
               </a>
             ) : null}
-            {!trash && canEdit && module !== "pages" ? (
+            {!trash && canEdit && module !== "pages" && selectedArticleCount > 0 ? (
               <>
                 <Input
                   value={tag}
@@ -590,16 +666,18 @@ export function ManageBulkBoard({
       <ul className="flex flex-col gap-2">
         {visibleItems.map((item) => {
           const isHubRow = isPagesTree && isPageHubItem(item);
+          const isPollRow = item.isPoll === true;
           const canToggleBranch = isPagesTree && (item.visibleChildCount ?? 0) > 0;
           const isCollapsed = canToggleBranch && effectiveCollapsedSet.has(item.id);
           const isSelected = selectedSet.has(item.id);
-          const rowSurfaceClass = isHubRow
-            ? isSelected
-              ? "border border-[var(--brand-primary)] border-l-4 border-l-[var(--brand-accent)] bg-[var(--prose-highlight-accent)] shadow-xs ring-1 ring-[var(--brand-primary)]"
-              : "border border-[var(--border)] border-l-4 border-l-[var(--brand-accent)] bg-[var(--prose-highlight-accent)] shadow-xs hover:border-[var(--brand-accent)]"
-            : isSelected
-              ? "border border-[var(--brand-primary)] bg-[var(--surface-raised)] shadow-xs ring-1 ring-[var(--brand-primary)]"
-              : "border border-[var(--border)] bg-[var(--surface-raised)] shadow-xs hover:border-[var(--brand-secondary)]";
+          const rowSurfaceClass =
+            isHubRow || isPollRow
+              ? isSelected
+                ? "border border-[var(--brand-primary)] border-l-4 border-l-[var(--brand-accent)] bg-[var(--prose-highlight-accent)] shadow-xs ring-1 ring-[var(--brand-primary)]"
+                : "border border-[var(--border)] border-l-4 border-l-[var(--brand-accent)] bg-[var(--prose-highlight-accent)] shadow-xs hover:border-[var(--brand-accent)]"
+              : isSelected
+                ? "border border-[var(--brand-primary)] bg-[var(--surface-raised)] shadow-xs ring-1 ring-[var(--brand-primary)]"
+                : "border border-[var(--border)] bg-[var(--surface-raised)] shadow-xs hover:border-[var(--brand-secondary)]";
           return (
           <li
             key={item.id}
@@ -635,7 +713,9 @@ export function ManageBulkBoard({
               </div>
               <div className="min-w-0 flex-1">
                 <div className="flex items-start gap-2">
-                  {isPagesTree ? (
+                  {isPollRow ? (
+                    <BarChart3 className="mt-1 size-4 shrink-0 text-[var(--brand-accent)]" aria-hidden />
+                  ) : isPagesTree ? (
                     isHubRow ? (
                       <FolderTree className="mt-1 size-4 shrink-0 text-[var(--brand-accent)]" aria-hidden />
                     ) : (
@@ -651,7 +731,21 @@ export function ManageBulkBoard({
                   )}
                 </div>
                 <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                  {isPollRow ? (
+                    <span className="inline-flex h-6 items-center gap-1 rounded-full bg-[var(--brand-accent)] px-2.5 text-[length:12px] font-semibold leading-4 text-[var(--brand-accent-foreground)]">
+                      <BarChart3 className="size-3.5" aria-hidden />
+                      Anketa
+                    </span>
+                  ) : null}
                   {item.status ? <ContentStatusBadge status={item.status} deleted={item.deleted === true || trash} /> : null}
+                  {item.pollBadges?.map((badge) => (
+                    <span
+                      key={badge}
+                      className="inline-flex h-6 items-center rounded-full border border-[var(--border)] bg-[var(--surface)] px-2 text-[length:12px] font-medium leading-4 text-[var(--text-muted)]"
+                    >
+                      {badge}
+                    </span>
+                  ))}
                   {isPagesTree ? (
                     isHubRow ? (
                       <>
@@ -737,13 +831,34 @@ export function ManageBulkBoard({
                     </Button>
                   </>
                 ) : null}
-                {item.href && canEdit ? (
+                {item.href && (canEdit || isPollRow) ? (
                   <Link
                     href={item.href}
-                    className="inline-flex h-7 items-center rounded-[var(--radius)] border border-[var(--border)] px-2.5 text-[length:13px] font-semibold text-[var(--text-primary)] hover:bg-[var(--surface-muted)]"
+                    className="inline-flex h-7 items-center rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-2.5 text-[length:13px] font-semibold text-[var(--text-primary)] hover:bg-[var(--surface-muted)]"
                   >
-                    Upravit
+                    {item.editLabel ?? "Upravit"}
                   </Link>
+                ) : null}
+                {isPollRow && canEdit && item.canClosePoll ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={pending}
+                    onClick={() => void closePollNow(item.id)}
+                  >
+                    <Lock className="size-3.5" aria-hidden />
+                    Ukončit
+                  </Button>
+                ) : null}
+                {isPollRow && item.pollExportHref ? (
+                  <a
+                    href={item.pollExportHref}
+                    className={buttonVariants({ variant: "outline", size: "sm" })}
+                  >
+                    <Download className="size-3.5" aria-hidden />
+                    CSV
+                  </a>
                 ) : null}
                 {module === "pages" && canEdit ? (
                   <>

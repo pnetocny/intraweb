@@ -10,14 +10,14 @@ import { DashboardBoard } from "@/features/dashboard/DashboardBoard";
 import { listReaderArticles, loadVideoDurationMap } from "@/features/news/article-service";
 import { listPendingMandatoryArticles } from "@/features/news/mandatory-service";
 import { filterLatestArticlesForHome, listReadArticleKeys } from "@/features/news/article-read-service";
-import { getFeaturedHomePoll } from "@/features/polls/poll-service";
+import { listReaderPolls } from "@/features/polls/poll-service";
 import { listQuickLinksForUser } from "@/features/dashboard/quick-link-service";
 import { loadAttendanceToday } from "@/lib/adapters/giriton";
 import { loadCalendarEvents, upcomingEvents } from "@/lib/adapters/calendar";
 import { AttendanceTodayWidget } from "@/features/dashboard/AttendanceTodayWidget";
 import { CalendarUpcomingWidget } from "@/features/dashboard/CalendarUpcomingWidget";
 import { MerchCreditWidget } from "@/features/dashboard/MerchCreditWidget";
-import { LatestNewsWidget } from "@/features/dashboard/LatestNewsWidget";
+import { LatestNewsWidget, type LatestNewsFeedEntry } from "@/features/dashboard/LatestNewsWidget";
 import { QuickLinksWidget } from "@/features/dashboard/QuickLinksWidget";
 import { MandatoryReadsWidget } from "@/features/dashboard/MandatoryReadsWidget";
 import { PeopleNewcomersWidget } from "@/features/dashboard/PeopleNewcomersWidget";
@@ -42,7 +42,7 @@ export default async function DashboardPage({
     redirect("/nastaveni-uctu#nastenka");
   }
 
-  const [enabledModules, widgets, articles, pending, quickLinkData, homeSettings, userPrefs, featuredPoll] = await Promise.all([
+  const [enabledModules, widgets, articles, pending, quickLinkData, homeSettings, userPrefs, readerPolls] = await Promise.all([
     listEnabledModules(),
     resolveDashboardLayout(user),
     listReaderArticles(user),
@@ -53,16 +53,39 @@ export default async function DashboardPage({
       where: { id: user.id },
       select: { hideReadNewsOnHome: true },
     }),
-    getFeaturedHomePoll(user),
+    listReaderPolls(user),
   ]);
   const hideReadNewsOnHome = userPrefs?.hideReadNewsOnHome === true;
   const readKeys = hideReadNewsOnHome ? await listReadArticleKeys(user.id, articles) : new Set<string>();
-  const { items: latestArticles, allHiddenAsRead } = filterLatestArticlesForHome({
+  const { items: visibleArticles, allHiddenAsRead } = filterLatestArticlesForHome({
     articles,
     hideReadNewsOnHome,
     readKeys,
-    limit: homeSettings.latestNewsLimit,
+    limit: Math.max(articles.length, homeSettings.latestNewsLimit),
   });
+
+  type RankedHomeEntry =
+    | { kind: "article"; sortTime: number; article: (typeof visibleArticles)[number] }
+    | { kind: "poll"; sortTime: number; poll: (typeof readerPolls)[number] };
+
+  const rankedHomeEntries: RankedHomeEntry[] = [
+    ...visibleArticles.map((article) => ({
+      kind: "article" as const,
+      sortTime: (article.publishedAt ?? article.updatedAt).getTime(),
+      article,
+    })),
+    ...readerPolls.map((poll) => ({
+      kind: "poll" as const,
+      sortTime: new Date(poll.publishedAt ?? poll.updatedAt).getTime(),
+      poll,
+    })),
+  ]
+    .sort((left, right) => right.sortTime - left.sortTime)
+    .slice(0, homeSettings.latestNewsLimit);
+
+  const latestArticles = rankedHomeEntries
+    .filter((entry): entry is Extract<RankedHomeEntry, { kind: "article" }> => entry.kind === "article")
+    .map((entry) => entry.article);
 
   const attendanceEnabled = enabledModules.includes("attendance");
   const calendarEnabled = enabledModules.includes("calendar");
@@ -115,11 +138,14 @@ export default async function DashboardPage({
     );
   }
   if (visibleKeys.includes("latest-news")) {
-    cards["latest-news"] = (
-      <LatestNewsWidget
-        allHiddenAsRead={allHiddenAsRead}
-        featuredPoll={featuredPoll}
-        articles={latestArticles.map((article) => ({
+    const feedItems: LatestNewsFeedEntry[] = rankedHomeEntries.map((entry) => {
+      if (entry.kind === "poll") {
+        return { kind: "poll", poll: entry.poll };
+      }
+      const { article } = entry;
+      return {
+        kind: "article",
+        article: {
           id: article.id,
           slug: article.slug,
           title: article.title,
@@ -133,7 +159,13 @@ export default async function DashboardPage({
           videoDurationSeconds: article.coverVideoMediaId
             ? (videoDurations.get(article.coverVideoMediaId) ?? null)
             : null,
-        }))}
+        },
+      };
+    });
+    cards["latest-news"] = (
+      <LatestNewsWidget
+        allHiddenAsRead={allHiddenAsRead && readerPolls.length === 0}
+        items={feedItems}
       />
     );
   }

@@ -107,6 +107,11 @@ export function revalidateAuditSurfaces(): void {
   safeRevalidate("/nastaveni/audit");
 }
 
+export function revalidateChatbotSettingsSurfaces(): void {
+  safeRevalidate("/nastaveni/chatbot");
+  safeRevalidate("/asistent");
+}
+
 export function revalidateSectionHeroSurfaces(href?: string): void {
   safeRevalidate("/nastaveni/vzhled");
   safeRevalidate("/nastaveni/domov");

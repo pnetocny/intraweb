@@ -19,16 +19,18 @@ export type LatestNewsItem = {
   videoDurationSeconds?: number | null;
 };
 
+export type LatestNewsFeedEntry =
+  | { kind: "article"; article: LatestNewsItem }
+  | { kind: "poll"; poll: ReaderPoll };
+
 export function LatestNewsWidget({
-  articles,
+  items,
   wide = true,
   allHiddenAsRead = false,
-  featuredPoll = null,
 }: {
-  articles: LatestNewsItem[];
+  items: LatestNewsFeedEntry[];
   wide?: boolean;
   allHiddenAsRead?: boolean;
-  featuredPoll?: ReaderPoll | null;
 }) {
   return (
     <div>
@@ -38,12 +40,7 @@ export function LatestNewsWidget({
           Všechny aktuality
         </Link>
       </div>
-      {featuredPoll ? (
-        <div className="mt-3">
-          <PollVoteCard poll={featuredPoll} compact />
-        </div>
-      ) : null}
-      {articles.length === 0 ? (
+      {items.length === 0 ? (
         allHiddenAsRead ? (
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface-muted)] px-4 py-3">
             <p className="text-[length:14px] leading-5 text-[var(--text-primary)]">
@@ -58,15 +55,23 @@ export function LatestNewsWidget({
           </div>
         ) : (
           <p className="mt-3 text-[length:14px] leading-5 text-[var(--text-muted)]">
-            Ve vaší audience teď nejsou žádné publikované články.
+            Ve vaší audience teď nejsou žádné publikované články ani ankety.
           </p>
         )
       ) : (
         <ul className={wide ? "mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-3" : "mt-3 grid gap-3"}>
-          {articles.map((article) => {
+          {items.map((entry) => {
+            if (entry.kind === "poll") {
+              return (
+                <li key={`poll-${entry.poll.id}`} className="h-full">
+                  <PollVoteCard poll={entry.poll} layout="home" />
+                </li>
+              );
+            }
+            const { article } = entry;
             const date = article.publishedAt ?? article.updatedAt;
             return (
-              <li key={article.id}>
+              <li key={`article-${article.id}`} className="h-full">
                 <Link
                   href={`/aktuality/${article.slug}`}
                   className="flex h-full flex-col overflow-hidden rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--surface-muted)] focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-[var(--focus-ring)]"

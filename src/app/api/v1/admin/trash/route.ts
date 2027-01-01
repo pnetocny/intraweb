@@ -8,10 +8,10 @@ import {
   restoreContentFromTrash,
   type TrashEntityType,
 } from "@/features/admin/trash-service";
-import { revalidateManageSurfaces, revalidatePageSurfaces } from "@/lib/revalidate-portal";
+import { revalidateManageSurfaces, revalidatePageSurfaces, revalidatePollSurfaces } from "@/lib/revalidate-portal";
 
 function isTrashEntityType(value: unknown): value is TrashEntityType {
-  return value === "ARTICLE" || value === "DOCUMENT" || value === "PAGE" || value === "FORM";
+  return value === "ARTICLE" || value === "DOCUMENT" || value === "PAGE" || value === "FORM" || value === "POLL";
 }
 
 function moduleFor(entityType: TrashEntityType): "news" | "documents" | null {
@@ -84,6 +84,9 @@ export async function POST(req: Request) {
     if (body.entityType === "PAGE") {
       revalidatePageSurfaces();
     }
+    if (body.entityType === "POLL") {
+      revalidatePollSurfaces();
+    }
     return apiSuccess({ data: { id: singleId, restored: true } });
   }
 
@@ -104,6 +107,9 @@ export async function POST(req: Request) {
       revalidateManageSurfaces();
       if (body.entityType === "PAGE") {
         revalidatePageSurfaces();
+      }
+      if (body.entityType === "POLL") {
+        revalidatePollSurfaces();
       }
       return apiSuccess({
         data: {
@@ -130,6 +136,9 @@ export async function POST(req: Request) {
     revalidateManageSurfaces();
     if (body.entityType === "PAGE") {
       revalidatePageSurfaces();
+    }
+    if (body.entityType === "POLL") {
+      revalidatePollSurfaces();
     }
     return apiSuccess({ data: { id: singleId, purged: true } });
   }

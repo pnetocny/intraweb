@@ -14,6 +14,9 @@ export type {
   GeminiContextChunk,
   GeminiEmbedKind,
   GeminiMode,
+  GeminiToolDeclaration,
+  GeminiToolHandler,
+  GeminiToolParameterProperty,
 } from "@/lib/adapters/gemini/types";
 export {
   GEMINI_EMBEDDING_DIMENSIONS,

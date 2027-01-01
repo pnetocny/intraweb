@@ -8,9 +8,14 @@ import { requireEnabledModule, requirePortalUser } from "@/lib/portal-access";
 import { listReaderArticles, loadVideoDurationMap } from "@/features/news/article-service";
 import { listPendingMandatoryArticles } from "@/features/news/mandatory-service";
 import { listReaderPolls } from "@/features/polls/poll-service";
-import { PollVoteCard } from "@/features/polls/PollVoteCard";
 import { resolveArticleCoverSrc } from "@/features/dashboard/article-cover";
-import { FeaturedNewsCard, NewsCardGrid, NewsList, type NewsCardArticle } from "@/features/news/NewsArticleCards";
+import {
+  FeaturedNewsFeedItem,
+  NewsFeedGrid,
+  NewsFeedList,
+  type NewsCardArticle,
+  type NewsFeedItem,
+} from "@/features/news/NewsArticleCards";
 import { ContentFilterBar } from "@/features/taxonomy/ContentFilterBar";
 import { firstSearchParam } from "@/lib/content-query";
 import { parseTagSlugs } from "@/lib/tag-query";
@@ -50,7 +55,6 @@ export default async function NewsPage({
       select: { slug: true, name: true },
     }),
     listReaderPolls(user, {
-      activeOnly: !pollsOnly,
       categorySlug: categorySlug || undefined,
     }),
   ]);
@@ -111,14 +115,27 @@ export default async function NewsPage({
       : null,
   }));
 
-  const hasContentFilter = Boolean(query || categorySlug || tagSlugs.length > 0 || mandatoryOnly);
-  const featured = !hasContentFilter && view === "karty" ? (cards[0] ?? null) : null;
-  const rest = featured ? cards.slice(1) : cards;
+  const feedItems: NewsFeedItem[] = [
+    ...cards.map((article) => ({
+      kind: "article" as const,
+      sortTime: (article.publishedAt ?? article.updatedAt).getTime(),
+      article,
+    })),
+    ...visiblePolls.map((poll) => ({
+      kind: "poll" as const,
+      sortTime: new Date(poll.publishedAt ?? poll.updatedAt).getTime(),
+      poll,
+    })),
+  ].sort((left, right) => right.sortTime - left.sortTime);
+
+  const hasContentFilter = Boolean(query || categorySlug || tagSlugs.length > 0 || mandatoryOnly || pollsOnly);
+  const featured = !hasContentFilter && view === "karty" ? (feedItems[0] ?? null) : null;
+  const rest = featured ? feedItems.slice(1) : feedItems;
 
   return (
     <div className="min-w-0">
       <SectionHeroBanner sectionKey="news" />
-      <PageHeader title="Aktuality" description="Novinky, akce a povinná sdělení ve vaší audience." />
+      <PageHeader title="Aktuality" description="Novinky, ankety, akce a povinná sdělení ve vaší audience." />
       <Suspense fallback={null}>
         <ContentFilterBar
           searchPlaceholder="Hledat v aktualitách a anketách"
@@ -126,48 +143,26 @@ export default async function NewsPage({
           tags={tags.map((tag) => ({ value: tag.slug, label: tag.name }))}
           showViewToggle
           showMandatoryToggle
+          mandatoryLabel="Jen povinné"
           showPollsToggle
+          pollsLabel="Jen ankety"
         />
       </Suspense>
-      {pollsOnly ? (
-        visiblePolls.length === 0 ? (
-          <EmptyState
-            title="Žádné ankety"
-            description="V tuto chvíli tu nejsou žádné publikované ankety ve vaší audience."
-          />
-        ) : (
-          <div className="grid gap-4 md:grid-cols-2">
-            {visiblePolls.map((poll) => (
-              <PollVoteCard key={poll.id} poll={poll} />
-            ))}
-          </div>
-        )
+      {feedItems.length === 0 ? (
+        <EmptyState
+          title={pollsOnly ? "Žádné ankety" : "Žádné aktuality"}
+          description={
+            pollsOnly
+              ? "V tuto chvíli tu nejsou žádné publikované ankety ve vaší audience."
+              : hasContentFilter
+                ? "Pro zadané filtry tu nejsou žádné aktuality ani ankety, které byste mohli zobrazit."
+                : "V tuto chvíli tu nejsou žádné aktuality, které byste mohli zobrazit."
+          }
+        />
       ) : (
         <>
-          {visiblePolls.length > 0 ? (
-            <section className="mb-6" aria-label="Aktivní ankety">
-              <div className="grid gap-4 md:grid-cols-2">
-                {visiblePolls.slice(0, 2).map((poll) => (
-                  <PollVoteCard key={poll.id} poll={poll} />
-                ))}
-              </div>
-            </section>
-          ) : null}
-          {cards.length === 0 && visiblePolls.length === 0 ? (
-            <EmptyState
-              title="Žádné aktuality"
-              description={
-                hasContentFilter
-                  ? "Pro zadané filtry tu nejsou žádné aktuality, které byste mohli zobrazit."
-                  : "V tuto chvíli tu nejsou žádné aktuality, které byste mohli zobrazit."
-              }
-            />
-          ) : (
-            <>
-              {featured ? <FeaturedNewsCard article={featured} /> : null}
-              {rest.length > 0 ? view === "seznam" ? <NewsList articles={rest} /> : <NewsCardGrid articles={rest} /> : null}
-            </>
-          )}
+          {featured ? <FeaturedNewsFeedItem item={featured} /> : null}
+          {rest.length > 0 ? view === "seznam" ? <NewsFeedList items={rest} /> : <NewsFeedGrid items={rest} /> : null}
         </>
       )}
     </div>

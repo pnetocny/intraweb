@@ -5,30 +5,29 @@ import { usePathname } from "next/navigation";
 
 const SETTINGS_LABELS: Record<string, string> = {
   "/nastaveni/moduly": "Moduly",
-  "/nastaveni/domov": "Domovská stránka",
-  "/nastaveni/uzivatele": "Uživatelé a skupiny",
-  "/nastaveni/opravneni": "Oprávnění editorů",
   "/nastaveni/vzhled": "Vzhled",
-  "/nastaveni/rychle-odkazy": "Rychlé odkazy",
-  "/nastaveni/integrace": "Integrace",
-  "/nastaveni/audit": "Audit",
-  "/nastaveni/stitky": "Štítky",
+  "/nastaveni/domov": "Domovská stránka",
   "/nastaveni/povinne-cteni": "Povinné čtení",
+  "/nastaveni/uzivatele": "Uživatelé a oprávnění",
+  "/nastaveni/integrace": "Integrace",
+  "/nastaveni/audit": "Audit a logy",
 };
 
 const MANAGEMENT_LABELS: Record<string, string> = {
+  "/sprava/rychle-odkazy": "Rychlé odkazy",
   "/sprava/aktuality": "Aktuality",
-  "/sprava/ankety": "Ankety",
+  "/sprava/ankety": "Aktuality",
+  "/sprava/povinne-cteni": "Povinné čtení",
+  "/sprava/stranky": "Stránky",
   "/sprava/dokumenty": "Dokumenty",
+  "/sprava/formulare": "Formuláře",
   "/sprava/lide": "Lidé",
-  "/sprava/merch": "Merch",
   "/sprava/dochazka": "Docházka",
   "/sprava/kalendar": "Kalendář",
-  "/sprava/stranky": "Stránky",
-  "/sprava/formulare": "Formuláře",
-  "/sprava/povinne-cteni": "Povinné čtení",
+  "/sprava/merch": "Merch",
   "/sprava/kategorie": "Kategorie",
   "/sprava/stitky": "Štítky",
+  "/sprava/import": "Import obsahu",
 };
 
 function sectionFor(pathname: string): { section: string; href: string; page: string } | null {
@@ -42,9 +41,10 @@ function sectionFor(pathname: string): { section: string; href: string; page: st
   }
   if (pathname === "/sprava" || pathname.startsWith("/sprava/")) {
     const match = Object.keys(MANAGEMENT_LABELS).find((href) => pathname === href || pathname.startsWith(`${href}/`));
+    const targetHref = match === "/sprava/ankety" ? "/sprava/aktuality" : (match ?? "/sprava/aktuality");
     return {
       section: "Správa obsahu",
-      href: match ?? "/sprava/aktuality",
+      href: targetHref,
       page: match ? MANAGEMENT_LABELS[match] ?? "Správa obsahu" : "Správa obsahu",
     };
   }

@@ -4,16 +4,65 @@ import { useState } from "react";
 import { BarChart3, CheckCircle2, Lock, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { formatPragueDateTime } from "@/lib/prague-time";
+import { formatPragueDate, formatPragueDateTime } from "@/lib/prague-time";
 import type { ReaderPoll } from "@/features/polls/poll-types";
+
+export type PollCardLayout = "card" | "home" | "featured" | "list" | "embedded";
+
+function PollCoverImage({
+  src,
+  className,
+  iconSize = "md",
+  hideWhenEmpty = false,
+}: {
+  src: string | null;
+  className: string;
+  iconSize?: "sm" | "md";
+  hideWhenEmpty?: boolean;
+}) {
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const canRenderImage = Boolean(src && failedSrc !== src);
+
+  if (canRenderImage && src) {
+    return (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img
+        src={src}
+        alt=""
+        className={`${className} bg-[var(--surface-muted)] object-cover`}
+        onError={() => setFailedSrc(src)}
+      />
+    );
+  }
+
+  if (hideWhenEmpty) {
+    return null;
+  }
+
+  return (
+    <div
+      className={`${className} flex items-center justify-center bg-[var(--brand-accent)]/12 text-[var(--brand-accent)]`}
+    >
+      <BarChart3 className={iconSize === "sm" ? "size-6" : "size-8"} aria-hidden />
+    </div>
+  );
+}
 
 export function PollVoteCard({
   poll: initialPoll,
   compact = false,
+  layout,
 }: {
   poll: ReaderPoll;
   compact?: boolean;
+  layout?: PollCardLayout;
 }) {
+  const resolvedLayout: PollCardLayout = layout ?? (compact ? "home" : "card");
+  const isHome = resolvedLayout === "home";
+  const isFeatured = resolvedLayout === "featured";
+  const isList = resolvedLayout === "list";
+  const isEmbedded = resolvedLayout === "embedded";
+
   const [poll, setPoll] = useState<ReaderPoll>(initialPoll);
   const [selected, setSelected] = useState<string[]>(initialPoll.selectedOptionIds);
   const [editingVote, setEditingVote] = useState(!initialPoll.hasVoted);
@@ -22,6 +71,7 @@ export function PollVoteCard({
 
   const showVotingControls = poll.canVote && (!poll.hasVoted || editingVote);
   const showResults = poll.resultsVisible && (!showVotingControls || poll.showResultsPolicy === "ALWAYS");
+  const displayDate = new Date(poll.publishedAt ?? poll.updatedAt);
 
   function toggleOption(optionId: string) {
     setError(null);
@@ -63,65 +113,87 @@ export function PollVoteCard({
     }
   }
 
-  return (
-    <article
-      data-poll-id={poll.id}
-      className={`flex min-w-0 flex-col gap-3 rounded-[var(--radius)] border border-[var(--border)] border-l-4 border-l-[var(--brand-accent)] bg-[var(--prose-highlight-accent)] ${
-        compact ? "p-3 sm:p-4" : "p-4 sm:p-5"
-      }`}
-    >
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="inline-flex h-6 items-center gap-1 rounded-full bg-[var(--brand-accent)] px-2.5 text-[length:12px] font-semibold leading-4 text-[var(--brand-accent-foreground)]">
-          <BarChart3 className="size-3.5" aria-hidden />
-          Anketa
+  const metaRow = (
+    <div className="flex flex-wrap items-center gap-2">
+      <span className="inline-flex h-5 items-center gap-1 rounded-full bg-[var(--brand-accent)] px-2 text-[length:12px] font-semibold leading-4 text-[var(--brand-accent-foreground)]">
+        <BarChart3 className="size-3" aria-hidden />
+        Anketa
+      </span>
+      {poll.categoryName ? <Badge variant="outline">{poll.categoryName}</Badge> : null}
+      {!isHome && poll.isAnonymous ? (
+        <span className="rounded-full border border-[var(--border)] bg-[var(--surface)] px-2 py-0.5 text-[length:12px] font-medium leading-4 text-[var(--text-muted)]">
+          Anonymní
         </span>
-        {poll.categoryName ? <Badge variant="outline">{poll.categoryName}</Badge> : null}
-        {poll.isAnonymous ? (
-          <span className="rounded-full border border-[var(--border)] bg-[var(--surface)] px-2 py-0.5 text-[length:12px] font-medium text-[var(--text-muted)]">
-            Anonymní
-          </span>
-        ) : null}
-        {poll.isMultipleChoice ? (
-          <span className="rounded-full border border-[var(--border)] bg-[var(--surface)] px-2 py-0.5 text-[length:12px] font-medium text-[var(--text-muted)]">
-            Více odpovědí
-          </span>
-        ) : null}
-        {poll.isClosed ? (
-          <span className="inline-flex items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--surface)] px-2 py-0.5 text-[length:12px] font-medium text-[var(--text-muted)]">
-            <Lock className="size-3" aria-hidden />
-            Uzavřená
-          </span>
-        ) : poll.closesAt ? (
-          <span className="text-[length:12px] text-[var(--text-muted)]">
-            Do {formatPragueDateTime(new Date(poll.closesAt))}
-          </span>
-        ) : null}
-      </div>
+      ) : null}
+      {!isHome && poll.isMultipleChoice ? (
+        <span className="rounded-full border border-[var(--border)] bg-[var(--surface)] px-2 py-0.5 text-[length:12px] font-medium leading-4 text-[var(--text-muted)]">
+          Více odpovědí
+        </span>
+      ) : null}
+      {poll.isClosed ? (
+        <span className="inline-flex items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--surface)] px-2 py-0.5 text-[length:12px] font-medium leading-4 text-[var(--text-muted)]">
+          <Lock className="size-3" aria-hidden />
+          Uzavřená
+        </span>
+      ) : !isHome && poll.closesAt ? (
+        <span className="text-[length:12px] leading-4 text-[var(--text-muted)]">
+          Do {formatPragueDateTime(new Date(poll.closesAt))}
+        </span>
+      ) : null}
+      <span
+        className={`${isHome ? "ml-auto" : ""} text-[length:12px] leading-4 text-[var(--text-muted)]`}
+      >
+        {formatPragueDate(displayDate)}
+      </span>
+    </div>
+  );
 
-      <div>
-        <h3 className="break-words text-[length:17px] font-semibold leading-6 text-[var(--text-primary)]">
+  const headingBlock = (
+    <div>
+      {isFeatured ? (
+        <h2 className="break-words text-[length:22px] font-[650] leading-[30px] text-[var(--text-primary)]">
           {poll.title}
-        </h3>
-        {poll.description ? (
-          <p className="mt-1 text-[length:14px] leading-5 text-[var(--text-muted)]">{poll.description}</p>
-        ) : null}
-      </div>
+        </h2>
+      ) : isHome ? (
+        <p className="break-words text-[length:16px] font-semibold leading-6 text-[var(--text-primary)]">
+          {poll.title}
+        </p>
+      ) : (
+        <h2 className="break-words text-[length:18px] font-semibold leading-[26px] text-[var(--text-primary)]">
+          {poll.title}
+        </h2>
+      )}
+      {poll.description ? (
+        <p
+          className={`mt-1 text-[length:14px] leading-5 text-[var(--text-muted)] ${
+            isHome || isList ? "line-clamp-2" : isFeatured ? "line-clamp-3 text-[length:16px] leading-6" : "line-clamp-3"
+          }`}
+        >
+          {poll.description}
+        </p>
+      ) : null}
+    </div>
+  );
 
+  const bodyControls = (
+    <div className="mt-auto flex flex-col gap-2 pt-1">
       {showVotingControls ? (
-        <div className="flex flex-col gap-2">
+        <div className="flex flex-col gap-1.5">
           <div
             role={poll.isMultipleChoice ? "group" : "radiogroup"}
             aria-label={poll.title}
-            className="flex flex-col gap-2"
+            className="flex flex-col gap-1.5"
           >
             {poll.options.map((option) => {
               const checked = selected.includes(option.id);
               return (
                 <label
                   key={option.id}
-                  className={`flex cursor-pointer items-center gap-2.5 rounded-[var(--radius)] border px-3 py-2 text-[length:14px] transition-colors ${
+                  className={`flex cursor-pointer items-center gap-2 rounded-[var(--radius)] border ${
+                    isHome ? "px-2.5 py-1.5 text-[length:13px]" : "px-3 py-2 text-[length:14px]"
+                  } transition-colors ${
                     checked
-                      ? "border-[var(--brand-primary)] bg-[var(--surface)] font-medium text-[var(--text-primary)]"
+                      ? "border-[var(--brand-accent)] bg-[var(--surface)] font-medium text-[var(--text-primary)]"
                       : "border-[var(--border)] bg-[var(--surface)] text-[var(--text-primary)] hover:bg-[var(--surface-muted)]"
                   }`}
                 >
@@ -130,7 +202,7 @@ export function PollVoteCard({
                     name={`poll-${poll.id}`}
                     checked={checked}
                     onChange={() => toggleOption(option.id)}
-                    className="size-4 accent-[var(--brand-primary)]"
+                    className="size-4 accent-[var(--brand-accent)]"
                   />
                   <span className="min-w-0 flex-1 break-words">{option.label}</span>
                   {poll.resultsVisible && typeof option.percent === "number" ? (
@@ -174,8 +246,8 @@ export function PollVoteCard({
       ) : null}
 
       {showResults ? (
-        <div className="flex flex-col gap-2">
-          <ul className="flex flex-col gap-2">
+        <div className="flex flex-col gap-1.5">
+          <ul className="flex flex-col gap-1.5">
             {poll.options.map((option) => {
               const isMine = poll.selectedOptionIds.includes(option.id);
               const pct = option.percent ?? 0;
@@ -183,12 +255,14 @@ export function PollVoteCard({
               return (
                 <li
                   key={option.id}
-                  className="flex flex-col gap-1.5 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-3 py-2"
+                  className={`flex flex-col gap-1 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] ${
+                    isHome ? "px-2.5 py-1.5" : "px-3 py-2"
+                  }`}
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2 text-[length:13px]">
                     <span className="inline-flex min-w-0 items-center gap-1.5 font-medium text-[var(--text-primary)]">
                       {isMine ? (
-                        <CheckCircle2 className="size-4 shrink-0 text-[var(--status-success)]" aria-hidden />
+                        <CheckCircle2 className="size-3.5 shrink-0 text-[var(--status-success)]" aria-hidden />
                       ) : null}
                       <span className="break-words">{option.label}</span>
                     </span>
@@ -205,7 +279,7 @@ export function PollVoteCard({
                     aria-label={`${option.label}: ${pct} %`}
                   >
                     <div
-                      className="h-full rounded-full bg-[var(--brand-primary)] transition-all"
+                      className="h-full rounded-full bg-[var(--brand-accent)] transition-all"
                       style={{ width: `${Math.min(100, Math.max(0, pct))}%` }}
                     />
                   </div>
@@ -219,12 +293,7 @@ export function PollVoteCard({
               <strong className="font-semibold text-[var(--text-primary)]">{poll.totalVoters ?? 0}</strong>
             </span>
             {poll.hasVoted && poll.allowChangeVote && !poll.isClosed && !editingVote ? (
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={() => setEditingVote(true)}
-              >
+              <Button type="button" size="sm" variant="outline" onClick={() => setEditingVote(true)}>
                 <RotateCcw className="size-3.5" aria-hidden />
                 Změnit hlas
               </Button>
@@ -246,6 +315,81 @@ export function PollVoteCard({
           ) : null}
         </div>
       ) : null}
+    </div>
+  );
+
+  const accentSurface =
+    "border border-[var(--brand-accent)]/40 border-l-4 border-l-[var(--brand-accent)] bg-[var(--prose-highlight-accent)]";
+
+  if (isFeatured) {
+    return (
+      <article
+        data-poll-id={poll.id}
+        className={`mb-6 min-w-0 overflow-hidden rounded-[var(--radius)] ${accentSurface} md:grid md:grid-cols-2`}
+      >
+        <div className="min-h-48">
+          <PollCoverImage src={poll.coverSrc} className="aspect-video h-full w-full md:aspect-auto md:min-h-64" />
+        </div>
+        <div className="flex h-full flex-col gap-3 p-4 sm:p-5">
+          {metaRow}
+          {headingBlock}
+          {bodyControls}
+        </div>
+      </article>
+    );
+  }
+
+  if (isList) {
+    return (
+      <article
+        data-poll-id={poll.id}
+        className={`flex min-w-0 flex-col gap-3 rounded-[var(--radius)] ${accentSurface} p-3 sm:flex-row`}
+      >
+        <div className="w-full shrink-0 sm:w-48">
+          <PollCoverImage src={poll.coverSrc} className="aspect-video w-full rounded-[var(--radius)]" />
+        </div>
+        <div className="flex min-w-0 flex-1 flex-col gap-2.5">
+          {metaRow}
+          {headingBlock}
+          {bodyControls}
+        </div>
+      </article>
+    );
+  }
+
+  if (isEmbedded) {
+    return (
+      <article
+        data-poll-id={poll.id}
+        className={`flex min-w-0 flex-col gap-3 overflow-hidden rounded-[var(--radius)] ${accentSurface} p-4 sm:p-5`}
+      >
+        <PollCoverImage
+          src={poll.coverSrc}
+          className="aspect-video w-full rounded-[var(--radius)]"
+          hideWhenEmpty
+        />
+        {metaRow}
+        {headingBlock}
+        {bodyControls}
+      </article>
+    );
+  }
+
+  return (
+    <article
+      data-poll-id={poll.id}
+      className={`flex h-full min-w-0 flex-col overflow-hidden rounded-[var(--radius)] ${accentSurface}`}
+    >
+      <PollCoverImage
+        src={poll.coverSrc}
+        className={isHome ? "h-32 w-full" : "aspect-video w-full"}
+        iconSize={isHome ? "sm" : "md"}
+      />
+      <div className={`flex flex-1 flex-col ${isHome ? "gap-2 p-3" : "gap-3 p-4"}`}>
+        {metaRow}
+        {headingBlock}
+        {bodyControls}
+      </div>
     </article>
   );
 }

@@ -11,6 +11,16 @@ import {
 import { POST as votePollRoute } from "@/app/api/v1/polls/[id]/vote/route";
 import { GET as resultsPollRoute } from "@/app/api/v1/polls/[id]/results/route";
 import { GET as exportPollRoute } from "@/app/api/v1/polls/[id]/export/route";
+import { POST as mediaUploadRoute } from "@/app/api/v1/media/route";
+import { GET as mediaDownloadRoute } from "@/app/api/v1/media/[id]/route";
+import { POST as articlesBulkRoute } from "@/app/api/v1/articles/bulk/route";
+import { POST as adminTrashRoute } from "@/app/api/v1/admin/trash/route";
+import { deleteMediaFile } from "@/lib/media-uploads";
+
+const VALID_PNG_BYTES = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+  "base64",
+);
 
 const authState = vi.hoisted(() => ({ user: null as CurrentUser | null }));
 
@@ -23,6 +33,7 @@ vi.mock("@/lib/current-user", async (importOriginal) => {
 });
 
 const createdPollIds: string[] = [];
+const createdMediaIds: string[] = [];
 
 async function loadIdentity(email: string): Promise<CurrentUser> {
   const user = await prisma.user.findUnique({
@@ -56,6 +67,18 @@ afterEach(async () => {
     await prisma.pollOption.deleteMany({ where: { pollId: { in: ids } } });
     await prisma.contentAudience.deleteMany({ where: { entityType: "POLL", entityId: { in: ids } } });
     await prisma.poll.deleteMany({ where: { id: { in: ids } } });
+  }
+  if (createdMediaIds.length > 0) {
+    const ids = [...createdMediaIds];
+    createdMediaIds.length = 0;
+    const assets = await prisma.mediaAsset.findMany({
+      where: { id: { in: ids } },
+      select: { id: true, storagePath: true },
+    });
+    for (const asset of assets) {
+      await deleteMediaFile(asset.storagePath);
+    }
+    await prisma.mediaAsset.deleteMany({ where: { id: { in: ids } } });
   }
 });
 
@@ -371,5 +394,96 @@ describe("Rychlé ankety — hlasování, ABAC, anonymita, RBAC a vypnutý modul
     } finally {
       await prisma.moduleConfig.update({ where: { moduleKey: "news" }, data: { enabled: true } });
     }
+  });
+
+  it("anketa podporuje náhledový obrázek s fail-closed ABAC a sjednocený koš/hromadné akce v Aktualitách", async () => {
+    const admin = await loadIdentity("t5@intraweb.local");
+    const t1 = await loadIdentity("t1@intraweb.local");
+    const t3 = await loadIdentity("t3@intraweb.local");
+    const zlinGroup = await prisma.groupDefinition.findUnique({
+      where: { category_code: { category: "location", code: "ZLIN_ZA_DVOREM" } },
+    });
+    if (!zlinGroup) {
+      throw new Error("Chybí skupina ZLIN_ZA_DVOREM.");
+    }
+
+    // ADMIN nahraje obrázek pro anketu
+    authState.user = admin;
+    const form = new FormData();
+    form.append("file", new File([VALID_PNG_BYTES], "anketa.png", { type: "image/png" }));
+    form.append("entityType", "POLL");
+    const uploadRes = await mediaUploadRoute(
+      new Request("http://localhost:3001/api/v1/media", { method: "POST", body: form }),
+    );
+    expect(uploadRes.status).toBe(201);
+    const uploaded = (await uploadRes.json()) as { data: { id: string } };
+    createdMediaIds.push(uploaded.data.id);
+
+    // Vytvoření publikované ankety s obrázkem a cílením na Zlín
+    const createRes = await createPollRoute(
+      new Request("http://localhost:3001/api/v1/polls", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: "QA anketa s obrázkem",
+          options: ["Ano", "Ne"],
+          status: "PUBLISHED",
+          coverMediaId: uploaded.data.id,
+          groupIds: [zlinGroup.id],
+        }),
+      }),
+    );
+    expect(createRes.status).toBe(201);
+    const created = (await createRes.json()) as { data: { id: string; coverMediaId: string | null } };
+    createdPollIds.push(created.data.id);
+    expect(created.data.coverMediaId).toBe(uploaded.data.id);
+
+    // T1 (Zlín) smí stáhnout obrázek ankety s bezpečnostními hlavičkami
+    authState.user = t1;
+    const t1Poll = await getPollRoute(
+      new Request(`http://localhost:3001/api/v1/polls/${created.data.id}`),
+      { params: Promise.resolve({ id: created.data.id }) },
+    );
+    expect(t1Poll.status).toBe(200);
+    const t1PollBody = (await t1Poll.json()) as { data: { coverSrc: string | null } };
+    expect(t1PollBody.data.coverSrc).toBe(`/api/v1/media/${uploaded.data.id}`);
+
+    const t1Img = await mediaDownloadRoute(
+      new Request(`http://localhost:3001/api/v1/media/${uploaded.data.id}`),
+      { params: Promise.resolve({ id: uploaded.data.id }) },
+    );
+    expect(t1Img.status).toBe(200);
+    expect(t1Img.headers.get("X-Content-Type-Options")).toBe("nosniff");
+    expect(t1Img.headers.get("Content-Security-Policy")).toBe("default-src 'none'; sandbox");
+
+    // T3 (Brno) nesmí stáhnout obrázek ankety -> 404 fail-closed
+    authState.user = t3;
+    const t3Img = await mediaDownloadRoute(
+      new Request(`http://localhost:3001/api/v1/media/${uploaded.data.id}`),
+      { params: Promise.resolve({ id: uploaded.data.id }) },
+    );
+    expect(t3Img.status).toBe(404);
+
+    // Hromadný přesun do koše přes /api/v1/articles/bulk + obnova přes /api/v1/admin/trash
+    authState.user = admin;
+    const trashRes = await articlesBulkRoute(
+      new Request("http://localhost:3001/api/v1/articles/bulk", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ids: [created.data.id], action: "trash" }),
+      }),
+    );
+    expect(trashRes.status).toBe(200);
+    const trashBody = (await trashRes.json()) as { data: { updated: number } };
+    expect(trashBody.data.updated).toBe(1);
+
+    const restoreRes = await adminTrashRoute(
+      new Request("http://localhost:3001/api/v1/admin/trash", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ entityType: "POLL", id: created.data.id, action: "restore" }),
+      }),
+    );
+    expect(restoreRes.status).toBe(200);
   });
 });

@@ -6,6 +6,7 @@ import { canPreviewContent, canReadPublishedContent } from "@/lib/content-access
 import { canAccessContent, hasEditorPermission, type AccessGroup } from "@/lib/permissions";
 import { isModuleEnabled } from "@/lib/modules";
 import { lifecycleDatesForStatus } from "@/lib/content-lifecycle";
+import { validateAndAttachMediaIds } from "@/features/media/media-service";
 import { writeAuditLog } from "@/lib/audit";
 import { toCsv } from "@/lib/csv";
 import { formatPragueDateTime } from "@/lib/prague-time";
@@ -35,6 +36,7 @@ const createPollSchema = z.object({
   closesAt: z.string().datetime().nullable().optional(),
   categoryId: z.string().nullable().optional(),
   articleId: z.string().nullable().optional(),
+  coverMediaId: z.string().nullable().optional(),
   groupIds: z.array(z.string()).optional(),
   status: z.enum(["DRAFT", "PUBLISHED", "ARCHIVED"]).optional(),
   options: z.array(z.union([z.string().trim().min(1).max(200), optionInputSchema])).min(2).max(MAX_POLL_OPTIONS),
@@ -51,6 +53,7 @@ const updatePollSchema = z.object({
   closeNow: z.boolean().optional(),
   categoryId: z.string().nullable().optional(),
   articleId: z.string().nullable().optional(),
+  coverMediaId: z.string().nullable().optional(),
   groupIds: z.array(z.string()).optional(),
   status: z.enum(["DRAFT", "PUBLISHED", "ARCHIVED"]).optional(),
   options: z
@@ -114,7 +117,9 @@ function buildReaderPollDto(input: {
     showResultsPolicy: PollResultsPolicy;
     closesAt: Date | null;
     publishedAt: Date | null;
+    updatedAt: Date;
     articleId: string | null;
+    coverMediaId: string | null;
     category: { name: string; slug: string } | null;
     options: Array<{ id: string; label: string; sortOrder: number }>;
   };
@@ -148,9 +153,12 @@ function buildReaderPollDto(input: {
       showResultsPolicy: input.poll.showResultsPolicy,
       closesAt: input.poll.closesAt ? input.poll.closesAt.toISOString() : null,
       publishedAt: input.poll.publishedAt ? input.poll.publishedAt.toISOString() : null,
+      updatedAt: input.poll.updatedAt.toISOString(),
       categoryName: input.poll.category?.name ?? null,
       categorySlug: input.poll.category?.slug ?? null,
       articleId: input.poll.articleId,
+      coverMediaId: input.poll.coverMediaId,
+      coverSrc: input.poll.coverMediaId ? `/api/v1/media/${input.poll.coverMediaId}` : null,
       isClosed: closed,
       hasVoted,
       canVote,
@@ -184,9 +192,12 @@ function buildReaderPollDto(input: {
     showResultsPolicy: input.poll.showResultsPolicy,
     closesAt: input.poll.closesAt ? input.poll.closesAt.toISOString() : null,
     publishedAt: input.poll.publishedAt ? input.poll.publishedAt.toISOString() : null,
+    updatedAt: input.poll.updatedAt.toISOString(),
     categoryName: input.poll.category?.name ?? null,
     categorySlug: input.poll.category?.slug ?? null,
     articleId: input.poll.articleId,
+    coverMediaId: input.poll.coverMediaId,
+    coverSrc: input.poll.coverMediaId ? `/api/v1/media/${input.poll.coverMediaId}` : null,
     isClosed: closed,
     hasVoted,
     canVote,
@@ -293,9 +304,9 @@ export async function getReaderPollById(user: CurrentUser, id: string): Promise<
   return buildReaderPollDto({ poll, votes: poll.votes, userId: user.id });
 }
 
-export async function listManagedPolls(user: CurrentUser) {
+export async function listManagedPolls(user: CurrentUser, options?: { trash?: boolean }) {
   const polls = await prisma.poll.findMany({
-    where: { deletedAt: null },
+    where: options?.trash ? { deletedAt: { not: null } } : { deletedAt: null },
     orderBy: [{ updatedAt: "desc" }],
     include: {
       category: { select: { id: true, name: true, slug: true } },
@@ -433,6 +444,15 @@ export async function createPoll(input: {
     }
   }
 
+  if (data.coverMediaId && !isUuid(data.coverMediaId)) {
+    return {
+      ok: false,
+      code: "VALIDATION_ERROR",
+      field: "coverMediaId",
+      message: "Vybraný náhledový obrázek ankety nebyl nalezen.",
+    };
+  }
+
   const normalizedOptions = normalizeOptionsInput(data.options);
   const dates = lifecycleDatesForStatus({
     nextStatus: targetStatus,
@@ -454,6 +474,7 @@ export async function createPoll(input: {
       authorId: input.user.id,
       categoryId: data.categoryId || null,
       articleId: data.articleId || null,
+      coverMediaId: data.coverMediaId || null,
       publishedAt: dates.publishedAt,
       archivedAt: dates.archivedAt,
       options: {
@@ -464,6 +485,25 @@ export async function createPoll(input: {
       },
     },
   });
+
+  if (data.coverMediaId) {
+    const coverResult = await validateAndAttachMediaIds({
+      user: input.user,
+      entityType: "POLL",
+      entityId: created.id,
+      mediaIds: [data.coverMediaId],
+      expectedKind: "IMAGE",
+    });
+    if (!coverResult.ok) {
+      await prisma.poll.delete({ where: { id: created.id } });
+      return {
+        ok: false,
+        code: "VALIDATION_ERROR",
+        field: "coverMediaId",
+        message: "Vybraný náhledový obrázek ankety nebyl nalezen nebo k němu nemáte oprávnění.",
+      };
+    }
+  }
 
   await replaceAudience("POLL", created.id, (data.groupIds ?? []).filter((id) => isUuid(id)));
   await writeAuditLog({
@@ -549,6 +589,32 @@ export async function updatePoll(input: {
     }
   }
 
+  if (data.coverMediaId !== undefined && data.coverMediaId !== null && data.coverMediaId !== "") {
+    if (!isUuid(data.coverMediaId)) {
+      return {
+        ok: false,
+        code: "VALIDATION_ERROR",
+        field: "coverMediaId",
+        message: "Vybraný náhledový obrázek ankety nebyl nalezen.",
+      };
+    }
+    const coverResult = await validateAndAttachMediaIds({
+      user: input.user,
+      entityType: "POLL",
+      entityId: existing.id,
+      mediaIds: [data.coverMediaId],
+      expectedKind: "IMAGE",
+    });
+    if (!coverResult.ok) {
+      return {
+        ok: false,
+        code: "VALIDATION_ERROR",
+        field: "coverMediaId",
+        message: "Vybraný náhledový obrázek ankety nebyl nalezen nebo k němu nemáte oprávnění.",
+      };
+    }
+  }
+
   const nextStatus = data.status ?? existing.status;
   const dates = lifecycleDatesForStatus({
     nextStatus,
@@ -580,6 +646,7 @@ export async function updatePoll(input: {
         closesAt: nextClosesAt,
         categoryId: data.categoryId !== undefined ? data.categoryId || null : existing.categoryId,
         articleId: data.articleId !== undefined ? data.articleId || null : existing.articleId,
+        coverMediaId: data.coverMediaId !== undefined ? data.coverMediaId || null : existing.coverMediaId,
         publishedAt: dates.publishedAt,
         archivedAt: dates.archivedAt,
       },

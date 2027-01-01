@@ -9,7 +9,7 @@ import { formatGeminiErrorCzech, GEMINI_MOCK_LABEL, isGeminiMockMode } from "@/l
 import { Badge } from "@/components/ui/badge";
 
 export default async function AssistantPage() {
-  await requirePortalUser();
+  const user = await requirePortalUser();
   await requireEnabledModule("chatbot");
 
   let mock = false;
@@ -25,19 +25,16 @@ export default async function AssistantPage() {
       <SectionHeroBanner sectionKey="chatbot" />
       <PageHeader
         title="AI Chatbot"
-        description="Celostránkový asistent odpovídá z publikovaných aktualit, dokumentů a statických stránek ve vaší audienci."
+        description="Odpovídá z publikovaných aktualit, dokumentů a statických stránek ve vaší audienci. Formuláře do RAG nepatří."
+        actions={
+          mock ? (
+            <Badge variant="outline" className="border-[var(--status-warning)] text-[var(--status-warning)]">
+              {GEMINI_MOCK_LABEL}
+            </Badge>
+          ) : undefined
+        }
       />
-      {mock ? (
-        <div className="mb-4">
-          <Badge variant="outline" className="border-[var(--status-warning)] text-[var(--status-warning)]">
-            {GEMINI_MOCK_LABEL}
-          </Badge>
-        </div>
-      ) : null}
-      <p className="mb-4 text-[length:14px] leading-5 text-[var(--text-muted)]">
-        Asistent odpovídá z publikovaných aktualit, dokumentů a statických stránek ve vaší audienci. Formuláře do indexu RAG nepatří.
-      </p>
-      {configError ? <ErrorState message={configError} /> : <ChatConversation />}
+      {configError ? <ErrorState message={configError} /> : <ChatConversation userId={user.id} />}
     </div>
   );
 }

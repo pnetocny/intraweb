@@ -20,6 +20,7 @@ export function ContentFilterBar({
   showMandatoryToggle = false,
   mandatoryLabel = "Povinné",
   showPollsToggle = false,
+  pollsLabel = "Jen ankety",
 }: {
   searchPlaceholder?: string;
   categories?: FilterOption[];
@@ -29,6 +30,7 @@ export function ContentFilterBar({
   showMandatoryToggle?: boolean;
   mandatoryLabel?: string;
   showPollsToggle?: boolean;
+  pollsLabel?: string;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -103,16 +105,16 @@ export function ContentFilterBar({
     <Button
       type="button"
       size="sm"
-      variant={pollsActive ? "default" : "outline"}
+      variant="outline"
       aria-pressed={pollsActive}
       className={
         pollsActive
-          ? undefined
-          : "border-[var(--brand-accent)] bg-[var(--prose-highlight-accent)] text-[var(--brand-accent)]"
+          ? "border-[var(--brand-accent)] bg-[var(--brand-accent)] text-[var(--brand-accent-foreground)] hover:bg-[var(--brand-accent)] hover:text-[var(--brand-accent-foreground)] hover:opacity-90"
+          : "border-[var(--brand-accent)] bg-[var(--prose-highlight-accent)] text-[var(--brand-accent)] hover:bg-[var(--brand-accent)] hover:text-[var(--brand-accent-foreground)]"
       }
-      onClick={() => push({ ankety: pollsActive ? undefined : "1", povinne: undefined })}
+      onClick={() => push({ ankety: pollsActive ? undefined : "1", povinne: undefined, tag: [] })}
     >
-      Ankety
+      {pollsLabel}
     </Button>
   ) : null;
 
@@ -208,7 +210,7 @@ export function ContentFilterBar({
                 variant={active ? "default" : "outline"}
                 onClick={() => {
                   const next = active ? selectedTags.filter((item) => item !== tag.value) : [...selectedTags, tag.value];
-                  push({ tag: next });
+                  push({ tag: next, ankety: undefined });
                 }}
               >
                 {tag.label}

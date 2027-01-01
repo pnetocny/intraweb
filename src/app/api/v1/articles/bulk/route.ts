@@ -3,7 +3,7 @@ import { isRecord, readJsonBody } from "@/lib/json-body";
 import { isErrorResponse, requireModule, requireUser } from "@/lib/require-user";
 import { requireEditorAction } from "@/lib/require-editor";
 import { runBulkContentAction, type BulkAction } from "@/features/admin/bulk-content";
-import { revalidateManageSurfaces } from "@/lib/revalidate-portal";
+import { revalidateManageSurfaces, revalidatePollSurfaces } from "@/lib/revalidate-portal";
 
 function isBulkAction(value: unknown): value is BulkAction {
   return (
@@ -53,5 +53,6 @@ export async function POST(req: Request) {
     tag: typeof body.tag === "string" ? body.tag : undefined,
   });
   revalidateManageSurfaces();
+  revalidatePollSurfaces();
   return apiSuccess({ data: result }, { cacheControl: NO_STORE_CACHE });
 }

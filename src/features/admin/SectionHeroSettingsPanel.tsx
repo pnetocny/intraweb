@@ -22,7 +22,7 @@ function toFieldValue(item: SectionHeroSettings): HeroFieldValue {
 export function SectionHeroSettingsPanel({ initial }: { initial: SectionHeroSettings[] }) {
   const router = useRouter();
   const [sections, setSections] = useState<SectionHeroSettings[]>(initial);
-  const [selectedKey, setSelectedKey] = useState<SectionHeroKey>(initial[0]?.key ?? "news");
+  const [selectedKey, setSelectedKey] = useState<SectionHeroKey>(initial[0]?.key ?? "home");
   const [drafts, setDrafts] = useState<Record<string, HeroFieldValue>>(() =>
     Object.fromEntries(initial.map((item) => [item.key, toFieldValue(item)])),
   );
@@ -97,19 +97,13 @@ export function SectionHeroSettingsPanel({ initial }: { initial: SectionHeroSett
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="text-[length:20px] font-semibold leading-7 text-[var(--text-primary)]">
-            Úvodní obrázky sekcí hlavního menu
+            Úvodní obrázky sekcí (včetně Domů)
           </h2>
           <p className="mt-1 text-[length:14px] leading-5 text-[var(--text-muted)]">
-            Nastavte horizontální header obrázek s volitelným nadpisem a podnadpisem pro jednotlivé sekce portálu
-            (stejný formát jako na Domů). Aktivní bannery: {configuredCount} z {sections.length}.
+            Nastavte horizontální header obrázek s volitelným nadpisem a podnadpisem pro Domů a všechny sekce hlavního
+            menu. Aktivní bannery: {configuredCount} z {sections.length}.
           </p>
         </div>
-        <Link
-          href="/nastaveni/domov"
-          className="text-[length:13px] font-semibold text-[var(--brand-primary)] underline-offset-4 hover:underline"
-        >
-          Banner pro Domů upravíte v Domovské stránce
-        </Link>
       </div>
 
       <div className="flex flex-wrap gap-2" role="tablist" aria-label="Výběr sekce hlavního menu">

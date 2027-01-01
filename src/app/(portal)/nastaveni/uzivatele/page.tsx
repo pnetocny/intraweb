@@ -11,8 +11,8 @@ export default async function UsersSettingsPage() {
   return (
     <div>
       <PageHeader
-        title="Uživatelé a skupiny"
-        description="Úprava firemních údajů, nadřízeného, skupin a matice oprávnění editorů podle modulů."
+        title="Uživatelé a oprávnění"
+        description="Úprava firemních údajů, nadřízeného, organizačních skupin a matice oprávnění editorů podle modulů."
       />
       <UsersAdmin
         users={data.users}

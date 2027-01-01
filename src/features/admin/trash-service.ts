@@ -17,7 +17,7 @@ import { normalizeSiblingSortOrders } from "@/features/pages/page-service";
 import type { CurrentUser } from "@/lib/current-user";
 import { isUuid } from "@/lib/uuid";
 
-export type TrashEntityType = "ARTICLE" | "DOCUMENT" | "PAGE" | "FORM";
+export type TrashEntityType = "ARTICLE" | "DOCUMENT" | "PAGE" | "FORM" | "POLL";
 
 type TrashRecord = {
   id: string;
@@ -27,6 +27,7 @@ type TrashRecord = {
   parentId?: string | null;
   sortOrder?: number;
   coverVideoMediaId?: string | null;
+  coverMediaId?: string | null;
 };
 
 function moduleKeyFor(entityType: TrashEntityType): "news" | "documents" | "pages" | "forms" {
@@ -64,6 +65,12 @@ async function loadTrashRecord(entityType: TrashEntityType, id: string): Promise
       select: { id: true, status: true, deletedAt: true, parentId: true, sortOrder: true },
     });
   }
+  if (entityType === "POLL") {
+    return prisma.poll.findUnique({
+      where: { id },
+      select: { id: true, status: true, deletedAt: true, coverMediaId: true },
+    });
+  }
   return prisma.formDefinition.findUnique({
     where: { id },
     select: { id: true, status: true, deletedAt: true },
@@ -92,6 +99,10 @@ async function setDeletedAt(entityType: TrashEntityType, id: string, deletedAt: 
   }
   if (entityType === "PAGE") {
     await prisma.page.update({ where: { id }, data: { deletedAt } });
+    return;
+  }
+  if (entityType === "POLL") {
+    await prisma.poll.update({ where: { id }, data: { deletedAt } });
     return;
   }
   await prisma.formDefinition.update({ where: { id }, data: { deletedAt } });
@@ -274,6 +285,12 @@ export async function permanentlyDeleteContent(input: {
       await tx.page.delete({ where: { id: record.id } });
       return;
     }
+    if (input.entityType === "POLL") {
+      await tx.pollVote.deleteMany({ where: { pollId: record.id } });
+      await tx.pollOption.deleteMany({ where: { pollId: record.id } });
+      await tx.poll.delete({ where: { id: record.id } });
+      return;
+    }
     await tx.formSubmission.deleteMany({ where: { formId: record.id } });
     await tx.formDefinition.delete({ where: { id: record.id } });
   });
@@ -281,7 +298,7 @@ export async function permanentlyDeleteContent(input: {
   if (storagePath) {
     await deleteStoredFile(storagePath);
   }
-  await deleteAttachedMedia(input.entityType, record.id, [record.coverVideoMediaId]);
+  await deleteAttachedMedia(input.entityType, record.id, [record.coverVideoMediaId, record.coverMediaId]);
   await writeAuditLog({
     actorId: input.user.id,
     action: "CONTENT_PURGE",
@@ -364,6 +381,22 @@ export async function countManagedTrash(input: {
       select: { id: true, status: true },
     });
     const audiences = await loadAudienceMap("PAGE", rows.map((row) => row.id));
+    return rows.filter((row) =>
+      canPreviewContent({
+        user: input.user,
+        targetGroups: audiences.get(row.id) ?? [],
+        moduleEnabled: true,
+        status: row.status,
+        moduleKey,
+      }),
+    ).length;
+  }
+  if (input.entityType === "POLL") {
+    const rows = await prisma.poll.findMany({
+      where: { deletedAt: { not: null } },
+      select: { id: true, status: true },
+    });
+    const audiences = await loadAudienceMap("POLL", rows.map((row) => row.id));
     return rows.filter((row) =>
       canPreviewContent({
         user: input.user,

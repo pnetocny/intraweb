@@ -701,6 +701,7 @@ model Poll {
   authorId          String            @db.Uuid
   categoryId        String?           @db.Uuid
   articleId         String?           @unique @db.Uuid
+  coverMediaId      String?           @db.Uuid
   publishedAt       DateTime?
   archivedAt        DateTime?
   deletedAt         DateTime?

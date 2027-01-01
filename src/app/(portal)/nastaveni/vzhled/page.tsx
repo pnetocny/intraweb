@@ -15,7 +15,7 @@ export default async function AppearanceSettingsPage() {
     <div>
       <PageHeader
         title="Vzhled"
-        description="Název webu, základní brand tokeny a úvodní obrázky sekcí hlavního menu. Před uložením se kontroluje kontrast WCAG AA."
+        description="Název webu, základní brand tokeny, výchozí motiv a úvodní obrázky pro Domů i všechny sekce hlavního menu. Před uložením se kontroluje kontrast WCAG AA."
       />
       <AppearanceForm
         initialSiteName={appearance.siteName}

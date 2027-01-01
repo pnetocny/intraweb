@@ -74,6 +74,47 @@ export async function isSectionHeroModuleEnabled(meta: SectionHeroMeta): Promise
 
 export async function getSectionHero(sectionKey: SectionHeroKey): Promise<SectionHeroSettings> {
   const meta = getSectionHeroMeta(sectionKey);
+  if (sectionKey === "home") {
+    const [site, enabled] = await Promise.all([
+      prisma.siteSettings.findUnique({
+        where: { id: 1 },
+        select: {
+          homeHeroMediaId: true,
+          homeHeroHeightPx: true,
+          homeHeroPosition: true,
+          homeHeroAlt: true,
+          homeHeroTitle: true,
+          homeHeroSubtitle: true,
+        },
+      }),
+      isSectionHeroModuleEnabled(meta),
+    ]);
+    let validMediaId: string | null = null;
+    if (site?.homeHeroMediaId) {
+      const asset = await prisma.mediaAsset.findFirst({
+        where: { id: site.homeHeroMediaId, deletedAt: null },
+        select: { id: true },
+      });
+      if (asset) {
+        validMediaId = asset.id;
+      }
+    }
+    return {
+      key: meta.key,
+      label: meta.label,
+      href: meta.href,
+      entityId: meta.entityId,
+      enabled,
+      mediaId: validMediaId,
+      url: validMediaId ? `/api/v1/media/${validMediaId}` : null,
+      heightPx: parseHeroHeightPx(site?.homeHeroHeightPx, DEFAULT_HOME_HERO_HEIGHT_PX) ?? DEFAULT_HOME_HERO_HEIGHT_PX,
+      position: parseHeroPosition(site?.homeHeroPosition, "center"),
+      alt: site?.homeHeroAlt ?? null,
+      title: site?.homeHeroTitle ?? null,
+      subtitle: site?.homeHeroSubtitle ?? null,
+    };
+  }
+
   const [site, enabled] = await Promise.all([
     prisma.siteSettings.findUnique({
       where: { id: 1 },
@@ -115,7 +156,15 @@ export async function listAdminSectionHeroes(): Promise<SectionHeroSettings[]> {
   const [site, moduleRows, pagesEnabled] = await Promise.all([
     prisma.siteSettings.findUnique({
       where: { id: 1 },
-      select: { sectionHeroes: true },
+      select: {
+        sectionHeroes: true,
+        homeHeroMediaId: true,
+        homeHeroHeightPx: true,
+        homeHeroPosition: true,
+        homeHeroAlt: true,
+        homeHeroTitle: true,
+        homeHeroSubtitle: true,
+      },
     }),
     prisma.moduleConfig.findMany({
       select: { moduleKey: true, enabled: true },
@@ -125,9 +174,12 @@ export async function listAdminSectionHeroes(): Promise<SectionHeroSettings[]> {
 
   const enabledByModule = new Map(moduleRows.map((row) => [row.moduleKey, row.enabled === true]));
   const map = parseStoredSectionHeroes(site?.sectionHeroes);
-  const mediaIds = SECTION_HERO_KEYS.map((key) => map[key]?.mediaId).filter(
-    (id): id is string => typeof id === "string",
-  );
+  const mediaIds = [
+    ...(site?.homeHeroMediaId ? [site.homeHeroMediaId] : []),
+    ...SECTION_HERO_KEYS.filter((key) => key !== "home")
+      .map((key) => map[key]?.mediaId)
+      .filter((id): id is string => typeof id === "string"),
+  ];
   const existingAssets =
     mediaIds.length > 0
       ? await prisma.mediaAsset.findMany({
@@ -138,6 +190,25 @@ export async function listAdminSectionHeroes(): Promise<SectionHeroSettings[]> {
   const validMediaIds = new Set(existingAssets.map((asset) => asset.id));
 
   return SECTION_HERO_CATALOG.map((meta) => {
+    if (meta.key === "home") {
+      const validMediaId =
+        site?.homeHeroMediaId && validMediaIds.has(site.homeHeroMediaId) ? site.homeHeroMediaId : null;
+      return {
+        key: meta.key,
+        label: meta.label,
+        href: meta.href,
+        entityId: meta.entityId,
+        enabled: enabledByModule.get("dashboard") === true,
+        mediaId: validMediaId,
+        url: validMediaId ? `/api/v1/media/${validMediaId}` : null,
+        heightPx: parseHeroHeightPx(site?.homeHeroHeightPx, DEFAULT_HOME_HERO_HEIGHT_PX) ?? DEFAULT_HOME_HERO_HEIGHT_PX,
+        position: parseHeroPosition(site?.homeHeroPosition, "center"),
+        alt: site?.homeHeroAlt ?? null,
+        title: site?.homeHeroTitle ?? null,
+        subtitle: site?.homeHeroSubtitle ?? null,
+      };
+    }
+
     const entry = map[meta.key];
     const validMediaId = entry?.mediaId && validMediaIds.has(entry.mediaId) ? entry.mediaId : null;
     const enabled =
@@ -220,6 +291,45 @@ export async function updateAdminSectionHero(
         message: "Vybraný obrázek hero banneru nebyl nalezen nebo k němu nemáte oprávnění.",
       };
     }
+  }
+
+  if (input.sectionKey === "home") {
+    const site = await prisma.siteSettings.findUnique({
+      where: { id: 1 },
+      select: {
+        homeHeroMediaId: true,
+        homeHeroHeightPx: true,
+        homeHeroPosition: true,
+        homeHeroAlt: true,
+        homeHeroTitle: true,
+        homeHeroSubtitle: true,
+      },
+    });
+    const nextMediaId = input.mediaId !== undefined ? input.mediaId : (site?.homeHeroMediaId ?? null);
+    const nextHeightPx =
+      input.heightPx !== undefined
+        ? input.heightPx
+        : (parseHeroHeightPx(site?.homeHeroHeightPx, DEFAULT_HOME_HERO_HEIGHT_PX) ?? DEFAULT_HOME_HERO_HEIGHT_PX);
+    const nextPosition =
+      input.position !== undefined ? input.position : parseHeroPosition(site?.homeHeroPosition, "center");
+    const nextAlt = input.alt !== undefined ? sanitizeHeroText(input.alt, 240) : (site?.homeHeroAlt ?? null);
+    const nextTitle = input.title !== undefined ? sanitizeHeroText(input.title, 120) : (site?.homeHeroTitle ?? null);
+    const nextSubtitle =
+      input.subtitle !== undefined ? sanitizeHeroText(input.subtitle, 240) : (site?.homeHeroSubtitle ?? null);
+
+    await prisma.siteSettings.update({
+      where: { id: 1 },
+      data: {
+        homeHeroMediaId: nextMediaId,
+        homeHeroHeightPx: nextHeightPx,
+        homeHeroPosition: nextPosition,
+        homeHeroAlt: nextMediaId === null ? null : nextAlt,
+        homeHeroTitle: nextMediaId === null ? null : nextTitle,
+        homeHeroSubtitle: nextMediaId === null ? null : nextSubtitle,
+        updatedBy: { connect: { id: user.id } },
+      },
+    });
+    return { ok: true, data: await getSectionHero("home") };
   }
 
   const site = await prisma.siteSettings.findUnique({

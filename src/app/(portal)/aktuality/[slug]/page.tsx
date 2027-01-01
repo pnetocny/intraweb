@@ -103,7 +103,7 @@ export default async function ArticleDetailPage({ params }: { params: Promise<{ 
       <BlockNoteRenderer body={article.body} />
       {attachedPoll ? (
         <section className="mt-8" aria-label="Připojená anketa">
-          <PollVoteCard poll={attachedPoll} />
+          <PollVoteCard poll={attachedPoll} layout="embedded" />
         </section>
       ) : null}
     </article>

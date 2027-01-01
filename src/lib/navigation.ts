@@ -95,6 +95,13 @@ function canManageEditorModule(user: AccessUser, moduleKey: string): boolean {
 
 const MANAGEMENT_CHILDREN: ManagementChild[] = [
   {
+    id: "manage-quick-links",
+    label: "Rychlé odkazy",
+    href: "/sprava/rychle-odkazy",
+    moduleKey: "dashboard",
+    visible: (user, enabled) => enabled.has("dashboard") && canManageGlobalQuickLinks(user),
+  },
+  {
     id: "manage-news",
     label: "Aktuality",
     href: "/sprava/aktuality",
@@ -102,11 +109,12 @@ const MANAGEMENT_CHILDREN: ManagementChild[] = [
     visible: (user, enabled) => enabled.has("news") && canManageEditorModule(user, "news"),
   },
   {
-    id: "manage-polls",
-    label: "Ankety",
-    href: "/sprava/ankety",
+    id: "manage-mandatory",
+    label: "Povinné čtení",
+    href: "/sprava/povinne-cteni",
     moduleKey: "news",
-    visible: (user, enabled) => enabled.has("news") && canManageEditorModule(user, "news"),
+    visible: (user, enabled, options) =>
+      enabled.has("news") && canOpenMandatoryReadOverview(user, options.authoredMandatoryRead === true),
   },
   {
     id: "manage-pages",
@@ -129,39 +137,11 @@ const MANAGEMENT_CHILDREN: ManagementChild[] = [
     visible: (user, enabled) => enabled.has("documents") && canManageEditorModule(user, "forms"),
   },
   {
-    id: "manage-import",
-    label: "Import obsahu",
-    href: "/sprava/import",
-    visible: (user, enabled) => canAccessContentImport(user, enabled.has("news")),
-  },
-  {
-    id: "manage-quick-links",
-    label: "Rychlé odkazy",
-    href: "/sprava/rychle-odkazy",
-    moduleKey: "dashboard",
-    visible: (user, enabled) => enabled.has("dashboard") && canManageGlobalQuickLinks(user),
-  },
-  {
-    id: "manage-mandatory",
-    label: "Povinné čtení",
-    href: "/sprava/povinne-cteni",
-    moduleKey: "news",
-    visible: (user, enabled, options) =>
-      enabled.has("news") && canOpenMandatoryReadOverview(user, options.authoredMandatoryRead === true),
-  },
-  {
     id: "manage-people",
     label: "Lidé",
     href: "/sprava/lide",
     moduleKey: "people",
     visible: (user, enabled) => enabled.has("people") && canManageEditorModule(user, "people"),
-  },
-  {
-    id: "manage-merch",
-    label: "Merch",
-    href: "/sprava/merch",
-    moduleKey: "merch",
-    visible: (user, enabled) => enabled.has("merch") && canManageEditorModule(user, "merch"),
   },
   {
     id: "manage-attendance",
@@ -178,6 +158,13 @@ const MANAGEMENT_CHILDREN: ManagementChild[] = [
     visible: (user, enabled) => enabled.has("calendar") && canManageEditorModule(user, "calendar"),
   },
   {
+    id: "manage-merch",
+    label: "Merch",
+    href: "/sprava/merch",
+    moduleKey: "merch",
+    visible: (user, enabled) => enabled.has("merch") && canManageEditorModule(user, "merch"),
+  },
+  {
     id: "manage-categories",
     label: "Kategorie",
     href: "/sprava/kategorie",
@@ -189,6 +176,12 @@ const MANAGEMENT_CHILDREN: ManagementChild[] = [
     href: "/sprava/stitky",
     visible: (user) => canViewManagedTags(user),
   },
+  {
+    id: "manage-import",
+    label: "Import obsahu",
+    href: "/sprava/import",
+    visible: (user, enabled) => canAccessContentImport(user, enabled.has("news")),
+  },
 ];
 
 const SETTINGS_NAV: NavItem = {
@@ -197,13 +190,13 @@ const SETTINGS_NAV: NavItem = {
   href: "/nastaveni/moduly",
   children: [
     { id: "settings-modules", label: "Moduly", href: "/nastaveni/moduly" },
-    { id: "settings-home", label: "Domovská stránka", href: "/nastaveni/domov" },
-    { id: "settings-users", label: "Uživatelé a skupiny", href: "/nastaveni/uzivatele" },
-    { id: "settings-permissions", label: "Oprávnění editorů", href: "/nastaveni/opravneni" },
     { id: "settings-appearance", label: "Vzhled", href: "/nastaveni/vzhled" },
+    { id: "settings-home", label: "Domovská stránka", href: "/nastaveni/domov" },
+    { id: "settings-mandatory", label: "Povinné čtení", href: "/nastaveni/povinne-cteni" },
+    { id: "settings-chatbot", label: "AI Chatbot", href: "/nastaveni/chatbot" },
+    { id: "settings-users", label: "Uživatelé a oprávnění", href: "/nastaveni/uzivatele" },
     { id: "settings-integrations", label: "Integrace", href: "/nastaveni/integrace" },
     { id: "settings-audit", label: "Audit a logy", href: "/nastaveni/audit" },
-    { id: "settings-mandatory", label: "Povinné čtení", href: "/nastaveni/povinne-cteni" },
   ],
 };
 

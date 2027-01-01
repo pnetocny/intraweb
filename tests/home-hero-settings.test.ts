@@ -621,12 +621,70 @@ describe("API /api/v1/admin/section-heroes — úvodní obrázky sekcí hlavníh
         ).status,
       ).toBe(403);
 
-      // ADMIN vidí všechny sekce hlavního menu
+      // ADMIN vidí všechny sekce hlavního menu včetně Domů na prvním místě
       authState.user = t5;
       const listRes = await sectionHeroesGet(new Request("http://localhost:3001/api/v1/admin/section-heroes"));
       expect(listRes.status).toBe(200);
       const listBody = (await listRes.json()) as { data: Array<{ key: string }> };
       expect(listBody.data.map((item) => item.key)).toEqual([...SECTION_HERO_KEYS]);
+      expect(listBody.data[0]?.key).toBe("home");
+
+      // ADMIN může nastavit a odebrat banner pro Domů přímo přes /api/v1/admin/section-heroes
+      const originalHomeSite = await prisma.siteSettings.findUnique({
+        where: { id: 1 },
+        select: {
+          homeHeroMediaId: true,
+          homeHeroHeightPx: true,
+          homeHeroPosition: true,
+          homeHeroAlt: true,
+          homeHeroTitle: true,
+          homeHeroSubtitle: true,
+        },
+      });
+      try {
+        const homeUploadRes = await mediaUploadRoute(
+          new Request("http://localhost:3001/api/v1/media", {
+            method: "POST",
+            body: pngFormData("DASHBOARD_WIDGET", HOME_HERO_ENTITY_ID),
+          }),
+        );
+        expect(homeUploadRes.status).toBe(201);
+        const homeUploaded = (await homeUploadRes.json()) as { data: { id: string } };
+        createdMediaIds.push(homeUploaded.data.id);
+
+        const homeSaveRes = await sectionHeroesPatch(
+          new Request("http://localhost:3001/api/v1/admin/section-heroes", {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              sectionKey: "home",
+              mediaId: homeUploaded.data.id,
+              heightPx: 280,
+              position: "center",
+              title: "Vítejte na Domů",
+            }),
+          }),
+        );
+        expect(homeSaveRes.status).toBe(200);
+        const homeSaved = (await homeSaveRes.json()) as { data: { key: string; mediaId: string | null; title: string | null } };
+        expect(homeSaved.data.key).toBe("home");
+        expect(homeSaved.data.mediaId).toBe(homeUploaded.data.id);
+        expect(homeSaved.data.title).toBe("Vítejte na Domů");
+
+        const siteAfterHomeSave = await prisma.siteSettings.findUnique({
+          where: { id: 1 },
+          select: { homeHeroMediaId: true, homeHeroTitle: true },
+        });
+        expect(siteAfterHomeSave?.homeHeroMediaId).toBe(homeUploaded.data.id);
+        expect(siteAfterHomeSave?.homeHeroTitle).toBe("Vítejte na Domů");
+      } finally {
+        if (originalHomeSite) {
+          await prisma.siteSettings.update({
+            where: { id: 1 },
+            data: originalHomeSite,
+          });
+        }
+      }
 
       // Neplatný sectionKey i výška -> 422
       expect(

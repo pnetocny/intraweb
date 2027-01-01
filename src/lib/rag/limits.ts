@@ -3,6 +3,9 @@ export const RAG_CHUNK_OVERLAP_CHARS = 150;
 export const RAG_MAX_EXTRACTED_CHARS = 400_000;
 export const RAG_MAX_CHUNKS_PER_ITEM = 200;
 export const RAG_MAX_QUERY_CHARS = 2000;
+export const RAG_MAX_HISTORY_MESSAGES = 8;
+export const RAG_MAX_HISTORY_MESSAGE_CHARS = 1200;
+export const RAG_MAX_HISTORY_TOTAL_CHARS = 5000;
 export const RAG_CHAT_RATE_LIMIT = 20;
 export const RAG_CHAT_RATE_WINDOW_SEC = 60;
 

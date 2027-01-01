@@ -1,6 +1,5 @@
 export const instant = false;
 
-import Link from "next/link";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { requireSettingsAdmin } from "@/lib/portal-access";
 import { MandatoryReminderForm } from "@/features/admin/MandatoryReminderForm";
@@ -21,12 +20,6 @@ export default async function MandatoryReadsSettingsPage() {
         initialCountdownSeconds={settings.mandatoryModalCountdownSeconds}
       />
       <p className="mb-4 flex flex-wrap gap-4">
-        <Link
-          href="/nastaveni/domov"
-          className="text-[length:14px] font-semibold text-[var(--brand-primary)] underline-offset-4 hover:underline"
-        >
-          Nastavení domovské stránky
-        </Link>
         <a
           href="/sprava/povinne-cteni"
           className="text-[length:14px] font-semibold text-[var(--brand-primary)] underline-offset-4 hover:underline"

@@ -26,6 +26,7 @@ import {
 } from "@/lib/blocknote-content";
 import { slugifyTitle } from "@/lib/slug";
 import { MAX_TAGS_PER_ITEM, normalizeTagSlug } from "@/lib/tags";
+import { detectHardBlockedPii } from "@/lib/rag/pii-filter";
 import {
   extractAndClassifyLinks,
   detectAttachmentHints,
@@ -1918,6 +1919,22 @@ export async function analyzeImportContent(input: {
   user: CurrentUser;
   request: AnalyzeImportRequest;
 }): Promise<AnalyzeImportResponse> {
+  // Tvrdá blokace citlivých údajů (RČ, platební karty, hesla/API klíče) — bez maskování e-mailů a bez zásahu do URL.
+  const sourcePii = detectHardBlockedPii(input.request.sourceText);
+  if (sourcePii.blocked) {
+    throw new ImportAnalyzeError("VALIDATION_ERROR", sourcePii.message, [
+      { field: "sourceText", issue: `pii_blocked_${sourcePii.reason}` },
+    ]);
+  }
+  if (input.request.userInstructions) {
+    const instructionsPii = detectHardBlockedPii(input.request.userInstructions);
+    if (instructionsPii.blocked) {
+      throw new ImportAnalyzeError("VALIDATION_ERROR", instructionsPii.message, [
+        { field: "userInstructions", issue: `pii_blocked_${instructionsPii.reason}` },
+      ]);
+    }
+  }
+
   const context = await loadImportContext(input.user);
   const strategy: ImportSplitStrategy = input.request.splitStrategy ?? "AUTO";
 

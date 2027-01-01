@@ -139,6 +139,25 @@ async function applyBulkItem(input: {
       });
       return moved.ok ? "updated" : moved.issue;
     }
+    if (input.module === "articles") {
+      const movedArticle = await moveContentToTrash({
+        user: input.user,
+        entityType: "ARTICLE",
+        id: input.id,
+      });
+      if (movedArticle.ok) {
+        return "updated";
+      }
+      if (movedArticle.issue === "not_found") {
+        const movedPoll = await moveContentToTrash({
+          user: input.user,
+          entityType: "POLL",
+          id: input.id,
+        });
+        return movedPoll.ok ? "updated" : movedPoll.issue;
+      }
+      return movedArticle.issue;
+    }
     const moved = await moveContentToTrash({
       user: input.user,
       entityType: trashEntity(input.module),
@@ -147,6 +166,25 @@ async function applyBulkItem(input: {
     return moved.ok ? "updated" : moved.issue;
   }
   if (input.action === "restore") {
+    if (input.module === "articles") {
+      const restoredArticle = await restoreContentFromTrash({
+        user: input.user,
+        entityType: "ARTICLE",
+        id: input.id,
+      });
+      if (restoredArticle.ok) {
+        return "updated";
+      }
+      if (restoredArticle.issue === "not_found") {
+        const restoredPoll = await restoreContentFromTrash({
+          user: input.user,
+          entityType: "POLL",
+          id: input.id,
+        });
+        return restoredPoll.ok ? "updated" : restoredPoll.issue;
+      }
+      return restoredArticle.issue;
+    }
     const restored = await restoreContentFromTrash({
       user: input.user,
       entityType: trashEntity(input.module),
@@ -246,7 +284,74 @@ async function applyBulkItem(input: {
       include: { tags: { include: { tag: true } } },
     });
     if (!article) {
-      return "not_found";
+      const poll = await prisma.poll.findFirst({
+        where: { id: input.id, deletedAt: null },
+      });
+      if (!poll) {
+        return "not_found";
+      }
+      const pollAudiences = await loadAudienceMap("POLL", [poll.id]);
+      if (
+        !canPreviewContent({
+          user: input.user,
+          targetGroups: pollAudiences.get(poll.id) ?? [],
+          moduleEnabled: true,
+          status: poll.status,
+          moduleKey: "news",
+        })
+      ) {
+        return "not_found";
+      }
+      if (input.action === "publish") {
+        if (!hasEditorPermission(input.user, "news", "canPublish")) {
+          return "forbidden";
+        }
+        if (poll.status === "PUBLISHED" && poll.publishedAt && !poll.archivedAt) {
+          return "already_published";
+        }
+        const dates = lifecycleDatesForStatus({
+          nextStatus: "PUBLISHED",
+          previousStatus: poll.status,
+          publishedAt: poll.publishedAt,
+          archivedAt: poll.archivedAt,
+        });
+        await prisma.poll.update({
+          where: { id: poll.id },
+          data: { status: "PUBLISHED", publishedAt: dates.publishedAt, archivedAt: dates.archivedAt },
+        });
+        await writeAuditLog({
+          actorId: input.user.id,
+          action: "POLL_PUBLISH",
+          entityType: "Poll",
+          entityId: poll.id,
+          payload: { bulk: true },
+        });
+        return "updated";
+      }
+      if (input.action === "archive") {
+        if (poll.status === "ARCHIVED") {
+          return "already_archived";
+        }
+        const dates = lifecycleDatesForStatus({
+          nextStatus: "ARCHIVED",
+          previousStatus: poll.status,
+          publishedAt: poll.publishedAt,
+          archivedAt: poll.archivedAt,
+        });
+        await prisma.poll.update({
+          where: { id: poll.id },
+          data: { status: "ARCHIVED", publishedAt: dates.publishedAt, archivedAt: dates.archivedAt },
+        });
+        await writeAuditLog({
+          actorId: input.user.id,
+          action: "POLL_UPDATE",
+          entityType: "Poll",
+          entityId: poll.id,
+          payload: { status: "ARCHIVED", bulk: true },
+        });
+        return "updated";
+      }
+      return "unsupported";
     }
     const audiences = await loadAudienceMap("ARTICLE", [article.id]);
     if (

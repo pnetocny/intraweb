@@ -3,10 +3,12 @@ import { isRecord, readJsonBody } from "@/lib/json-body";
 import { isErrorResponse, requireModule, requireUser } from "@/lib/require-user";
 import {
   answerChat,
+  ChatPiiBlockedError,
   ChatRateLimitedError,
   ChatValidationError,
   ChatbotDisabledError,
 } from "@/lib/rag/chat";
+import { RAG_MAX_HISTORY_MESSAGES } from "@/lib/rag/limits";
 import { formatGeminiErrorCzech, GeminiConfigError, GeminiDimensionError } from "@/lib/adapters/gemini";
 import { sanitizeIntegrationError } from "@/lib/adapters/sanitize";
 import { parseTagSlugs } from "@/lib/tag-query";
@@ -38,7 +40,7 @@ export async function POST(req: Request) {
             typeof item.content === "string"
           );
         })
-        .slice(-8)
+        .slice(-RAG_MAX_HISTORY_MESSAGES)
     : [];
 
   try {
@@ -60,6 +62,12 @@ export async function POST(req: Request) {
     }
     if (error instanceof ChatRateLimitedError) {
       return apiError("RATE_LIMITED");
+    }
+    if (error instanceof ChatPiiBlockedError) {
+      return apiError("VALIDATION_ERROR", {
+        message: error.message,
+        details: [{ field: "message", issue: `pii_blocked_${error.reason}` }],
+      });
     }
     if (error instanceof ChatValidationError) {
       return apiError("VALIDATION_ERROR", { message: error.message });

@@ -64,3 +64,30 @@ export function isSafeLinkUrl(value: string): boolean {
     return false;
   }
 }
+
+const SAFE_DOCUMENT_DOWNLOAD_RE =
+  /^\/api\/v1\/documents\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/download(?:\?disposition=(?:inline|attachment))?$/i;
+
+/**
+ * Povolené interní cesty citací v AI Chatbotu:
+ * výhradně /aktuality/..., /stranky/..., /dokumenty..., /lide... a autorizované stažení/náhled dokumentu /api/v1/documents/<uuid>/download.
+ */
+export function isSafeChatCitationUrl(value: string): boolean {
+  const trimmed = value.trim();
+  if (!isSafeLinkUrl(trimmed) || !trimmed.startsWith("/")) {
+    return false;
+  }
+  if (trimmed.startsWith("/aktuality/") && trimmed.length > "/aktuality/".length) {
+    return true;
+  }
+  if (trimmed.startsWith("/stranky/") && trimmed.length > "/stranky/".length) {
+    return true;
+  }
+  if (trimmed === "/dokumenty" || trimmed.startsWith("/dokumenty/") || trimmed.startsWith("/dokumenty#")) {
+    return true;
+  }
+  if (trimmed === "/lide" || trimmed.startsWith("/lide?") || trimmed.startsWith("/lide/")) {
+    return true;
+  }
+  return SAFE_DOCUMENT_DOWNLOAD_RE.test(trimmed);
+}

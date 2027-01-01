@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { ArticleCoverMedia } from "@/features/news/ArticleCoverMedia";
+import { PollVoteCard } from "@/features/polls/PollVoteCard";
+import type { ReaderPoll } from "@/features/polls/poll-types";
 import { TagChip } from "@/features/taxonomy/TagFilterBar";
 import { tagFilterSearchParams } from "@/lib/tag-query";
 import { formatPragueDate } from "@/lib/prague-time";
@@ -113,6 +115,85 @@ export function NewsCardGrid({ articles }: { articles: NewsCardArticle[] }) {
           </article>
         </li>
       ))}
+    </ul>
+  );
+}
+
+export type NewsFeedItem =
+  | { kind: "article"; sortTime: number; article: NewsCardArticle }
+  | { kind: "poll"; sortTime: number; poll: ReaderPoll };
+
+export function FeaturedNewsFeedItem({ item }: { item: NewsFeedItem }) {
+  if (item.kind === "poll") {
+    return <PollVoteCard poll={item.poll} layout="featured" />;
+  }
+  return <FeaturedNewsCard article={item.article} />;
+}
+
+export function NewsFeedGrid({ items }: { items: NewsFeedItem[] }) {
+  return (
+    <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+      {items.map((item) =>
+        item.kind === "poll" ? (
+          <li key={`poll-${item.poll.id}`} className="h-full">
+            <PollVoteCard poll={item.poll} layout="card" />
+          </li>
+        ) : (
+          <li key={`article-${item.article.id}`} className="h-full">
+            <article className="flex h-full flex-col overflow-hidden rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface-raised)]">
+              <Link href={`/aktuality/${item.article.slug}`} className="block">
+                <Cover article={item.article} className="aspect-video w-full" />
+              </Link>
+              <div className="flex flex-1 flex-col p-4">
+                <Meta article={item.article} />
+                <Link href={`/aktuality/${item.article.slug}`} className="mt-3 block">
+                  <h2 className="text-[length:18px] font-semibold leading-[26px] break-words text-[var(--text-primary)]">
+                    {item.article.title}
+                  </h2>
+                  <p className="mt-2 line-clamp-3 text-[length:14px] leading-5 text-[var(--text-muted)]">
+                    {item.article.perex}
+                  </p>
+                </Link>
+                <Footer article={item.article} />
+              </div>
+            </article>
+          </li>
+        ),
+      )}
+    </ul>
+  );
+}
+
+export function NewsFeedList({ items }: { items: NewsFeedItem[] }) {
+  return (
+    <ul className="flex flex-col gap-3">
+      {items.map((item) =>
+        item.kind === "poll" ? (
+          <li key={`poll-${item.poll.id}`}>
+            <PollVoteCard poll={item.poll} layout="list" />
+          </li>
+        ) : (
+          <li key={`article-${item.article.id}`}>
+            <article className="flex flex-col gap-3 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface-raised)] p-3 sm:flex-row">
+              <Link href={`/aktuality/${item.article.slug}`} className="block w-full shrink-0 sm:w-48">
+                <Cover article={item.article} className="aspect-video w-full rounded-[var(--radius)]" />
+              </Link>
+              <div className="flex min-w-0 flex-1 flex-col">
+                <Meta article={item.article} />
+                <Link href={`/aktuality/${item.article.slug}`} className="mt-2 block">
+                  <h2 className="text-[length:18px] font-semibold leading-[26px] break-words text-[var(--text-primary)]">
+                    {item.article.title}
+                  </h2>
+                  <p className="mt-1 line-clamp-2 text-[length:14px] leading-5 text-[var(--text-muted)]">
+                    {item.article.perex}
+                  </p>
+                </Link>
+                <Footer article={item.article} />
+              </div>
+            </article>
+          </li>
+        ),
+      )}
     </ul>
   );
 }

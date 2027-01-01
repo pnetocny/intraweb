@@ -61,4 +61,38 @@ describe("navigace a moduly", () => {
     const search = buildSearchNavItems(TEST_USERS.T5, enabled);
     expect(search.some((item) => item.href === "/asistent")).toBe(false);
   });
+
+  it("Správa obsahu odpovídá pořadí stránek bez samostatné Správy anket a Nastavení aplikace neobsahuje duplicity", () => {
+    const nav = buildSidebarNav(TEST_USERS.T5, MODULE_KEYS);
+    const management = nav.find((item) => item.id === "management")?.children ?? [];
+    expect(management.map((item) => item.label)).toEqual([
+      "Rychlé odkazy",
+      "Aktuality",
+      "Povinné čtení",
+      "Stránky",
+      "Dokumenty",
+      "Formuláře",
+      "Lidé",
+      "Docházka",
+      "Kalendář",
+      "Merch",
+      "Kategorie",
+      "Štítky",
+      "Import obsahu",
+    ]);
+    expect(management.some((item) => item.href === "/sprava/ankety")).toBe(false);
+
+    const settings = nav.find((item) => item.id === "settings")?.children ?? [];
+    expect(settings.map((item) => item.label)).toEqual([
+      "Moduly",
+      "Vzhled",
+      "Domovská stránka",
+      "Povinné čtení",
+      "AI Chatbot",
+      "Uživatelé a oprávnění",
+      "Integrace",
+      "Audit a logy",
+    ]);
+    expect(settings.some((item) => item.href === "/nastaveni/opravneni")).toBe(false);
+  });
 });

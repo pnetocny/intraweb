@@ -1,5 +1,6 @@
 export const instant = false;
 
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { requireManagementAccess } from "@/lib/portal-access";
@@ -24,6 +25,14 @@ export default async function NewPollPage() {
 
   return (
     <div>
+      <p className="mb-3">
+        <Link
+          href="/sprava/aktuality"
+          className="text-[length:14px] font-semibold text-[var(--brand-primary)] underline-offset-4 hover:underline"
+        >
+          Zpět na správu aktualit
+        </Link>
+      </p>
       <PageHeader
         title="Nová anketa"
         description="Vytvořte rychlou anketu pro feed Aktualit, domovskou stránku nebo pod vybraný článek."

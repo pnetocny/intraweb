@@ -13,7 +13,7 @@ export default async function HomeSettingsPage() {
     <div>
       <PageHeader
         title="Domovská stránka"
-        description="Úvodní hero banner, počet posledních aktualit, globální výchozí pořadí widgetů a odpočet povinného čtení."
+        description="Počet posledních aktualit a anket a globální výchozí pořadí widgetů na domovské stránce."
       />
       <HomeSettingsForm initial={initial} />
     </div>

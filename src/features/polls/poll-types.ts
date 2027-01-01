@@ -26,9 +26,12 @@ export type ReaderPoll = {
   showResultsPolicy: PollResultsPolicy;
   closesAt: string | null;
   publishedAt: string | null;
+  updatedAt: string;
   categoryName: string | null;
   categorySlug: string | null;
   articleId: string | null;
+  coverMediaId: string | null;
+  coverSrc: string | null;
   isClosed: boolean;
   hasVoted: boolean;
   canVote: boolean;

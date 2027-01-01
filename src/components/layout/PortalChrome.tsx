@@ -88,7 +88,7 @@ export function PortalChrome({
         </div>
       </div>
       <BottomBar primary={bottomPrimary} moreItems={moreNavItems} />
-      {chatbotEnabled ? <ChatbotFab /> : null}
+      {chatbotEnabled ? <ChatbotFab userId={userId} /> : null}
       <CommandSearch open={searchOpen} onOpenChange={setSearchOpen} />
     </div>
   );

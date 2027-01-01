@@ -1,7 +1,14 @@
 import type { ModuleKey } from "@/lib/module-keys";
-import type { HeroPosition } from "@/lib/hero-config";
+import { HOME_HERO_ENTITY_ID, type HeroPosition } from "@/lib/hero-config";
 
 export const SECTION_HERO_CATALOG = [
+  {
+    key: "home",
+    label: "Domů",
+    href: "/",
+    moduleKey: "dashboard" as ModuleKey,
+    entityId: HOME_HERO_ENTITY_ID,
+  },
   {
     key: "news",
     label: "Aktuality",

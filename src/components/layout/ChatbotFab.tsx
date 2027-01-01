@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { ChatConversation } from "@/features/chatbot/ChatConversation";
 
-export function ChatbotFab() {
+export function ChatbotFab({ userId }: { userId: string }) {
   const [open, setOpen] = useState(false);
 
   return (
@@ -26,7 +26,7 @@ export function ChatbotFab() {
             <SheetTitle>AI Chatbot</SheetTitle>
           </SheetHeader>
           <div className="flex-1 overflow-hidden px-4 pb-4">
-            <ChatConversation compact />
+            <ChatConversation compact userId={userId} onNavigateFullPage={() => setOpen(false)} />
           </div>
         </SheetContent>
       </Sheet>

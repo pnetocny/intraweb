@@ -16,6 +16,7 @@ export type ManageListQuery = {
   categorySlug: string;
   tagSlugs: string[];
   mandatoryOnly: boolean;
+  pollsOnly: boolean;
   fileType: string;
   sort: ManageSort;
 };
@@ -27,6 +28,7 @@ export function parseManageListQuery(params: {
   kategorie?: string | string[];
   tag?: string | string[];
   povinne?: string | string[];
+  ankety?: string | string[];
   typ?: string | string[];
   razeni?: string | string[];
 }): ManageListQuery {
@@ -38,6 +40,7 @@ export function parseManageListQuery(params: {
     categorySlug: firstSearchParam(params.kategorie),
     tagSlugs: parseTagSlugs(params.tag),
     mandatoryOnly: firstSearchParam(params.povinne) === "1",
+    pollsOnly: firstSearchParam(params.ankety) === "1",
     fileType: firstSearchParam(params.typ).toUpperCase(),
     sort: parseManageSort(firstSearchParam(params.razeni)),
   };

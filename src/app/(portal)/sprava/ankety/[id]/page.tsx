@@ -36,10 +36,10 @@ export default async function EditPollPage({ params }: { params: Promise<{ id: s
     <div>
       <p className="mb-3">
         <Link
-          href="/sprava/ankety"
+          href="/sprava/aktuality"
           className="text-[length:14px] font-semibold text-[var(--brand-primary)] underline-offset-4 hover:underline"
         >
-          Zpět na správu anket
+          Zpět na správu aktualit
         </Link>
       </p>
       <PageHeader
@@ -66,6 +66,7 @@ export default async function EditPollPage({ params }: { params: Promise<{ id: s
             closesAt: poll.closesAt ? poll.closesAt.toISOString() : null,
             categoryId: poll.categoryId,
             articleId: poll.articleId,
+            coverMediaId: poll.coverMediaId,
             groupIds: poll.groupIds,
             options: poll.options.map((opt) => ({ id: opt.id, label: opt.label })),
           }}

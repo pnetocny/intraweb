@@ -1,13 +1,14 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, ImageIcon, Plus, Trash2, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
+import { ArticleCoverImage } from "@/features/news/ArticleCoverImage";
 import { AudiencePicker } from "@/features/taxonomy/AudiencePicker";
 import {
   POLL_RESULTS_POLICY_LABELS,
@@ -51,6 +52,7 @@ export function PollEditorForm({
     closesAt: string | null;
     categoryId: string | null;
     articleId: string | null;
+    coverMediaId?: string | null;
     groupIds: string[];
     options: OptionRow[];
   };
@@ -59,8 +61,13 @@ export function PollEditorForm({
   canPublish: boolean;
 }) {
   const router = useRouter();
+  const coverInputRef = useRef<HTMLInputElement | null>(null);
   const [title, setTitle] = useState(initial?.title ?? "");
   const [description, setDescription] = useState(initial?.description ?? "");
+  const [coverMediaId, setCoverMediaId] = useState<string | null>(initial?.coverMediaId ?? null);
+  const [coverUploading, setCoverUploading] = useState(false);
+  const [coverError, setCoverError] = useState<string | null>(null);
+  const [coverNotice, setCoverNotice] = useState<string | null>(null);
   const [options, setOptions] = useState<OptionRow[]>(
     initial && initial.options.length >= 2 ? initial.options : [{ label: "" }, { label: "" }],
   );
@@ -114,6 +121,38 @@ export function PollEditorForm({
     });
   }
 
+  async function handleCoverUpload(file: File) {
+    setCoverUploading(true);
+    setCoverError(null);
+    setCoverNotice(null);
+    try {
+      const formData = new FormData();
+      formData.set("file", file);
+      formData.set("entityType", "POLL");
+      if (pollId) {
+        formData.set("entityId", pollId);
+      }
+      const response = await fetch("/api/v1/media", {
+        method: "POST",
+        body: formData,
+      });
+      const payload = (await response.json()) as {
+        data?: { id: string; url: string };
+        error?: { message: string };
+      };
+      if (!response.ok || !payload.data?.id) {
+        setCoverError(payload.error?.message ?? "Náhledový obrázek se nepodařilo nahrát.");
+        return;
+      }
+      setCoverMediaId(payload.data.id);
+      setCoverNotice("Náhledový obrázek byl nahrán — uloží se spolu s anketou.");
+    } catch {
+      setCoverError("Náhledový obrázek se nepodařilo nahrát.");
+    } finally {
+      setCoverUploading(false);
+    }
+  }
+
   async function save(targetStatus?: PollStatus) {
     setError(null);
     const cleanedTitle = title.trim();
@@ -156,6 +195,7 @@ export function PollEditorForm({
           closesAt: closesAtIso,
           categoryId: categoryId || null,
           articleId: articleId || null,
+          coverMediaId: coverMediaId || null,
           groupIds,
           status: nextStatus,
         }),
@@ -168,7 +208,7 @@ export function PollEditorForm({
         setError(payload.error?.message ?? "Anketu se nepodařilo uložit.");
         return;
       }
-      router.push("/sprava/ankety");
+      router.push("/sprava/aktuality");
       router.refresh();
     } finally {
       setPending(false);
@@ -208,6 +248,80 @@ export function PollEditorForm({
           />
         </div>
       </div>
+
+      <section className="flex flex-col gap-3 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface-raised)] p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-[length:16px] font-semibold text-[var(--text-primary)]">
+              Náhledový obrázek (volitelné)
+            </h2>
+            <p className="text-[length:12px] text-[var(--text-muted)]">
+              Obrázek se zobrazí v kartě ankety na Domů i v Aktualitách stejně jako u článků (JPEG, PNG, WebP).
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <input
+              ref={coverInputRef}
+              type="file"
+              accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
+              className="sr-only"
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                event.target.value = "";
+                if (file) {
+                  void handleCoverUpload(file);
+                }
+              }}
+            />
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={coverUploading}
+              onClick={() => coverInputRef.current?.click()}
+            >
+              <Upload className="size-4" aria-hidden />
+              {coverUploading ? "Nahrávám…" : coverMediaId ? "Změnit obrázek" : "Nahrát obrázek"}
+            </Button>
+            {coverMediaId ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={coverUploading}
+                onClick={() => {
+                  setCoverMediaId(null);
+                  setCoverNotice(null);
+                  setCoverError(null);
+                }}
+              >
+                <Trash2 className="size-4" aria-hidden />
+                Odebrat obrázek
+              </Button>
+            ) : null}
+          </div>
+        </div>
+        {coverMediaId ? (
+          <div className="max-w-sm overflow-hidden rounded-[var(--radius)] border border-[var(--border)]">
+            <ArticleCoverImage src={`/api/v1/media/${coverMediaId}`} className="aspect-video w-full" />
+          </div>
+        ) : (
+          <div className="flex items-center gap-2 rounded-[var(--radius)] border border-dashed border-[var(--border)] bg-[var(--surface)] px-3 py-4 text-[length:13px] text-[var(--text-muted)]">
+            <ImageIcon className="size-4 shrink-0" aria-hidden />
+            <span>Bez vlastního obrázku se v kartě ankety zobrazí zástupná plocha s ikonou ankety.</span>
+          </div>
+        )}
+        {coverError ? (
+          <p role="alert" className="text-[length:13px] text-[var(--status-danger)]">
+            {coverError}
+          </p>
+        ) : null}
+        {coverNotice ? (
+          <p role="status" className="text-[length:13px] text-[var(--status-success)]">
+            {coverNotice}
+          </p>
+        ) : null}
+      </section>
 
       <section className="flex flex-col gap-3 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface-raised)] p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">

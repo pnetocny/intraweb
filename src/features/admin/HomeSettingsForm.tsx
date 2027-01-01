@@ -7,7 +7,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
-import { HeroImageField, type HeroFieldValue } from "@/components/shared/HeroImageField";
 import {
   DEFAULT_WIDGETS,
   isMandatoryWidget,
@@ -16,31 +15,12 @@ import {
   WIDGET_LABELS,
   type DashboardWidget,
 } from "@/lib/dashboard-widgets";
-import {
-  HERO_HEIGHT_MAX,
-  HERO_HEIGHT_MIN,
-  HOME_HERO_ENTITY_ID,
-  LATEST_NEWS_LIMIT_MAX,
-  LATEST_NEWS_LIMIT_MIN,
-} from "@/lib/hero-config";
-import {
-  MAX_MANDATORY_COUNTDOWN_SECONDS,
-  MIN_MANDATORY_COUNTDOWN_SECONDS,
-} from "@/lib/mandatory-snooze";
+import { LATEST_NEWS_LIMIT_MAX, LATEST_NEWS_LIMIT_MIN } from "@/lib/hero-config";
 import type { AdminHomeSettingsData } from "@/lib/home-settings";
 
 export function HomeSettingsForm({ initial }: { initial: AdminHomeSettingsData }) {
   const router = useRouter();
-  const [hero, setHero] = useState<HeroFieldValue>({
-    mediaId: initial.hero.mediaId,
-    heightPx: initial.hero.heightPx,
-    position: initial.hero.position,
-    alt: initial.hero.alt ?? "",
-    title: initial.hero.title ?? "",
-    subtitle: initial.hero.subtitle ?? "",
-  });
   const [latestNewsLimit, setLatestNewsLimit] = useState(String(initial.latestNewsLimit));
-  const [countdownSeconds, setCountdownSeconds] = useState(String(initial.mandatoryModalCountdownSeconds));
   const [widgets, setWidgets] = useState<DashboardWidget[]>(initial.globalWidgets);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -61,39 +41,14 @@ export function HomeSettingsForm({ initial }: { initial: AdminHomeSettingsData }
       return;
     }
 
-    const parsedCountdown = Number(countdownSeconds);
-    if (
-      !countdownSeconds.trim() ||
-      !Number.isInteger(parsedCountdown) ||
-      parsedCountdown < MIN_MANDATORY_COUNTDOWN_SECONDS ||
-      parsedCountdown > MAX_MANDATORY_COUNTDOWN_SECONDS
-    ) {
-      setError(
-        `Odpočet před možností odložit musí být celé číslo od ${MIN_MANDATORY_COUNTDOWN_SECONDS} do ${MAX_MANDATORY_COUNTDOWN_SECONDS} sekund.`,
-      );
-      return;
-    }
-
-    if (hero.heightPx < HERO_HEIGHT_MIN || hero.heightPx > HERO_HEIGHT_MAX) {
-      setError(`Výška hero banneru musí být celé číslo od ${HERO_HEIGHT_MIN} do ${HERO_HEIGHT_MAX} px.`);
-      return;
-    }
-
     setPending(true);
     try {
       const response = await fetch("/api/v1/admin/home-settings", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          heroMediaId: hero.mediaId,
-          heroHeightPx: hero.heightPx,
-          heroPosition: hero.position,
-          heroAlt: hero.alt.trim() || null,
-          heroTitle: hero.title?.trim() || null,
-          heroSubtitle: hero.subtitle?.trim() || null,
           latestNewsLimit: parsedLimit,
           globalWidgets: widgets,
-          mandatoryModalCountdownSeconds: parsedCountdown,
         }),
       });
       const payload = (await response.json()) as {
@@ -107,7 +62,6 @@ export function HomeSettingsForm({ initial }: { initial: AdminHomeSettingsData }
       if (payload.data) {
         setWidgets(payload.data.globalWidgets);
         setLatestNewsLimit(String(payload.data.latestNewsLimit));
-        setCountdownSeconds(String(payload.data.mandatoryModalCountdownSeconds));
       }
       setSaved(true);
       router.refresh();
@@ -125,32 +79,21 @@ export function HomeSettingsForm({ initial }: { initial: AdminHomeSettingsData }
         void save();
       }}
     >
-      <HeroImageField
-        entityType="DASHBOARD_WIDGET"
-        entityId={HOME_HERO_ENTITY_ID}
-        value={hero}
-        onChange={setHero}
-        showOverlayTextFields
-        heading="Úvodní horizontální obrázek na Domů"
-        idPrefix="home-hero"
-      />
-
-      <p className="text-[length:13px] text-[var(--text-muted)]">
-        Chcete nastavit header obrázek i pro další sekce hlavního menu (Aktuality, Stránky, Dokumenty, Lidé, Docházka,
-        Kalendář, Merch…)?{" "}
+      <p className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface-muted)] px-4 py-3 text-[length:14px] leading-5 text-[var(--text-muted)]">
+        Úvodní horizontální obrázek pro Domů i všechny ostatní sekce hlavního menu nastavíte centrálně v{" "}
         <Link
           href="/nastaveni/vzhled#hlavicky-sekci"
           className="font-semibold text-[var(--brand-primary)] underline-offset-4 hover:underline"
         >
-          Otevřít nastavení úvodních obrázků sekcí ve Vzhledu
+          Nastavení → Vzhled
         </Link>
         .
       </p>
 
       <section className="flex flex-col gap-4 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface-raised)] p-4">
-        <h2 className="text-[length:16px] font-semibold text-[var(--text-primary)]">Poslední aktuality na Domů</h2>
+        <h2 className="text-[length:16px] font-semibold text-[var(--text-primary)]">Poslední aktuality a ankety na Domů</h2>
         <div className="flex max-w-xs flex-col gap-1.5">
-          <Label htmlFor="home-latest-news-limit">Počet zobrazených posledních aktualit</Label>
+          <Label htmlFor="home-latest-news-limit">Počet zobrazených položek</Label>
           <Input
             id="home-latest-news-limit"
             type="number"
@@ -231,38 +174,6 @@ export function HomeSettingsForm({ initial }: { initial: AdminHomeSettingsData }
             </li>
           ))}
         </ul>
-      </section>
-
-      <section className="flex flex-col gap-3 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface-raised)] p-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-[length:16px] font-semibold text-[var(--text-primary)]">
-            Časování modalu povinného čtení
-          </h2>
-          <Link
-            href="/nastaveni/povinne-cteni"
-            className="text-[length:13px] font-semibold text-[var(--brand-primary)] underline-offset-4 hover:underline"
-          >
-            Otevřít nastavení povinného čtení
-          </Link>
-        </div>
-        <div className="flex max-w-sm flex-col gap-1.5">
-          <Label htmlFor="home-mandatory-countdown">
-            Odpočet před možností odložit povinnou zprávu (sekundy)
-          </Label>
-          <Input
-            id="home-mandatory-countdown"
-            type="number"
-            min={MIN_MANDATORY_COUNTDOWN_SECONDS}
-            max={MAX_MANDATORY_COUNTDOWN_SECONDS}
-            step={1}
-            value={countdownSeconds}
-            onChange={(event) => setCountdownSeconds(event.target.value)}
-          />
-          <p className="text-[length:12px] leading-4 text-[var(--text-muted)]">
-            Povolený rozsah {MIN_MANDATORY_COUNTDOWN_SECONDS}–{MAX_MANDATORY_COUNTDOWN_SECONDS} sekund, výchozí je 10 s.
-            Interval opakovaného připomenutí ({initial.mandatoryReminderMinutes} min) upravíte v sekci Povinné čtení.
-          </p>
-        </div>
       </section>
 
       {error ? (

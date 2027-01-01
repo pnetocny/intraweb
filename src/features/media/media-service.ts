@@ -60,10 +60,16 @@ async function isSectionHeroActiveForUser(input: {
   return true;
 }
 
-export type MediaEntityType = "ARTICLE" | "PAGE" | "FORM" | "DASHBOARD_WIDGET";
+export type MediaEntityType = "ARTICLE" | "PAGE" | "FORM" | "DASHBOARD_WIDGET" | "POLL";
 
 export function isMediaEntityType(value: unknown): value is MediaEntityType {
-  return value === "ARTICLE" || value === "PAGE" || value === "FORM" || value === "DASHBOARD_WIDGET";
+  return (
+    value === "ARTICLE" ||
+    value === "PAGE" ||
+    value === "FORM" ||
+    value === "DASHBOARD_WIDGET" ||
+    value === "POLL"
+  );
 }
 
 function moduleKeyForEntity(entityType: MediaEntityType): "news" | "pages" | "forms" | "dashboard" {
@@ -170,6 +176,23 @@ async function loadMediaEntityContext(entityType: MediaEntityType, entityId: str
     }
     return {
       status: article.status,
+      targetGroups: audiences.get(entityId) ?? [],
+      moduleEnabled,
+      moduleKey: "news",
+    };
+  }
+
+  if (entityType === "POLL") {
+    const [moduleEnabled, poll, audiences] = await Promise.all([
+      isModuleEnabled("news"),
+      prisma.poll.findFirst({ where: { id: entityId, deletedAt: null }, select: { status: true } }),
+      loadAudienceMap("POLL", [entityId]),
+    ]);
+    if (!poll) {
+      return null;
+    }
+    return {
+      status: poll.status,
       targetGroups: audiences.get(entityId) ?? [],
       moduleEnabled,
       moduleKey: "news",
@@ -320,7 +343,7 @@ export async function uploadMediaImage(input: {
     if (!enabled) {
       return { ok: false, code: "MODULE_DISABLED" };
     }
-  } else if (boundEntityType === "ARTICLE") {
+  } else if (boundEntityType === "ARTICLE" || boundEntityType === "POLL") {
     const enabled = await isModuleEnabled("news");
     if (!enabled) {
       return { ok: false, code: "MODULE_DISABLED" };
