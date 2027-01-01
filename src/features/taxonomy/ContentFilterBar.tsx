@@ -25,7 +25,7 @@ export function ContentFilterBar({
   searchPlaceholder?: string;
   categories?: FilterOption[];
   tags: FilterOption[];
-  extraSelects?: Array<{ name: string; label: string; options: FilterOption[] }>;
+  extraSelects?: Array<{ name: string; label: string; options: FilterOption[]; emptyLabel?: string }>;
   showViewToggle?: boolean;
   showMandatoryToggle?: boolean;
   mandatoryLabel?: string;
@@ -119,7 +119,7 @@ export function ContentFilterBar({
   ) : null;
 
   return (
-    <div className="mb-6 flex flex-col gap-3 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface-raised)] p-3 sm:p-4">
+    <div className="mb-6 flex flex-col gap-3 rounded-[var(--radius)] border border-[var(--filter-bar-border)] bg-[var(--filter-bar-bg)] p-3 sm:p-4">
       <div className="flex flex-col gap-3 lg:flex-row lg:items-end">
         {searchPlaceholder ? (
           <label className="flex min-w-0 flex-1 flex-col gap-1 text-[length:12px] font-medium leading-4 text-[var(--text-muted)]">
@@ -128,6 +128,7 @@ export function ContentFilterBar({
               key={query}
               defaultValue={query}
               placeholder={searchPlaceholder}
+              className="bg-[var(--surface)]"
               onKeyDown={(event) => {
                 if (event.key === "Enter") {
                   event.preventDefault();
@@ -171,7 +172,7 @@ export function ContentFilterBar({
               value={searchParams.get(select.name) ?? ""}
               onChange={(event) => push({ [select.name]: event.target.value || undefined })}
             >
-              <option value="">Vše</option>
+              <option value="">{select.emptyLabel ?? "Vše"}</option>
               {select.options.map((option) => (
                 <option key={option.value} value={option.value}>
                   {option.label}
@@ -227,7 +228,7 @@ export function ContentFilterBar({
               <button
                 key={slug}
                 type="button"
-                className="inline-flex items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--surface-muted)] px-2 py-1 text-[length:12px] text-[var(--text-primary)]"
+                className="inline-flex items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--surface)] px-2 py-1 text-[length:12px] text-[var(--text-primary)]"
                 onClick={() => push({ tag: selectedTags.filter((item) => item !== slug) })}
               >
                 {tag?.label ?? slug}

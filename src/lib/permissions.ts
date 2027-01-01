@@ -45,6 +45,7 @@ export type ContentAccessInput = {
   status: "DRAFT" | "PUBLISHED" | "ARCHIVED";
   view: "reader" | "adminPreview";
   moduleKey: string;
+  allowArchived?: boolean;
 };
 
 export type ContentAccessResult = "ALLOW" | "ALLOW_ADMIN_PREVIEW" | "DENY";
@@ -78,7 +79,8 @@ export function canAccessContent(input: ContentAccessInput): ContentAccessResult
     return "DENY";
   }
 
-  if (status !== "PUBLISHED") {
+  const statusAllowed = status === "PUBLISHED" || (input.allowArchived === true && status === "ARCHIVED");
+  if (!statusAllowed) {
     return "DENY";
   }
 

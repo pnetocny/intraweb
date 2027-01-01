@@ -1,15 +1,22 @@
 "use client";
 
 import { useCallback, useMemo, useRef, useState } from "react";
-import { useCreateBlockNote } from "@blocknote/react";
+import { filterSuggestionItems, insertOrUpdateBlockForSlashMenu } from "@blocknote/core";
+import {
+  SuggestionMenuController,
+  getDefaultReactSlashMenuItems,
+  useCreateBlockNote,
+} from "@blocknote/react";
 import { BlockNoteView } from "@blocknote/shadcn";
 import "@blocknote/shadcn/style.css";
+import { Files } from "lucide-react";
 import { cn } from "cn";
 import type { BlockNoteBlock } from "@/lib/blocknote-content";
 import {
   EMPTY_BLOCKNOTE_BODY,
   sanitizeBlockNoteColors,
 } from "@/lib/blocknote-content";
+import { DEFAULT_DOCUMENT_LIST_PROPS } from "@/lib/document-list-block";
 import { isProseBgColor, isProseTextColor } from "@/lib/prose-tokens";
 import { isSafeLinkUrl } from "@/lib/safe-url";
 import type { MediaEntityType } from "@/features/media/media-service";
@@ -242,6 +249,7 @@ export default function BlockNoteEditor({
           formattingToolbar={false}
           linkToolbar={false}
           filePanel={false}
+          slashMenu={false}
           onChange={() => {
             if (!sanitizingRef.current) {
               const raw = editor.document as unknown as BlockNoteBlock[];
@@ -263,7 +271,34 @@ export default function BlockNoteEditor({
               sanitizeBlockNoteColors(editor.document as unknown as BlockNoteBlock[]).blocks,
             );
           }}
-        />
+        >
+          {editable ? (
+            <SuggestionMenuController
+              triggerCharacter="/"
+              getItems={async (query) =>
+                filterSuggestionItems(
+                  [
+                    ...getDefaultReactSlashMenuItems(editor),
+                    {
+                      title: "Seznam dokumentů",
+                      subtext: "Dynamický výpis dokumentů podle kategorie nebo štítku",
+                      aliases: ["dokumenty", "seznam", "documentList", "smernice", "soubory"],
+                      group: "Dynamické bloky",
+                      icon: <Files className="size-4" aria-hidden />,
+                      onItemClick: () => {
+                        insertOrUpdateBlockForSlashMenu(editor, {
+                          type: "documentList",
+                          props: { ...DEFAULT_DOCUMENT_LIST_PROPS },
+                        });
+                      },
+                    },
+                  ],
+                  query,
+                )
+              }
+            />
+          ) : null}
+        </BlockNoteView>
       </div>
     </div>
   );

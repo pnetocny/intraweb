@@ -1,4 +1,9 @@
+import type { Prisma } from "@/generated/prisma/client";
 import { normalizeTagSlug } from "@/lib/tags";
+import {
+  sanitizeDocumentListTagGroups,
+  type DocumentListTagGroup,
+} from "@/lib/document-list-block";
 
 export function parseTagSlugs(value: string | string[] | undefined): string[] {
   const raw = Array.isArray(value) ? value : value ? [value] : [];
@@ -39,4 +44,25 @@ export function articleTagListWhere(slugs: string[]) {
 
 export function documentTagListWhere(slugs: string[]) {
   return articleTagListWhere(slugs);
+}
+
+/**
+ * Přeloží validované CNF skupiny štítků (`AND` mezi skupinami, `OR` uvnitř skupiny)
+ * na bezpečný typovaný Prisma `DocumentWhereInput` výraz bez surového SQL.
+ */
+export function buildDocumentTagFilterWhere(
+  rawGroups: ReadonlyArray<DocumentListTagGroup>,
+): Prisma.DocumentWhereInput {
+  const groups = sanitizeDocumentListTagGroups(rawGroups);
+  if (groups.length === 0) {
+    return {};
+  }
+
+  return {
+    AND: groups.map((group) => ({
+      OR: group.tagSlugs.map((slug) => ({
+        tags: { some: { tag: { slug } } },
+      })),
+    })),
+  };
 }

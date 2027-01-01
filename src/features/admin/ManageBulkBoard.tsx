@@ -175,6 +175,7 @@ export function ManageBulkBoard({
   trash,
   searchQuery = "",
   items,
+  categories = [],
   canEdit,
   canDelete,
   canPublish = false,
@@ -187,6 +188,7 @@ export function ManageBulkBoard({
   trash: boolean;
   searchQuery?: string;
   items: ManageBulkItem[];
+  categories?: Array<{ id: string; name: string }>;
   canEdit: boolean;
   canDelete: boolean;
   canPublish?: boolean;
@@ -197,6 +199,7 @@ export function ManageBulkBoard({
   const router = useRouter();
   const [selected, setSelected] = useState<string[]>([]);
   const [tag, setTag] = useState("");
+  const [categoryId, setCategoryId] = useState("");
   const [pending, setPending] = useState(false);
   const [summary, setSummary] = useState<string | null>(null);
   const [purgeIds, setPurgeIds] = useState<string[] | null>(null);
@@ -286,8 +289,14 @@ export function ManageBulkBoard({
   const bulkUrl =
     module === "articles" ? "/api/v1/articles/bulk" : module === "pages" ? "/api/v1/pages/bulk" : "/api/v1/documents/bulk";
 
-  async function runBulk(action: "publish" | "archive" | "trash" | "restore" | "addTag" | "removeTag") {
+  async function runBulk(
+    action: "publish" | "archive" | "trash" | "restore" | "addTag" | "removeTag" | "setCategory",
+  ) {
     if (selected.length === 0) {
+      return;
+    }
+    if (action === "setCategory" && !categoryId) {
+      setSummary("Vyberte cílovou kategorii.");
       return;
     }
     setPending(true);
@@ -296,7 +305,12 @@ export function ManageBulkBoard({
       const response = await fetch(bulkUrl, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ids: selected, action, tag }),
+        body: JSON.stringify({
+          ids: selected,
+          action,
+          tag,
+          categoryId: action === "setCategory" ? categoryId : undefined,
+        }),
       });
       const payload = (await response.json()) as {
         data?: { updated: number; skipped: number; errors: Array<{ id: string; issue: string }> };
@@ -308,12 +322,16 @@ export function ManageBulkBoard({
       }
       const skippedTags = payload.data.errors.filter((item) => item.issue === "max_tags").length;
       const alreadyPublished = payload.data.errors.filter((item) => item.issue === "already_published").length;
+      const alreadyInCategory = payload.data.errors.filter((item) => item.issue === "already_in_category").length;
       const detailParts: string[] = [];
       if (skippedTags > 0) {
         detailParts.push(`limit 5 štítků u ${skippedTags} položek`);
       }
       if (alreadyPublished > 0) {
         detailParts.push(`již publikováno: ${alreadyPublished}`);
+      }
+      if (alreadyInCategory > 0) {
+        detailParts.push(`již v kategorii: ${alreadyInCategory}`);
       }
       setSummary(
         `Upraveno ${payload.data.updated}, přeskočeno ${payload.data.skipped}${
@@ -591,6 +609,33 @@ export function ManageBulkBoard({
               >
                 Exportovat články do CSV
               </a>
+            ) : null}
+            {!trash && canEdit && module === "articles" && categories.length > 0 ? (
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  aria-label="Cílová kategorie pro vybrané položky"
+                  value={categoryId}
+                  disabled={pending}
+                  onChange={(event) => setCategoryId(event.target.value)}
+                  className="h-8 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-2 text-[length:14px] text-[var(--text-primary)]"
+                >
+                  <option value="">Zařadit do kategorie…</option>
+                  {categories.map((category) => (
+                    <option key={category.id} value={category.id}>
+                      {category.name}
+                    </option>
+                  ))}
+                </select>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={pending || !categoryId}
+                  onClick={() => void runBulk("setCategory")}
+                >
+                  Změnit kategorii
+                </Button>
+              </div>
             ) : null}
             {!trash && canEdit && module !== "pages" && selectedArticleCount > 0 ? (
               <>

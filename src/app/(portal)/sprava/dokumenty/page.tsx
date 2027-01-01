@@ -47,7 +47,10 @@ export default async function ManageDocumentsPage({
     listManagedDocuments(user),
     query.trash ? listManagedDocuments(user, { trash: true }) : Promise.resolve([]),
     countManagedTrash({ user, entityType: "DOCUMENT" }),
-    prisma.category.findMany({ orderBy: { sortOrder: "asc" }, select: { slug: true, name: true } }),
+    prisma.category.findMany({
+      orderBy: { sortOrder: "asc" },
+      select: { id: true, slug: true, name: true, isActive: true },
+    }),
     prisma.tag.findMany({
       where: { documents: { some: {} } },
       orderBy: { name: "asc" },
@@ -139,6 +142,9 @@ export default async function ManageDocumentsPage({
           canDelete={canDelete}
           canPublish={canPublish}
           canExport={canExport}
+          categories={categories
+            .filter((category) => category.isActive)
+            .map((category) => ({ id: category.id, name: category.name }))}
           items={filtered.map((document) => ({
             id: document.id,
             title: document.title,

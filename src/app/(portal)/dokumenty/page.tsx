@@ -8,30 +8,40 @@ import { SectionHeroBanner } from "@/components/shared/SectionHeroBanner";
 import { requireEnabledModule, requirePortalUser } from "@/lib/portal-access";
 import { listReaderDocuments } from "@/features/documents/document-service";
 import { DocumentLibrary, DocumentsManageLink } from "@/features/documents/DocumentLibrary";
+import {
+  DOCUMENT_LIBRARY_FILE_TYPES,
+  DOCUMENT_LIBRARY_SORT_DEFAULT_LABEL,
+  DOCUMENT_LIBRARY_SORT_OPTIONS,
+  filterAndSortReaderDocuments,
+  parseDocumentLibrarySort,
+} from "@/features/documents/document-library-query";
 import { ContentFilterBar } from "@/features/taxonomy/ContentFilterBar";
-import { documentFileKind, firstSearchParam } from "@/lib/content-query";
+import { firstSearchParam } from "@/lib/content-query";
 import { canAccessManagement } from "@/lib/navigation";
 import { listEnabledModules } from "@/lib/modules";
 import { parseTagSlugs } from "@/lib/tag-query";
 import { prisma } from "@/lib/db";
 
-const FILE_TYPES = ["PDF", "DOCX", "XLSX", "TXT"] as const;
-
 export default async function DocumentsPage({
   searchParams,
 }: {
   searchParams: Promise<{
+    q?: string | string[];
     tag?: string | string[];
     kategorie?: string | string[];
     typ?: string | string[];
+    razeni?: string | string[];
   }>;
 }) {
   const user = await requirePortalUser();
   await requireEnabledModule("documents");
   const params = await searchParams;
+  const query = firstSearchParam(params.q);
   const tagSlugs = parseTagSlugs(params.tag);
   const categorySlug = firstSearchParam(params.kategorie);
   const fileType = firstSearchParam(params.typ).toUpperCase();
+  const sortParam = firstSearchParam(params.razeni);
+  const sort = parseDocumentLibrarySort(sortParam);
   const [documents, tags, categories, enabledModules] = await Promise.all([
     listReaderDocuments(user, { tagSlugs }),
     prisma.tag.findMany({
@@ -46,16 +56,13 @@ export default async function DocumentsPage({
     listEnabledModules(),
   ]);
 
-  const filtered = documents.filter((document) => {
-    if (categorySlug && document.category.slug !== categorySlug) {
-      return false;
-    }
-    if (FILE_TYPES.includes(fileType as (typeof FILE_TYPES)[number])) {
-      return documentFileKind(document.mimeType, document.fileName) === fileType;
-    }
-    return true;
+  const filtered = filterAndSortReaderDocuments(documents, {
+    query,
+    categorySlug,
+    fileType,
+    sort,
   });
-  const hasFilters = Boolean(categorySlug || fileType || tagSlugs.length > 0);
+  const hasFilters = Boolean(query || categorySlug || fileType || tagSlugs.length > 0);
   const canManage = canAccessManagement(user, "documents", enabledModules);
 
   return (
@@ -78,13 +85,20 @@ export default async function DocumentsPage({
       />
       <Suspense fallback={null}>
         <ContentFilterBar
+          searchPlaceholder="Hledat v dokumentech"
           categories={categories.map((category) => ({ value: category.slug, label: category.name }))}
           tags={tags.map((tag) => ({ value: tag.slug, label: tag.name }))}
           extraSelects={[
             {
               name: "typ",
               label: "Typ souboru",
-              options: FILE_TYPES.map((type) => ({ value: type, label: type })),
+              options: DOCUMENT_LIBRARY_FILE_TYPES.map((type) => ({ value: type, label: type })),
+            },
+            {
+              name: "razeni",
+              label: "Řazení",
+              emptyLabel: DOCUMENT_LIBRARY_SORT_DEFAULT_LABEL,
+              options: DOCUMENT_LIBRARY_SORT_OPTIONS,
             },
           ]}
         />

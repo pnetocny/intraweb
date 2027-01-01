@@ -48,7 +48,10 @@ export default async function ManageNewsPage({
       listManagedPolls(user),
       query.trash ? listManagedPolls(user, { trash: true }) : Promise.resolve([]),
       countManagedTrash({ user, entityType: "POLL" }),
-      prisma.category.findMany({ orderBy: { sortOrder: "asc" }, select: { slug: true, name: true } }),
+      prisma.category.findMany({
+        orderBy: { sortOrder: "asc" },
+        select: { id: true, slug: true, name: true, isActive: true },
+      }),
       prisma.tag.findMany({
         where: { articles: { some: {} } },
         orderBy: { name: "asc" },
@@ -213,6 +216,9 @@ export default async function ManageNewsPage({
         canPublish={canPublish}
         canExport={canExport}
         isAdmin={user.role === "ADMIN"}
+        categories={categories
+          .filter((category) => category.isActive)
+          .map((category) => ({ id: category.id, name: category.name }))}
         items={sortedItems}
       />
     </div>

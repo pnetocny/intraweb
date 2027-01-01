@@ -20,6 +20,7 @@ import { isArticleMarkedRead } from "@/features/news/article-read-service";
 import { ArticleReadToggle } from "@/features/news/ArticleReadToggle";
 import { listReaderPolls } from "@/features/polls/poll-service";
 import { PollVoteCard } from "@/features/polls/PollVoteCard";
+import { resolveDocumentListsForBody } from "@/features/documents/document-service";
 
 export default async function ArticleDetailPage({ params }: { params: Promise<{ slug: string }> }) {
   const user = await requirePortalUser();
@@ -29,7 +30,7 @@ export default async function ArticleDetailPage({ params }: { params: Promise<{ 
   if (!article) {
     notFound();
   }
-  const [receipts, alreadyRead, videoDurations, attachedPolls] = await Promise.all([
+  const [receipts, alreadyRead, videoDurations, attachedPolls, documentLists] = await Promise.all([
     prisma.readReceipt.findMany({
       where: { userId: user.id, articleId: article.id },
       select: { articleVersion: true },
@@ -39,6 +40,7 @@ export default async function ArticleDetailPage({ params }: { params: Promise<{ 
       : isArticleMarkedRead(user.id, article.id, article.version),
     loadVideoDurationMap([article.coverVideoMediaId]),
     listReaderPolls(user, { articleId: article.id }),
+    resolveDocumentListsForBody(user, article.body),
   ]);
   const attachedPoll = attachedPolls[0] ?? null;
   const needsMandatoryConfirm = shouldRequireMandatoryRead({
@@ -100,7 +102,7 @@ export default async function ArticleDetailPage({ params }: { params: Promise<{ 
         />
       ) : null}
       {article.perex ? <p className="intraweb-perex">{article.perex}</p> : null}
-      <BlockNoteRenderer body={article.body} />
+      <BlockNoteRenderer body={article.body} documentLists={documentLists} />
       {attachedPoll ? (
         <section className="mt-8" aria-label="Připojená anketa">
           <PollVoteCard poll={attachedPoll} layout="embedded" />

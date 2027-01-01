@@ -10,6 +10,7 @@ import { extractPageOutline } from "@/features/pages/page-outline";
 import { PageOutlineNav } from "@/features/pages/PageOutlineNav";
 import { BlockNoteRenderer } from "@/features/editor/BlockNoteRenderer";
 import { PageChildrenGrid } from "@/features/pages/PagesDirectory";
+import { resolveDocumentListsForBody } from "@/features/documents/document-service";
 import {
   DEFAULT_HOME_HERO_HEIGHT_PX,
   DEFAULT_PAGE_HERO_HEIGHT_PX,
@@ -25,9 +26,10 @@ export default async function StaticPageDetail({ params }: { params: Promise<{ s
     notFound();
   }
   const outline = extractPageOutline(page.body);
-  const [children, parent] = await Promise.all([
+  const [children, parent, documentLists] = await Promise.all([
     listReaderChildPages(user, page.id),
     getReaderParentPage(user, page.parentId),
+    resolveDocumentListsForBody(user, page.body),
   ]);
   const showChildren = page.isHub || children.length > 0;
   const defaultHeroHeight = showChildren ? DEFAULT_HOME_HERO_HEIGHT_PX : DEFAULT_PAGE_HERO_HEIGHT_PX;
@@ -69,7 +71,7 @@ export default async function StaticPageDetail({ params }: { params: Promise<{ s
           <div className="lg:hidden">
             <PageOutlineNav items={outline} />
           </div>
-          <BlockNoteRenderer body={page.body} />
+          <BlockNoteRenderer body={page.body} documentLists={documentLists} />
           {showChildren ? <PageChildrenGrid pages={children} /> : null}
         </article>
         <aside className="hidden lg:sticky lg:top-[calc(var(--topbar-height)+16px)] lg:block lg:self-start">

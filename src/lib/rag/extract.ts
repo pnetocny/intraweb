@@ -116,6 +116,11 @@ export function extractBlockNoteDocumentText(input: {
           const checked = block.props?.checked === true ? "[x]" : "[ ]";
           lines.push(`${checked} ${text}`);
         }
+      } else if (block.type === "documentList") {
+        const title = typeof block.props?.title === "string" ? block.props.title.trim() : "";
+        if (title) {
+          lines.push(title);
+        }
       } else if (block.type !== "divider") {
         const text = inlinePlainText(block.content).trim();
         if (text) {

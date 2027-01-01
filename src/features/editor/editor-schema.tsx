@@ -34,6 +34,11 @@ import {
   type CalloutVariant,
 } from "@/lib/prose-tokens";
 import { isSafeContentUrl } from "@/lib/safe-url";
+import {
+  DOCUMENT_LIST_DEFAULT_LIMIT,
+  DOCUMENT_LIST_SORT_VALUES,
+} from "@/lib/document-list-block";
+import { DocumentListBlockEditor } from "@/features/editor/DocumentListBlockEditor";
 
 function CalloutVariantIcon({ variant }: { variant: CalloutVariant }) {
   if (variant === "warning") {
@@ -412,6 +417,39 @@ const createIndentedParagraphBlockSpec = createBlockSpec(
   },
 );
 
+const createDocumentListBlockSpec = createReactBlockSpec(
+  {
+    type: "documentList",
+    propSchema: {
+      title: { default: "" },
+      categoryId: { default: "" },
+      tagSlug: { default: "" },
+      tagGroupsJson: { default: "" },
+      sortBy: {
+        default: "title_asc",
+        values: DOCUMENT_LIST_SORT_VALUES,
+      },
+      limit: { default: DOCUMENT_LIST_DEFAULT_LIMIT },
+      showArchived: { default: false },
+    },
+    content: "none",
+  },
+  {
+    render: (props) => (
+      <DocumentListBlockEditor
+        rawProps={props.block.props as Record<string, unknown>}
+        editable={props.editor.isEditable}
+        onChange={(nextProps) => {
+          props.editor.updateBlock(props.block, {
+            props: nextProps,
+          });
+        }}
+        onRemove={() => props.editor.removeBlocks([props.block])}
+      />
+    ),
+  },
+);
+
 export const intrawebEditorSchema = BlockNoteSchema.create({
   blockSpecs: {
     ...defaultBlockSpecs,
@@ -419,6 +457,7 @@ export const intrawebEditorSchema = BlockNoteSchema.create({
     heading: createHeadingBlockSpec({ levels: [1, 2, 3, 4] }),
     callout: createCalloutBlockSpec(),
     image: createContentImageBlockSpec(),
+    documentList: createDocumentListBlockSpec(),
   },
   styleSpecs: {
     ...defaultStyleSpecs,

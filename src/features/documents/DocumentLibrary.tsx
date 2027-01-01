@@ -42,6 +42,15 @@ export function DocumentLibrary({ documents }: { documents: DocumentLibraryItem[
         const canOpen = canInlineDocument(document.mimeType, document.fileName);
         const openHref = documentDownloadHref(document.id, { disposition: "inline" });
         const downloadHref = documentDownloadHref(document.id, { disposition: "attachment" });
+        const trimmedTitle = document.title.trim();
+        const trimmedDescription = document.description?.trim() ?? "";
+        const trimmedFileName = document.fileName.trim();
+        const showDescription = Boolean(trimmedDescription && trimmedDescription !== trimmedTitle);
+        const showFileName = Boolean(
+          trimmedFileName &&
+            trimmedFileName !== trimmedTitle &&
+            trimmedFileName !== trimmedDescription,
+        );
         return (
           <li
             key={document.id}
@@ -74,12 +83,19 @@ export function DocumentLibrary({ documents }: { documents: DocumentLibraryItem[
                     {document.title}
                   </p>
                 )}
-                <p className="mt-1 break-words text-[length:14px] leading-5 text-[var(--text-muted)]">
-                  {document.description ?? document.fileName}
-                </p>
-                <p className="mt-1 truncate text-[length:12px] leading-4 text-[var(--text-muted)]" title={document.fileName}>
-                  {document.fileName}
-                </p>
+                {showDescription ? (
+                  <p className="mt-1 break-words text-[length:14px] leading-5 text-[var(--text-muted)]">
+                    {trimmedDescription}
+                  </p>
+                ) : null}
+                {showFileName ? (
+                  <p
+                    className="mt-1 truncate text-[length:12px] leading-4 text-[var(--text-muted)]"
+                    title={document.fileName}
+                  >
+                    {document.fileName}
+                  </p>
+                ) : null}
                 {document.tags.length > 0 ? (
                   <div className="mt-3 flex flex-wrap gap-2">
                     {document.tags.map((tag) => (

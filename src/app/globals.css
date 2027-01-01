@@ -26,11 +26,14 @@
   --border: #d5dbe1;
   --focus-ring: #1b365d;
 
-  --sidebar-admin-bg: #e4edf7;
-  --sidebar-admin-border: #bfd0e4;
-  --sidebar-admin-accent: #1b365d;
-  --sidebar-admin-text: #22354d;
-  --sidebar-admin-hover: #d7e4f3;
+  --filter-bar-bg: #e6edf5;
+  --filter-bar-border: #c5d1df;
+
+  --sidebar-admin-bg: #fdf2f2;
+  --sidebar-admin-border: #e5b4b4;
+  --sidebar-admin-accent: #8b1e24;
+  --sidebar-admin-text: #731d22;
+  --sidebar-admin-hover: #f8e1e1;
   --sidebar-admin-active-bg: #ffffff;
 
   --status-success: #166534;
@@ -113,12 +116,15 @@
   --border: #3d4856;
   --focus-ring: #9eb6d9;
 
-  --sidebar-admin-bg: #172336;
-  --sidebar-admin-border: #2c415e;
-  --sidebar-admin-accent: #9eb6d9;
-  --sidebar-admin-text: #d3e0f2;
-  --sidebar-admin-hover: #21324c;
-  --sidebar-admin-active-bg: #293e5e;
+  --filter-bar-bg: #0d1117;
+  --filter-bar-border: #334155;
+
+  --sidebar-admin-bg: #261619;
+  --sidebar-admin-border: #6e3037;
+  --sidebar-admin-accent: #f8a5a8;
+  --sidebar-admin-text: #f3c4c6;
+  --sidebar-admin-hover: #331c20;
+  --sidebar-admin-active-bg: #3f2026;
 
   --popover: var(--surface-raised);
 
@@ -845,4 +851,97 @@ body {
   .intraweb-hero-banner {
     height: var(--hero-h, 240px);
   }
+}
+
+/* Dynamický blok Seznam dokumentů uvnitř .intraweb-prose */
+.intraweb-prose .intraweb-doclist h2.intraweb-doclist-title {
+  margin-top: 0;
+  margin-bottom: 12px;
+  font-size: 19px;
+  line-height: 28px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.intraweb-prose .intraweb-doclist ul.intraweb-doclist-items {
+  list-style: none;
+  padding-left: 0;
+  margin: 0;
+}
+
+.intraweb-prose .intraweb-doclist li.intraweb-doclist-item {
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.intraweb-prose .intraweb-doclist p.intraweb-doclist-empty,
+.intraweb-prose .intraweb-doclist p.intraweb-doclist-doctitle {
+  margin: 0;
+}
+
+.intraweb-prose .intraweb-doclist p.intraweb-doclist-empty {
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--text-muted);
+}
+
+.intraweb-prose .intraweb-doclist p.intraweb-doclist-doctitle {
+  font-size: 15px;
+  line-height: 22px;
+  color: var(--text-primary);
+}
+
+.intraweb-prose .intraweb-doclist a.intraweb-doclist-doclink {
+  color: var(--text-primary);
+  text-decoration: none;
+  font-weight: 600;
+}
+
+.intraweb-prose .intraweb-doclist a.intraweb-doclist-doclink:hover {
+  color: var(--brand-primary);
+  text-decoration: underline;
+}
+
+.intraweb-prose .intraweb-doclist a.intraweb-doclist-tag {
+  color: var(--text-primary);
+  text-decoration: none;
+  font-weight: 500;
+}
+
+.intraweb-prose .intraweb-doclist a.intraweb-doclist-tag:hover {
+  color: var(--brand-primary);
+}
+
+.intraweb-prose .intraweb-doclist a.intraweb-doclist-btn {
+  text-decoration: none;
+  font-weight: 500;
+}
+
+.intraweb-prose .intraweb-doclist a.intraweb-doclist-btn-primary {
+  background: var(--brand-primary);
+  color: var(--brand-primary-foreground);
+}
+
+.intraweb-prose .intraweb-doclist a.intraweb-doclist-btn-primary:hover {
+  color: var(--brand-primary-foreground);
+}
+
+.intraweb-prose .intraweb-doclist a.intraweb-doclist-btn-outline {
+  background: var(--surface);
+  color: var(--text-primary);
+}
+
+.intraweb-prose .intraweb-doclist a.intraweb-doclist-btn-outline:hover {
+  background: var(--surface-muted);
+  color: var(--text-primary);
+}
+
+.intraweb-prose .intraweb-doclist a.intraweb-doclist-more {
+  color: var(--brand-primary);
+  text-decoration: none;
+  font-weight: 600;
+}
+
+.intraweb-prose .intraweb-doclist a.intraweb-doclist-more:hover {
+  text-decoration: underline;
 }

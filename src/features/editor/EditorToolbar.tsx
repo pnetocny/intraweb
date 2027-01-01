@@ -7,6 +7,7 @@ import {
   AlignRight,
   Bold,
   Code,
+  Files,
   Highlighter,
   ImagePlus,
   IndentDecrease,
@@ -52,6 +53,7 @@ import {
   type TextAlignment,
 } from "@/lib/prose-tokens";
 import { isSafeLinkUrl } from "@/lib/safe-url";
+import { DEFAULT_DOCUMENT_LIST_PROPS } from "@/lib/document-list-block";
 import type { MediaEntityType } from "@/features/media/media-service";
 import type { IntrawebEditor } from "@/features/editor/editor-schema";
 
@@ -528,6 +530,29 @@ export function EditorToolbar({
     editor.focus();
   }
 
+  function insertDocumentListBlock() {
+    let anchorBlock = editor.document[editor.document.length - 1];
+    try {
+      anchorBlock = editor.getTextCursorPosition().block;
+    } catch {
+      // Editor nebyl fokusovaný — vložíme blok na konec dokumentu.
+    }
+    if (!anchorBlock) {
+      return;
+    }
+    editor.insertBlocks(
+      [
+        {
+          type: "documentList",
+          props: { ...DEFAULT_DOCUMENT_LIST_PROPS },
+        },
+        { type: "paragraph", content: [] },
+      ] as never,
+      anchorBlock,
+      "after",
+    );
+  }
+
   return (
     <>
       <div
@@ -962,6 +987,18 @@ export function EditorToolbar({
         >
           <ImagePlus className="size-4" aria-hidden />
           <span className="hidden sm:inline">Obrázek</span>
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          aria-label="Vložit seznam dokumentů"
+          title="Vložit dynamický seznam dokumentů"
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={insertDocumentListBlock}
+        >
+          <Files className="size-4" aria-hidden />
+          <span>+ Seznam dokumentů</span>
         </Button>
 
         {onToggleExpanded ? (

@@ -266,12 +266,18 @@ describe("Nápověda podle rolí (USER, EDITOR, ADMIN) a navigace", () => {
     expect(adminHelp.faq.some((f) => f.minRole === "ADMIN")).toBe(true);
 
     const withoutChatbot = buildHelpSectionsForUser({
-      role: "USER",
+      role: "ADMIN",
       enabledModules: MODULE_KEYS.filter((m) => m !== "chatbot"),
       maxUploadMb: 25,
     });
-    expect(withoutChatbot.sections[0]?.cards.some((c) => c.moduleKey === "chatbot")).toBe(false);
+    expect(withoutChatbot.sections.every((s) => s.cards.every((c) => c.moduleKey !== "chatbot"))).toBe(true);
     expect(withoutChatbot.faq.some((f) => f.moduleKey === "chatbot")).toBe(false);
+
+    // Ověření nových témat v nápovědě (Seznam dokumentů, hromadná změna kategorie, hledání/řazení dokumentů, nastavení chatbota)
+    expect(adminHelp.faq.some((f) => f.id === "faq-documents-search-sort")).toBe(true);
+    expect(adminHelp.faq.some((f) => f.id === "faq-doc-list-block")).toBe(true);
+    expect(adminHelp.faq.some((f) => f.id === "faq-bulk-category")).toBe(true);
+    expect(adminHelp.sections[2]?.cards.some((c) => c.id === "admin-chatbot")).toBe(true);
   });
 
   it("odkaz /napoveda je v bočním menu i vyhledávání pro všechny role", () => {

@@ -57,12 +57,14 @@ function DocumentStatusBadge({ status }: { status: DocumentManageItem["status"] 
 
 export function DocumentManageBoard({
   items,
+  categories = [],
   canEdit,
   canDelete,
   canPublish,
   canExport = false,
 }: {
   items: DocumentManageItem[];
+  categories?: Array<{ id: string; name: string }>;
   canEdit: boolean;
   canDelete: boolean;
   canPublish: boolean;
@@ -72,6 +74,7 @@ export function DocumentManageBoard({
   const [, startTransition] = useTransition();
   const [selected, setSelected] = useState<string[]>([]);
   const [tag, setTag] = useState("");
+  const [categoryId, setCategoryId] = useState("");
   const [bulkPending, setBulkPending] = useState(false);
   const [busyIds, setBusyIds] = useState<Record<string, boolean>>({});
   const [overrides, setOverrides] = useState<
@@ -82,6 +85,8 @@ export function DocumentManageBoard({
         previousStatus?: DocumentManageItem["status"];
         title?: string;
         previousTitle?: string;
+        categoryName?: string;
+        previousCategoryName?: string;
       }
     >
   >({});
@@ -104,12 +109,18 @@ export function DocumentManageBoard({
     return `/api/v1/documents/export?${params.toString()}`;
   }, [effectiveSelected]);
 
-  async function runBulk(action: "publish" | "draft" | "archive" | "trash" | "addTag" | "removeTag") {
+  async function runBulk(
+    action: "publish" | "draft" | "archive" | "trash" | "addTag" | "removeTag" | "setCategory",
+  ) {
     if (effectiveSelected.length === 0) {
       return;
     }
     if (action === "publish" && !canPublish) {
       setSummary("K hromadnému publikování dokumentů nemáte oprávnění.");
+      return;
+    }
+    if (action === "setCategory" && !categoryId) {
+      setSummary("Vyberte cílovou kategorii.");
       return;
     }
     setBulkPending(true);
@@ -118,7 +129,12 @@ export function DocumentManageBoard({
       const response = await fetch("/api/v1/documents/bulk", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ids: effectiveSelected, action, tag }),
+        body: JSON.stringify({
+          ids: effectiveSelected,
+          action,
+          tag,
+          categoryId: action === "setCategory" ? categoryId : undefined,
+        }),
       });
       let payload: {
         data?: { updated: number; skipped: number; errors: Array<{ id: string; issue: string }> };
@@ -136,6 +152,7 @@ export function DocumentManageBoard({
       const skippedTags = payload.data.errors.filter((item) => item.issue === "max_tags").length;
       const alreadyPublished = payload.data.errors.filter((item) => item.issue === "already_published").length;
       const alreadyDraft = payload.data.errors.filter((item) => item.issue === "already_draft").length;
+      const alreadyInCategory = payload.data.errors.filter((item) => item.issue === "already_in_category").length;
       const detailParts: string[] = [];
       if (skippedTags > 0) {
         detailParts.push(`limit 5 štítků u ${skippedTags} položek`);
@@ -145,6 +162,9 @@ export function DocumentManageBoard({
       }
       if (alreadyDraft > 0) {
         detailParts.push(`již koncept: ${alreadyDraft}`);
+      }
+      if (alreadyInCategory > 0) {
+        detailParts.push(`již v kategorii: ${alreadyInCategory}`);
       }
 
       if (action === "publish" || action === "draft" || action === "archive") {
@@ -165,6 +185,27 @@ export function DocumentManageBoard({
           }
           return next;
         });
+      }
+
+      if (action === "setCategory") {
+        const targetCategoryName = categories.find((cat) => cat.id === categoryId)?.name;
+        if (targetCategoryName) {
+          const errorIds = new Set(payload.data.errors.map((err) => err.id));
+          const byId = new Map(items.map((item) => [item.id, item]));
+          setOverrides((current) => {
+            const next = { ...current };
+            for (const id of effectiveSelected) {
+              if (!errorIds.has(id)) {
+                next[id] = {
+                  ...next[id],
+                  categoryName: targetCategoryName,
+                  previousCategoryName: byId.get(id)?.categoryName,
+                };
+              }
+            }
+            return next;
+          });
+        }
       }
 
       setSummary(
@@ -267,6 +308,33 @@ export function DocumentManageBoard({
                 Exportovat do CSV
               </a>
             ) : null}
+            {canEdit && categories.length > 0 ? (
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  aria-label="Cílová kategorie pro vybrané dokumenty"
+                  value={categoryId}
+                  disabled={bulkPending}
+                  onChange={(event) => setCategoryId(event.target.value)}
+                  className="h-8 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-2 text-[length:14px] text-[var(--text-primary)]"
+                >
+                  <option value="">Zařadit do kategorie…</option>
+                  {categories.map((category) => (
+                    <option key={category.id} value={category.id}>
+                      {category.name}
+                    </option>
+                  ))}
+                </select>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={bulkPending || !categoryId}
+                  onClick={() => void runBulk("setCategory")}
+                >
+                  Změnit kategorii
+                </Button>
+              </div>
+            ) : null}
             {canEdit ? (
               <>
                 <Input
@@ -305,8 +373,11 @@ export function DocumentManageBoard({
             override?.status !== undefined && override.previousStatus === item.status;
           const titleOverrideActive =
             override?.title !== undefined && override.previousTitle === item.title;
+          const categoryOverrideActive =
+            override?.categoryName !== undefined && override.previousCategoryName === item.categoryName;
           const effectiveStatus = statusOverrideActive ? override.status! : item.status;
           const effectiveTitle = titleOverrideActive ? override.title! : item.title;
+          const effectiveCategoryName = categoryOverrideActive ? override.categoryName! : item.categoryName;
           const rowBusy = bulkPending || busyIds[item.id] === true;
           const isSelected = selectedSet.has(item.id);
           const cardClass = isSelected
@@ -337,7 +408,9 @@ export function DocumentManageBoard({
                   ) : null}
                 </div>
                 <p className="mt-1 truncate text-[length:12px] text-[var(--text-muted)]">
-                  {item.categoryName} · {item.fileName}
+                  {effectiveTitle.trim() === item.fileName.trim()
+                    ? effectiveCategoryName
+                    : `${effectiveCategoryName} · ${item.fileName}`}
                 </p>
                 <ManageLifecycleDates
                   createdAt={item.createdAt}

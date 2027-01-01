@@ -12,7 +12,15 @@ import { isUuid } from "@/lib/uuid";
 import { lifecycleDatesForStatus } from "@/lib/content-lifecycle";
 
 export type BulkModule = "articles" | "documents" | "pages";
-export type BulkAction = "archive" | "trash" | "restore" | "addTag" | "removeTag" | "publish" | "draft";
+export type BulkAction =
+  | "archive"
+  | "trash"
+  | "restore"
+  | "addTag"
+  | "removeTag"
+  | "publish"
+  | "draft"
+  | "setCategory";
 
 export type BulkItemError = {
   id: string;
@@ -61,6 +69,7 @@ export async function runBulkContentAction(input: {
   ids: string[];
   action: BulkAction;
   tag?: string;
+  categoryId?: string;
 }): Promise<BulkResult> {
   const result: BulkResult = { updated: 0, skipped: 0, errors: [] };
   const uniqueIds = [...new Set(input.ids.filter((id) => isUuid(id)))];
@@ -74,7 +83,10 @@ export async function runBulkContentAction(input: {
   }
 
   const tagName = input.tag?.trim() ?? "";
-  if (input.module === "pages" && (input.action === "addTag" || input.action === "removeTag")) {
+  if (
+    input.module === "pages" &&
+    (input.action === "addTag" || input.action === "removeTag" || input.action === "setCategory")
+  ) {
     return {
       updated: 0,
       skipped: uniqueIds.length,
@@ -90,6 +102,28 @@ export async function runBulkContentAction(input: {
     };
   }
 
+  const targetCategoryId = input.categoryId?.trim() ?? "";
+  if (input.action === "setCategory") {
+    if (!targetCategoryId || !isUuid(targetCategoryId)) {
+      return {
+        updated: 0,
+        skipped: uniqueIds.length,
+        errors: uniqueIds.map((id) => ({ id, issue: "invalid_category" })),
+      };
+    }
+    const activeCategory = await prisma.category.findFirst({
+      where: { id: targetCategoryId, isActive: true },
+      select: { id: true },
+    });
+    if (!activeCategory) {
+      return {
+        updated: 0,
+        skipped: uniqueIds.length,
+        errors: uniqueIds.map((id) => ({ id, issue: "invalid_category" })),
+      };
+    }
+  }
+
   for (const id of uniqueIds) {
     const outcome = await applyBulkItem({
       user: input.user,
@@ -97,6 +131,7 @@ export async function runBulkContentAction(input: {
       id,
       action: input.action,
       tag: tagName,
+      categoryId: targetCategoryId,
     });
     if (outcome === "updated") {
       result.updated += 1;
@@ -113,6 +148,7 @@ export async function runBulkContentAction(input: {
     payload: {
       bulkAction: input.action,
       tag: tagName || null,
+      categoryId: input.action === "setCategory" ? targetCategoryId : null,
       updated: result.updated,
       skipped: result.skipped,
       errors: result.errors,
@@ -128,6 +164,7 @@ async function applyBulkItem(input: {
   id: string;
   action: BulkAction;
   tag: string;
+  categoryId: string;
 }): Promise<"updated" | string> {
   if (input.action === "trash") {
     if (input.module === "pages") {
@@ -351,6 +388,23 @@ async function applyBulkItem(input: {
         });
         return "updated";
       }
+      if (input.action === "setCategory") {
+        if (poll.categoryId === input.categoryId) {
+          return "already_in_category";
+        }
+        await prisma.poll.update({
+          where: { id: poll.id },
+          data: { categoryId: input.categoryId },
+        });
+        await writeAuditLog({
+          actorId: input.user.id,
+          action: "POLL_UPDATE",
+          entityType: "Poll",
+          entityId: poll.id,
+          payload: { categoryId: input.categoryId, bulk: true },
+        });
+        return "updated";
+      }
       return "unsupported";
     }
     const audiences = await loadAudienceMap("ARTICLE", [article.id]);
@@ -412,6 +466,24 @@ async function applyBulkItem(input: {
         action: "ARTICLE_ARCHIVE",
         entityType: "Article",
         entityId: article.id,
+      });
+      return "updated";
+    }
+    if (input.action === "setCategory") {
+      if (article.categoryId === input.categoryId) {
+        return "already_in_category";
+      }
+      await prisma.article.update({
+        where: { id: article.id },
+        data: { categoryId: input.categoryId },
+      });
+      await syncArticleIndexSafe(article.id, input.user.id);
+      await writeAuditLog({
+        actorId: input.user.id,
+        action: "ARTICLE_CATEGORY_UPDATE",
+        entityType: "Article",
+        entityId: article.id,
+        payload: { categoryId: input.categoryId, bulk: true },
       });
       return "updated";
     }
@@ -511,6 +583,24 @@ async function applyBulkItem(input: {
       action: "DOCUMENT_ARCHIVE",
       entityType: "Document",
       entityId: document.id,
+    });
+    return "updated";
+  }
+  if (input.action === "setCategory") {
+    if (document.categoryId === input.categoryId) {
+      return "already_in_category";
+    }
+    await prisma.document.update({
+      where: { id: document.id },
+      data: { categoryId: input.categoryId },
+    });
+    await syncDocumentIndexSafe(document.id, input.user.id);
+    await writeAuditLog({
+      actorId: input.user.id,
+      action: "DOCUMENT_CATEGORY_UPDATE",
+      entityType: "Document",
+      entityId: document.id,
+      payload: { categoryId: input.categoryId, bulk: true },
     });
     return "updated";
   }

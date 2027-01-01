@@ -8,6 +8,7 @@ import { parseFormBody, emptyFormBody } from "@/lib/blocknote-content";
 import { parseWorkflowConfig } from "@/features/forms/form-schema";
 import { BlockNoteRenderer } from "@/features/editor/BlockNoteRenderer";
 import { FormFill } from "@/features/forms/FormFill";
+import { resolveDocumentListsForBody } from "@/features/documents/document-service";
 
 export default async function FormDetailPage({ params }: { params: Promise<{ slug: string }> }) {
   const user = await requirePortalUser();
@@ -19,8 +20,10 @@ export default async function FormDetailPage({ params }: { params: Promise<{ slu
   }
   const body = parseFormBody(form.body) ?? emptyFormBody();
   const workflow = parseWorkflowConfig(form.workflowConfig);
-  const alreadySubmitted =
-    !workflow.allowMultipleSubmissions && (await userAlreadySubmitted(form.id, user.id));
+  const [alreadySubmitted, documentLists] = await Promise.all([
+    !workflow.allowMultipleSubmissions ? userAlreadySubmitted(form.id, user.id) : Promise.resolve(false),
+    resolveDocumentListsForBody(user, body.blocks),
+  ]);
 
   return (
     <div className="max-w-[var(--article-max)]">
@@ -28,7 +31,7 @@ export default async function FormDetailPage({ params }: { params: Promise<{ slu
         title={form.title}
         description={workflow.isAnonymous ? "Vyplňte pole. Odpovědi se zpracují anonymně." : "Vyplňte pole a odešlete formulář za sebe."}
       />
-      <BlockNoteRenderer body={body.blocks} />
+      <BlockNoteRenderer body={body.blocks} documentLists={documentLists} />
       <div className="mt-6">
         <FormFill
           slug={form.slug}

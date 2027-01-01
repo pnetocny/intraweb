@@ -1,11 +1,17 @@
 import { apiError, apiSuccess, NO_STORE_CACHE } from "@/lib/api-error";
 import { isErrorResponse, requireModule, requireUser } from "@/lib/require-user";
 import { requireEditorAction } from "@/lib/require-editor";
-import { createDocumentFromUpload, listManagedDocuments, listReaderDocuments } from "@/features/documents/document-service";
+import {
+  createDocumentFromUpload,
+  listManagedDocuments,
+  listReaderDocuments,
+  resolveDocumentListBlock,
+} from "@/features/documents/document-service";
 import { hasEditorPermission } from "@/lib/permissions";
 import { getMaxUploadBytes, getMaxUploadMb } from "@/lib/uploads";
 import { revalidateDocumentSurfaces } from "@/lib/revalidate-portal";
 import { isUuid } from "@/lib/uuid";
+import { serializeDocumentListTagSlugs } from "@/lib/document-list-block";
 
 function parseList(value: FormDataEntryValue | null): string[] {
   if (typeof value !== "string" || !value.trim()) {
@@ -39,6 +45,36 @@ export async function GET(req: Request) {
       return permission;
     }
     return apiSuccess({ data: await listManagedDocuments(user) }, { cacheControl: NO_STORE_CACHE });
+  }
+
+  if (url.searchParams.get("mode") === "documentListCount") {
+    const rawLimit = Number(url.searchParams.get("limit") ?? "50");
+    const rawTagGroupsJson = url.searchParams.get("tagGroupsJson") ?? "";
+    const rawTagInputs = [
+      ...url.searchParams.getAll("tagSlug"),
+      ...url.searchParams.getAll("tag"),
+    ];
+    const resolved = await resolveDocumentListBlock(
+      user,
+      {
+        categoryId: url.searchParams.get("categoryId") ?? "",
+        tagGroupsJson: rawTagGroupsJson,
+        tagSlug: rawTagGroupsJson ? "" : serializeDocumentListTagSlugs(rawTagInputs),
+        sortBy: url.searchParams.get("sortBy") ?? "title_asc",
+        limit: Number.isFinite(rawLimit) ? rawLimit : 50,
+        showArchived: url.searchParams.get("showArchived") === "true",
+      },
+      { moduleEnabledOverride: true },
+    );
+    return apiSuccess(
+      {
+        data: {
+          totalMatches: resolved.totalMatches,
+          visibleCount: resolved.items.length,
+        },
+      },
+      { cacheControl: NO_STORE_CACHE },
+    );
   }
 
   return apiSuccess({ data: await listReaderDocuments(user) }, { cacheControl: NO_STORE_CACHE });

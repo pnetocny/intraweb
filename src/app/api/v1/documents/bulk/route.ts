@@ -4,6 +4,7 @@ import { isErrorResponse, requireModule, requireUser } from "@/lib/require-user"
 import { requireEditorAction } from "@/lib/require-editor";
 import { runBulkContentAction, type BulkAction } from "@/features/admin/bulk-content";
 import { revalidateDocumentSurfaces } from "@/lib/revalidate-portal";
+import { isUuid } from "@/lib/uuid";
 
 function isBulkAction(value: unknown): value is BulkAction {
   return (
@@ -13,7 +14,8 @@ function isBulkAction(value: unknown): value is BulkAction {
     value === "trash" ||
     value === "restore" ||
     value === "addTag" ||
-    value === "removeTag"
+    value === "removeTag" ||
+    value === "setCategory"
   );
 }
 
@@ -43,6 +45,13 @@ export async function POST(req: Request) {
   if (isErrorResponse(permission)) {
     return permission;
   }
+  const categoryId = typeof body.categoryId === "string" ? body.categoryId.trim() : "";
+  if (body.action === "setCategory" && !isUuid(categoryId)) {
+    return apiError("VALIDATION_ERROR", {
+      message: "Vyberte platnou cílovou kategorii.",
+      details: [{ field: "categoryId", issue: "invalid_category" }],
+    });
+  }
   const ids = body.ids.filter((item): item is string => typeof item === "string");
   const result = await runBulkContentAction({
     user,
@@ -50,6 +59,7 @@ export async function POST(req: Request) {
     ids,
     action: body.action,
     tag: typeof body.tag === "string" ? body.tag : undefined,
+    categoryId: categoryId || undefined,
   });
   revalidateDocumentSurfaces();
   return apiSuccess({ data: result }, { cacheControl: NO_STORE_CACHE });

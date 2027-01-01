@@ -101,6 +101,8 @@ export function revalidateDocumentSurfaces(): void {
   safeRevalidate("/");
   safeRevalidate("/dokumenty");
   safeRevalidate("/sprava/dokumenty");
+  safeRevalidate("/stranky/[slug]", "page");
+  safeRevalidate("/aktuality/[slug]", "page");
 }
 
 export function revalidateAuditSurfaces(): void {

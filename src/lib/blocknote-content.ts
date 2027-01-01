@@ -10,6 +10,7 @@ import {
 } from "@/lib/prose-tokens";
 import { isUuid } from "@/lib/uuid";
 import { parseFormFields, type FormFieldDefinition } from "@/features/forms/form-schema";
+import { sanitizeDocumentListProps, validateDocumentListProps } from "@/lib/document-list-block";
 
 export type { FormFieldDefinition, FormFieldType } from "@/features/forms/form-schema";
 
@@ -69,6 +70,7 @@ const ALLOWED_BLOCK_TYPES = new Set<string>([
   "file",
   "audio",
   "toggleListItem",
+  "documentList",
 ]);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -242,6 +244,15 @@ function collectBlockValidationIssues(blocks: BlockNoteBlock[], issues: BlockVal
       }
     }
 
+    if (block.type === "documentList") {
+      const docListCheck = validateDocumentListProps(props);
+      if (!docListCheck.ok) {
+        for (const detail of docListCheck.issues) {
+          issues.push({ issue: "invalid_block", detail });
+        }
+      }
+    }
+
     if (Array.isArray(block.content)) {
       collectInlineValidationIssues(block.content, issues);
     } else if (isTableContent(block.content)) {
@@ -335,7 +346,13 @@ export function sanitizeBlockNoteColors(blocks: BlockNoteBlock[]): {
   const next = blocks.map((block) => {
     let updated: BlockNoteBlock = block;
 
-    if (isRecord(block.props)) {
+    if (block.type === "documentList") {
+      const sanitized = sanitizeDocumentListProps(block.props);
+      if (sanitized.changed) {
+        changed = true;
+        updated = { ...updated, props: sanitized.props };
+      }
+    } else if (isRecord(block.props)) {
       const props = { ...block.props };
       let propsChanged = false;
       if (props.textColor !== undefined && !isProseTextColor(props.textColor)) {
@@ -443,6 +460,13 @@ export function sanitizeBlockNoteColors(blocks: BlockNoteBlock[]): {
   return { blocks: next, changed };
 }
 
+export function sanitizeBlockNoteContent(blocks: BlockNoteBlock[]): {
+  blocks: BlockNoteBlock[];
+  changed: boolean;
+} {
+  return sanitizeBlockNoteColors(blocks);
+}
+
 const MEDIA_URL_REGEX = /^\/api\/v1\/media\/([0-9a-f-]{36})(?:[/?#].*)?$/i;
 
 export function extractMediaIdFromUrl(url: string): string | null {
@@ -520,6 +544,12 @@ export function blockNotePlainText(body: unknown): string {
         const text = inlinePlainText(block.content).trim();
         if (text) {
           parts.push(text);
+        }
+      }
+      if (block.type === "documentList" && isRecord(block.props)) {
+        const title = typeof block.props.title === "string" ? block.props.title.trim() : "";
+        if (title) {
+          parts.push(title);
         }
       }
       if (block.type === "image" && isRecord(block.props)) {

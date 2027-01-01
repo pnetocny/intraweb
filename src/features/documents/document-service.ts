@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/db";
 import { loadAudienceMap, replaceAudience } from "@/lib/audience";
 import { canPreviewContent, canReadPublishedContent, filterReaderContent } from "@/lib/content-access";
+import { canAccessContent } from "@/lib/permissions";
 import { isModuleEnabled } from "@/lib/modules";
 import { replaceDocumentTags } from "@/lib/tag-store";
 import { uniqueNormalizedTags } from "@/lib/tags";
@@ -14,8 +15,20 @@ import {
 import { syncDocumentIndexSafe } from "@/lib/rag/lifecycle";
 import type { CurrentUser } from "@/lib/current-user";
 import { isUuid } from "@/lib/uuid";
-import { documentTagListWhere } from "@/lib/tag-query";
+import { buildDocumentTagFilterWhere, documentTagListWhere } from "@/lib/tag-query";
 import { lifecycleDatesForStatus } from "@/lib/content-lifecycle";
+import {
+  extractDocumentListBlocks,
+  extractSimpleAndTagSlugs,
+  matchesDocumentTagGroups,
+  parseDocumentListProps,
+  resolveEffectiveTagGroups,
+  type DocumentListSortBy,
+  type ResolvedDocumentList,
+  type ResolvedDocumentListsMap,
+} from "@/lib/document-list-block";
+
+export { buildDocumentTagFilterWhere };
 
 export async function listReaderDocuments(user: CurrentUser, options?: { tagSlugs?: string[] }) {
   const moduleEnabled = await isModuleEnabled("documents");
@@ -111,17 +124,274 @@ export async function getManagedDocument(user: CurrentUser, id: string) {
   return { ...toPublicDocument(document), groupIds };
 }
 
+function compareDocumentsBySort(
+  sortBy: DocumentListSortBy,
+  left: { id: string; title: string; publishedAt: Date | null; createdAt: Date; updatedAt: Date },
+  right: { id: string; title: string; publishedAt: Date | null; createdAt: Date; updatedAt: Date },
+): number {
+  if (sortBy === "published_desc") {
+    const leftPublished = (left.publishedAt ?? left.createdAt).getTime();
+    const rightPublished = (right.publishedAt ?? right.createdAt).getTime();
+    if (rightPublished !== leftPublished) {
+      return rightPublished - leftPublished;
+    }
+    const updatedDiff = right.updatedAt.getTime() - left.updatedAt.getTime();
+    if (updatedDiff !== 0) {
+      return updatedDiff;
+    }
+    return left.id.localeCompare(right.id);
+  }
+  if (sortBy === "updated_desc") {
+    const updatedDiff = right.updatedAt.getTime() - left.updatedAt.getTime();
+    if (updatedDiff !== 0) {
+      return updatedDiff;
+    }
+    const titleDiff = left.title.localeCompare(right.title, "cs", { sensitivity: "base" });
+    if (titleDiff !== 0) {
+      return titleDiff;
+    }
+    return left.id.localeCompare(right.id);
+  }
+  const titleDiff = left.title.localeCompare(right.title, "cs", { sensitivity: "base" });
+  if (titleDiff !== 0) {
+    return titleDiff;
+  }
+  return left.id.localeCompare(right.id);
+}
+
+export async function resolveDocumentListBlock(
+  user: CurrentUser,
+  rawProps: unknown,
+  options?: { moduleEnabledOverride?: boolean },
+): Promise<ResolvedDocumentList & { totalMatches: number }> {
+  const props = parseDocumentListProps(rawProps);
+  const tagGroups = resolveEffectiveTagGroups(props);
+  const simpleTagSlugs = extractSimpleAndTagSlugs(tagGroups);
+  const hasTagFilter = tagGroups.length > 0;
+  const moduleEnabled =
+    options?.moduleEnabledOverride !== undefined
+      ? options.moduleEnabledOverride
+      : await isModuleEnabled("documents");
+
+  if (!moduleEnabled) {
+    return {
+      moduleEnabled: false,
+      items: [],
+      categorySlug: null,
+      categoryName: null,
+      tagSlugs: [],
+      hasTagFilter: false,
+      totalMatches: 0,
+    };
+  }
+
+  const tagFilterWhere = buildDocumentTagFilterWhere(tagGroups);
+  const [category, documents] = await Promise.all([
+    props.categoryId
+      ? prisma.category.findFirst({
+          where: { id: props.categoryId },
+          select: { id: true, slug: true, name: true },
+        })
+      : Promise.resolve(null),
+    prisma.document.findMany({
+      where: {
+        deletedAt: null,
+        status: props.showArchived ? { in: ["PUBLISHED", "ARCHIVED"] } : "PUBLISHED",
+        ...(props.categoryId ? { categoryId: props.categoryId } : {}),
+        ...tagFilterWhere,
+      },
+      include: {
+        category: { select: { id: true, slug: true, name: true } },
+        tags: { include: { tag: { select: { id: true, slug: true, name: true } } } },
+      },
+    }),
+  ]);
+
+  const audiences = await loadAudienceMap(
+    "DOCUMENT",
+    documents.map((document) => document.id),
+  );
+
+  const allowed = documents
+    .filter((document) => {
+      if (document.status === "DRAFT") {
+        return false;
+      }
+      if (document.status === "ARCHIVED" && !props.showArchived) {
+        return false;
+      }
+      return (
+        canAccessContent({
+          user,
+          targetGroups: audiences.get(document.id) ?? [],
+          moduleEnabled: true,
+          status: document.status,
+          view: "reader",
+          moduleKey: "documents",
+          allowArchived: props.showArchived,
+        }) === "ALLOW"
+      );
+    })
+    .sort((left, right) => compareDocumentsBySort(props.sortBy, left, right));
+
+  const limited = allowed.slice(0, props.limit);
+
+  return {
+    moduleEnabled: true,
+    totalMatches: allowed.length,
+    categorySlug: category?.slug ?? null,
+    categoryName: category?.name ?? null,
+    tagSlugs: simpleTagSlugs,
+    hasTagFilter,
+    items: limited.map((document) => ({
+      id: document.id,
+      title: document.title,
+      description: document.description,
+      fileName: document.fileName,
+      mimeType: document.mimeType,
+      byteSize: document.byteSize,
+      status: document.status === "ARCHIVED" ? "ARCHIVED" : "PUBLISHED",
+      updatedAt: document.updatedAt.toISOString(),
+      publishedAt: document.publishedAt ? document.publishedAt.toISOString() : null,
+      categoryName: document.category.name,
+      categorySlug: document.category.slug,
+      tags: document.tags.map((row) => ({
+        id: row.tag.id,
+        slug: row.tag.slug,
+        name: row.tag.name,
+      })),
+    })),
+  };
+}
+
+export async function resolveDocumentListsForBody(
+  user: CurrentUser,
+  body: unknown,
+): Promise<ResolvedDocumentListsMap> {
+  const blocks = extractDocumentListBlocks(body);
+  if (blocks.length === 0) {
+    return {};
+  }
+  const moduleEnabled = await isModuleEnabled("documents");
+  if (!moduleEnabled) {
+    const disabledMap: ResolvedDocumentListsMap = {};
+    for (const block of blocks) {
+      disabledMap[block.key] = {
+        moduleEnabled: false,
+        items: [],
+        categorySlug: null,
+        categoryName: null,
+        tagSlugs: [],
+        hasTagFilter: false,
+      };
+    }
+    return disabledMap;
+  }
+
+  const resolvedEntries = await Promise.all(
+    blocks.map(async (block) => {
+      const resolved = await resolveDocumentListBlock(user, block.props, {
+        moduleEnabledOverride: true,
+      });
+      const { totalMatches: _totalMatches, ...publicList } = resolved;
+      void _totalMatches;
+      return [block.key, publicList] as const;
+    }),
+  );
+
+  return Object.fromEntries(resolvedEntries);
+}
+
+async function isArchivedDocumentExposedInDocumentList(input: {
+  user: CurrentUser;
+  categoryId: string;
+  tagSlugs: Set<string>;
+}): Promise<boolean> {
+  const matchesBlock = (body: unknown): boolean => {
+    const blocks = extractDocumentListBlocks(body);
+    return blocks.some((entry) => {
+      if (!entry.props.showArchived) {
+        return false;
+      }
+      if (entry.props.categoryId && entry.props.categoryId !== input.categoryId) {
+        return false;
+      }
+      const tagGroups = resolveEffectiveTagGroups(entry.props);
+      if (!matchesDocumentTagGroups(input.tagSlugs, tagGroups)) {
+        return false;
+      }
+      return true;
+    });
+  };
+
+  const pages = await prisma.page.findMany({
+    where: { deletedAt: null, status: "PUBLISHED" },
+    select: { id: true, status: true, body: true },
+  });
+  const matchingPages = pages.filter((page) => matchesBlock(page.body));
+  if (matchingPages.length > 0) {
+    const pageAudiences = await loadAudienceMap(
+      "PAGE",
+      matchingPages.map((page) => page.id),
+    );
+    const accessiblePages = filterReaderContent({
+      user: input.user,
+      items: matchingPages,
+      audiences: pageAudiences,
+      moduleEnabled: true,
+      moduleKey: "dashboard",
+    });
+    if (accessiblePages.length > 0) {
+      return true;
+    }
+  }
+
+  const newsEnabled = await isModuleEnabled("news");
+  if (!newsEnabled) {
+    return false;
+  }
+  const articles = await prisma.article.findMany({
+    where: { deletedAt: null, status: "PUBLISHED" },
+    select: { id: true, status: true, body: true },
+  });
+  const matchingArticles = articles.filter((article) => matchesBlock(article.body));
+  if (matchingArticles.length > 0) {
+    const articleAudiences = await loadAudienceMap(
+      "ARTICLE",
+      matchingArticles.map((article) => article.id),
+    );
+    const accessibleArticles = filterReaderContent({
+      user: input.user,
+      items: matchingArticles,
+      audiences: articleAudiences,
+      moduleEnabled: true,
+      moduleKey: "news",
+    });
+    if (accessibleArticles.length > 0) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
 export async function getDocumentForDownload(input: {
   user: CurrentUser;
   id: string;
   view: "reader" | "adminPreview";
 }) {
+  if (!isUuid(input.id)) {
+    return null;
+  }
   const moduleEnabled = await isModuleEnabled("documents");
   if (!moduleEnabled) {
     return null;
   }
   const document = await prisma.document.findFirst({
     where: { id: input.id, deletedAt: null },
+    include: {
+      tags: { include: { tag: { select: { slug: true } } } },
+    },
   });
   if (!document) {
     return null;
@@ -139,6 +409,36 @@ export async function getDocumentForDownload(input: {
         moduleKey: "documents",
       })
     ) {
+      return null;
+    }
+  } else if (document.status === "ARCHIVED") {
+    const abacAllowed =
+      canAccessContent({
+        user: input.user,
+        targetGroups,
+        moduleEnabled: true,
+        status: document.status,
+        view: "reader",
+        moduleKey: "documents",
+        allowArchived: true,
+      }) === "ALLOW";
+    if (!abacAllowed) {
+      return null;
+    }
+    const canSeeArchived =
+      canPreviewContent({
+        user: input.user,
+        targetGroups,
+        moduleEnabled: true,
+        status: document.status,
+        moduleKey: "documents",
+      }) ||
+      (await isArchivedDocumentExposedInDocumentList({
+        user: input.user,
+        categoryId: document.categoryId,
+        tagSlugs: new Set(document.tags.map((row) => row.tag.slug)),
+      }));
+    if (!canSeeArchived) {
       return null;
     }
   } else if (
