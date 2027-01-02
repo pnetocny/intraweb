@@ -123,9 +123,7 @@ export function DocumentBatchUpload({
     void fetch("/api/v1/categories")
       .then((response) => response.json())
       .then((payload: { data?: CategoryOption[] }) => {
-        const rows = payload.data ?? [];
-        setCategories(rows);
-        setCategoryId(rows[0]?.id ?? "");
+        setCategories(payload.data ?? []);
       })
       .catch(() => setCategories([]));
   }, []);
@@ -227,10 +225,6 @@ export function DocumentBatchUpload({
   async function submit() {
     if (uploadable.length === 0) {
       setError("Vyberte alespoň jeden podporovaný soubor PDF, DOCX, XLSX nebo TXT v povoleném limitu.");
-      return;
-    }
-    if (!categoryId) {
-      setError("Vyberte kategorii.");
       return;
     }
     setPending(true);
@@ -398,12 +392,13 @@ export function DocumentBatchUpload({
           ) : null}
           <div className="mt-4 grid gap-4 md:grid-cols-2">
             <label className="flex flex-col gap-1 text-[length:14px] font-medium">
-              Kategorie
+              Kategorie (volitelné)
               <select
                 className="h-8 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-2 text-[var(--text-primary)]"
                 value={categoryId}
                 onChange={(event) => setCategoryId(event.target.value)}
               >
+                <option value="">Bez kategorie</option>
                 {categories.map((category) => (
                   <option key={category.id} value={category.id}>
                     {category.name}

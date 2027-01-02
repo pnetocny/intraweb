@@ -94,6 +94,9 @@ export default async function ManageMerchPage({
       if (sort === "nazev") {
         return left.name.localeCompare(right.name, "cs");
       }
+      if (sort === "nazev-desc") {
+        return right.name.localeCompare(left.name, "cs");
+      }
       if (sort === "cena") {
         return left.creditPrice - right.creditPrice;
       }

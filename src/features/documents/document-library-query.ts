@@ -1,4 +1,4 @@
-import { documentFileKind } from "@/lib/content-query";
+import { documentFileKind, UNCATEGORIZED_CATEGORY_VALUE } from "@/lib/content-query";
 
 export const DOCUMENT_LIBRARY_FILE_TYPES = ["PDF", "DOCX", "XLSX", "TXT"] as const;
 
@@ -46,7 +46,7 @@ export type FilterableReaderDocument = {
   createdAt: Date;
   updatedAt: Date;
   publishedAt: Date | null;
-  category: { slug: string; name: string };
+  category: { slug: string; name: string } | null;
   tags: Array<{ tag: { slug: string; name: string } }>;
 };
 
@@ -62,7 +62,7 @@ export function matchesDocumentLibraryQuery(
     document.title,
     document.description ?? "",
     document.fileName,
-    document.category.name,
+    document.category?.name ?? "",
     ...document.tags.map((row) => row.tag.name),
   ].join(" ");
 
@@ -129,7 +129,11 @@ export function filterAndSortReaderDocuments<T extends FilterableReaderDocument>
 
   return documents
     .filter((document) => {
-      if (categorySlug && document.category.slug !== categorySlug) {
+      if (categorySlug === UNCATEGORIZED_CATEGORY_VALUE) {
+        if (document.category !== null) {
+          return false;
+        }
+      } else if (categorySlug && document.category?.slug !== categorySlug) {
         return false;
       }
       if (validFileType && documentFileKind(document.mimeType, document.fileName) !== fileType) {

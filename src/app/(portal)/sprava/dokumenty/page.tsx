@@ -7,7 +7,12 @@ import { buttonVariants } from "@/components/ui/button";
 import { requireManagementAccess } from "@/lib/portal-access";
 import { listManagedDocuments } from "@/features/documents/document-service";
 import { hasEditorPermission } from "@/lib/permissions";
-import { documentDownloadHref, documentFileKind } from "@/lib/content-query";
+import {
+  documentDownloadHref,
+  documentFileKind,
+  UNCATEGORIZED_CATEGORY_LABEL,
+  UNCATEGORIZED_CATEGORY_VALUE,
+} from "@/lib/content-query";
 import { countManagedTrash } from "@/features/admin/trash-service";
 import { canExportManagedContent } from "@/features/admin/content-csv";
 import { ManageStatusTabs } from "@/features/admin/ManageStatusTabs";
@@ -60,7 +65,11 @@ export default async function ManageDocumentsPage({
   const source = query.trash ? trashItems : active;
   const filtered = sortManagedItems(
     filterManagedByTab(source, query.trash ? "vse" : query.tab).filter((document) => {
-      if (query.categorySlug && document.category.slug !== query.categorySlug) {
+      if (query.categorySlug === UNCATEGORIZED_CATEGORY_VALUE) {
+        if (document.category !== null) {
+          return false;
+        }
+      } else if (query.categorySlug && document.category?.slug !== query.categorySlug) {
         return false;
       }
       if (query.tagSlugs.length > 0 && !query.tagSlugs.every((slug) => document.tags.some((row) => row.tag.slug === slug))) {
@@ -151,7 +160,7 @@ export default async function ManageDocumentsPage({
             fileName: document.fileName,
             mimeType: document.mimeType,
             status: document.status,
-            categoryName: document.category.name,
+            categoryName: document.category?.name ?? UNCATEGORIZED_CATEGORY_LABEL,
             createdAt: document.createdAt.toISOString(),
             publishedAt: document.publishedAt ? document.publishedAt.toISOString() : null,
             archivedAt: document.archivedAt ? document.archivedAt.toISOString() : null,

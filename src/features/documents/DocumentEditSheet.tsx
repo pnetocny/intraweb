@@ -26,7 +26,7 @@ type ManagedDocumentDetail = {
   id: string;
   title: string;
   description: string | null;
-  categoryId: string;
+  categoryId: string | null;
   status: DocumentStatus;
   tags: Array<{ tag: { name: string } }>;
   groupIds: string[];
@@ -92,7 +92,7 @@ export function DocumentEditSheet({
         }
         setTitle(document.title);
         setDescription(document.description ?? "");
-        setCategoryId(document.categoryId);
+        setCategoryId(document.categoryId ?? "");
         setStatus(document.status);
         setTags(document.tags.map((row) => row.tag.name));
         setGroupIds(document.groupIds);
@@ -127,7 +127,7 @@ export function DocumentEditSheet({
         body: JSON.stringify({
           title,
           description,
-          categoryId,
+          categoryId: categoryId || null,
           status,
           tags,
           groupIds,
@@ -200,12 +200,13 @@ export function DocumentEditSheet({
                 <Textarea value={description} onChange={(event) => setDescription(event.target.value)} />
               </label>
               <label className="flex flex-col gap-1 text-[length:14px] font-medium">
-                Kategorie
+                Kategorie (volitelné)
                 <select
                   className="h-8 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-2 text-[var(--text-primary)]"
                   value={categoryId}
                   onChange={(event) => setCategoryId(event.target.value)}
                 >
+                  <option value="">Bez kategorie</option>
                   {categories.map((category) => (
                     <option key={category.id} value={category.id}>
                       {category.name}

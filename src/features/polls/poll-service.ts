@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { UNCATEGORIZED_CATEGORY_VALUE } from "@/lib/content-query";
 import { prisma } from "@/lib/db";
 import type { Prisma } from "@/generated/prisma/client";
 import { loadAudienceMap, replaceAudience } from "@/lib/audience";
@@ -233,7 +234,11 @@ export async function listReaderPolls(
       deletedAt: null,
       status: "PUBLISHED",
       ...(options?.articleId ? { articleId: options.articleId } : {}),
-      ...(options?.categorySlug ? { category: { slug: options.categorySlug } } : {}),
+      ...(options?.categorySlug === UNCATEGORIZED_CATEGORY_VALUE
+        ? { categoryId: null }
+        : options?.categorySlug
+          ? { category: { slug: options.categorySlug } }
+          : {}),
       ...(options?.activeOnly ? { OR: [{ closesAt: null }, { closesAt: { gt: now } }] } : {}),
     },
     orderBy: [{ publishedAt: "desc" }, { createdAt: "desc" }],

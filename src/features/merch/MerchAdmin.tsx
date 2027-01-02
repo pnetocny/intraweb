@@ -265,7 +265,8 @@ export function MerchAdmin({
                 label: "Řazení",
                 options: [
                   { value: "poradi", label: "Pořadí v e-shopu" },
-                  { value: "nazev", label: "Název" },
+                  { value: "nazev", label: "Název A–Z" },
+                  { value: "nazev-desc", label: "Název Z–A" },
                   { value: "cena", label: "Cena v kreditech" },
                   { value: "sklad", label: "Celkový sklad" },
                   { value: "nejnovejsi", label: "Nejnovější" },

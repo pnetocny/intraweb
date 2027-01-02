@@ -28,6 +28,7 @@ import {
 import { EmptyState } from "@/components/shared/EmptyState";
 import { ContentStatusBadge } from "@/features/admin/ContentStatusBadge";
 import { ManageLifecycleDates } from "@/features/admin/ManageLifecycleDates";
+import { UNCATEGORIZED_CATEGORY_VALUE } from "@/lib/content-query";
 
 const PAGES_COLLAPSED_STORAGE_KEY = "intraweb-manage-pages-collapsed-v1";
 const PAGES_COLLAPSED_EVENT = "intraweb-manage-pages-collapsed-change";
@@ -309,7 +310,12 @@ export function ManageBulkBoard({
           ids: selected,
           action,
           tag,
-          categoryId: action === "setCategory" ? categoryId : undefined,
+          categoryId:
+            action === "setCategory"
+              ? categoryId === UNCATEGORIZED_CATEGORY_VALUE
+                ? null
+                : categoryId
+              : undefined,
         }),
       });
       const payload = (await response.json()) as {
@@ -610,7 +616,7 @@ export function ManageBulkBoard({
                 Exportovat články do CSV
               </a>
             ) : null}
-            {!trash && canEdit && module === "articles" && categories.length > 0 ? (
+            {!trash && canEdit && module === "articles" ? (
               <div className="flex flex-wrap items-center gap-2">
                 <select
                   aria-label="Cílová kategorie pro vybrané položky"
@@ -620,6 +626,7 @@ export function ManageBulkBoard({
                   className="h-8 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-2 text-[length:14px] text-[var(--text-primary)]"
                 >
                   <option value="">Zařadit do kategorie…</option>
+                  <option value={UNCATEGORIZED_CATEGORY_VALUE}>Bez kategorie (odebrat)</option>
                   {categories.map((category) => (
                     <option key={category.id} value={category.id}>
                       {category.name}

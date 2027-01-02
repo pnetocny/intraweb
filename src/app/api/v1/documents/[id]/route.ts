@@ -73,12 +73,26 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
     return apiError("FORBIDDEN");
   }
 
+  const categoryId =
+    body.categoryId === undefined
+      ? undefined
+      : body.categoryId === null
+        ? null
+        : typeof body.categoryId === "string"
+          ? body.categoryId
+          : "__invalid__";
+  if (categoryId === "__invalid__") {
+    return apiError("VALIDATION_ERROR", {
+      details: [{ field: "categoryId", issue: "invalid_category" }],
+    });
+  }
+
   const updated = await updateDocument({
     user,
     id,
     title: typeof body.title === "string" ? body.title : undefined,
     description: typeof body.description === "string" ? body.description : undefined,
-    categoryId: typeof body.categoryId === "string" ? body.categoryId : undefined,
+    categoryId,
     tags: stringArray(body.tags),
     status: body.status === "DRAFT" || body.status === "PUBLISHED" || body.status === "ARCHIVED" ? body.status : undefined,
     groupIds: stringArray(body.groupIds),

@@ -46,9 +46,7 @@ export function DocumentUploadForm({
     void fetch("/api/v1/categories")
       .then((response) => response.json())
       .then((payload: { data?: CategoryOption[] }) => {
-        const rows = payload.data ?? [];
-        setCategories(rows);
-        setCategoryId(rows[0]?.id ?? "");
+        setCategories(payload.data ?? []);
       })
       .catch(() => setCategories([]));
   }, []);
@@ -178,12 +176,13 @@ export function DocumentUploadForm({
         ) : null}
       </label>
       <label className="flex flex-col gap-1 text-[length:14px] font-medium">
-        Kategorie *
+        Kategorie (volitelné)
         <select
           className="h-8 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2 text-[var(--text-primary)]"
           value={categoryId}
           onChange={(event) => setCategoryId(event.target.value)}
         >
+          <option value="">Bez kategorie</option>
           {categories.map((category) => (
             <option key={category.id} value={category.id}>
               {category.name}

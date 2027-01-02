@@ -4,6 +4,7 @@ import { isErrorResponse, requireModule, requireUser } from "@/lib/require-user"
 import { requireEditorAction } from "@/lib/require-editor";
 import { runBulkContentAction, type BulkAction } from "@/features/admin/bulk-content";
 import { revalidateDocumentSurfaces } from "@/lib/revalidate-portal";
+import { UNCATEGORIZED_CATEGORY_VALUE } from "@/lib/content-query";
 import { isUuid } from "@/lib/uuid";
 
 function isBulkAction(value: unknown): value is BulkAction {
@@ -45,8 +46,17 @@ export async function POST(req: Request) {
   if (isErrorResponse(permission)) {
     return permission;
   }
-  const categoryId = typeof body.categoryId === "string" ? body.categoryId.trim() : "";
-  if (body.action === "setCategory" && !isUuid(categoryId)) {
+  const rawCategoryId =
+    body.categoryId === null
+      ? UNCATEGORIZED_CATEGORY_VALUE
+      : typeof body.categoryId === "string"
+        ? body.categoryId.trim()
+        : "";
+  if (
+    body.action === "setCategory" &&
+    rawCategoryId !== UNCATEGORIZED_CATEGORY_VALUE &&
+    !isUuid(rawCategoryId)
+  ) {
     return apiError("VALIDATION_ERROR", {
       message: "Vyberte platnou cílovou kategorii.",
       details: [{ field: "categoryId", issue: "invalid_category" }],
@@ -59,7 +69,7 @@ export async function POST(req: Request) {
     ids,
     action: body.action,
     tag: typeof body.tag === "string" ? body.tag : undefined,
-    categoryId: categoryId || undefined,
+    categoryId: rawCategoryId === UNCATEGORIZED_CATEGORY_VALUE ? null : rawCategoryId || undefined,
   });
   revalidateDocumentSurfaces();
   return apiSuccess({ data: result }, { cacheControl: NO_STORE_CACHE });

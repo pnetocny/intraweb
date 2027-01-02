@@ -3,6 +3,10 @@
 import { useEffect, useId, useMemo, useState } from "react";
 import { Files, Plus, Trash2, X } from "lucide-react";
 import {
+  UNCATEGORIZED_CATEGORY_LABEL,
+  UNCATEGORIZED_CATEGORY_VALUE,
+} from "@/lib/content-query";
+import {
   DOCUMENT_LIST_MAX_GROUPS,
   DOCUMENT_LIST_MAX_LIMIT,
   DOCUMENT_LIST_MAX_TAGS,
@@ -325,6 +329,7 @@ export function DocumentListBlockEditor({
             className="h-8 w-full rounded-[var(--radius-sm)] border border-[var(--border)] bg-[var(--surface)] px-2 text-[length:13px] font-normal text-[var(--text-primary)]"
           >
             <option value="">Všechny kategorie</option>
+            <option value={UNCATEGORIZED_CATEGORY_VALUE}>{UNCATEGORIZED_CATEGORY_LABEL}</option>
             {categories.map((category) => (
               <option key={category.id} value={category.id}>
                 {category.name}

@@ -16,7 +16,7 @@ import {
   parseDocumentLibrarySort,
 } from "@/features/documents/document-library-query";
 import { ContentFilterBar } from "@/features/taxonomy/ContentFilterBar";
-import { firstSearchParam } from "@/lib/content-query";
+import { firstSearchParam, UNCATEGORIZED_CATEGORY_LABEL } from "@/lib/content-query";
 import { canAccessManagement } from "@/lib/navigation";
 import { listEnabledModules } from "@/lib/modules";
 import { parseTagSlugs } from "@/lib/tag-query";
@@ -122,7 +122,7 @@ export default async function DocumentsPage({
             mimeType: document.mimeType,
             byteSize: document.byteSize,
             updatedAt: document.updatedAt,
-            categoryName: document.category.name,
+            categoryName: document.category?.name ?? UNCATEGORIZED_CATEGORY_LABEL,
             tags: document.tags.map((row) => row.tag),
           }))}
         />

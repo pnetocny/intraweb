@@ -16,8 +16,8 @@ export type NewsCardArticle = {
   mandatoryState?: "unread" | "read" | null;
   publishedAt: Date | null;
   updatedAt: Date;
-  categorySlug: string;
-  categoryName: string;
+  categorySlug: string | null;
+  categoryName: string | null;
   tags: Array<{ id: string; slug: string; name: string }>;
   coverSrc: string | null;
   videoSrc?: string | null;
@@ -31,7 +31,7 @@ function Cover({ article, className }: { article: NewsCardArticle; className: st
       videoSrc={article.videoSrc}
       videoDurationSeconds={article.videoDurationSeconds}
       className={className}
-      categorySlug={article.categorySlug}
+      categorySlug={article.categorySlug ?? undefined}
     />
   );
 }
@@ -40,7 +40,7 @@ function Meta({ article }: { article: NewsCardArticle }) {
   const date = article.publishedAt ?? article.updatedAt;
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <Badge variant="outline">{article.categoryName}</Badge>
+      {article.categoryName ? <Badge variant="outline">{article.categoryName}</Badge> : null}
       {article.isMandatory ? (
         <span className="rounded-full bg-[var(--status-warning-bg)] px-2 py-0.5 text-[length:12px] font-medium leading-4 text-[var(--status-warning)]">
           Povinné

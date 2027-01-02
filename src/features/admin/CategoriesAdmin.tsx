@@ -19,6 +19,7 @@ import {
   categoryColorClass,
 } from "@/lib/editor-modules";
 import { slugifyTitle } from "@/lib/slug";
+import { UNCATEGORIZED_CATEGORY_VALUE } from "@/lib/content-query";
 import type { ManagedCategoryRow } from "@/features/taxonomy/category-service";
 
 export function CategoriesAdmin({ categories }: { categories: ManagedCategoryRow[] }) {
@@ -201,7 +202,9 @@ export function CategoriesAdmin({ categories }: { categories: ManagedCategoryRow
                         variant="destructive"
                         onClick={() => {
                           setDeleteTarget(category);
-                          setMoveToCategoryId(categories.find((item) => item.id !== category.id)?.id ?? "");
+                          setMoveToCategoryId(
+                            categories.find((item) => item.id !== category.id)?.id ?? UNCATEGORIZED_CATEGORY_VALUE,
+                          );
                         }}
                       >
                         Smazat
@@ -275,6 +278,7 @@ export function CategoriesAdmin({ categories }: { categories: ManagedCategoryRow
                 value={moveToCategoryId}
                 onChange={(event) => setMoveToCategoryId(event.target.value)}
               >
+                <option value={UNCATEGORIZED_CATEGORY_VALUE}>Bez kategorie (odebrat zařazení)</option>
                 {moveOptions.map((category) => (
                   <option key={category.id} value={category.id}>
                     {category.name}

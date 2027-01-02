@@ -22,6 +22,7 @@ import {
   sortManagedItems,
 } from "@/features/admin/manage-list";
 import { formatPragueDateTime } from "@/lib/prague-time";
+import { UNCATEGORIZED_CATEGORY_LABEL, UNCATEGORIZED_CATEGORY_VALUE } from "@/lib/content-query";
 import { prisma } from "@/lib/db";
 
 export default async function ManageNewsPage({
@@ -65,7 +66,11 @@ export default async function ManageNewsPage({
   const filteredArticles = query.pollsOnly
     ? []
     : filterManagedByTab(articleSource, query.trash ? "vse" : query.tab).filter((article) => {
-        if (query.categorySlug && article.category.slug !== query.categorySlug) {
+        if (query.categorySlug === UNCATEGORIZED_CATEGORY_VALUE) {
+          if (article.category !== null) {
+            return false;
+          }
+        } else if (query.categorySlug && article.category?.slug !== query.categorySlug) {
           return false;
         }
         if (
@@ -84,7 +89,11 @@ export default async function ManageNewsPage({
     !query.pollsOnly && (query.mandatoryOnly || query.tagSlugs.length > 0)
       ? []
       : filterManagedByTab(pollSource, query.trash ? "vse" : query.tab).filter((poll) => {
-          if (query.categorySlug && poll.category?.slug !== query.categorySlug) {
+          if (query.categorySlug === UNCATEGORIZED_CATEGORY_VALUE) {
+            if (poll.category !== null) {
+              return false;
+            }
+          } else if (query.categorySlug && poll.category?.slug !== query.categorySlug) {
             return false;
           }
           return matchesQuery(`${poll.title} ${poll.description ?? ""}`, query.query);
@@ -114,7 +123,7 @@ export default async function ManageNewsPage({
         id: article.id,
         itemEntityType: "ARTICLE" as const,
         title: article.title,
-        meta: article.category.name,
+        meta: article.category?.name ?? UNCATEGORIZED_CATEGORY_LABEL,
         href: `/sprava/aktuality/${article.id}`,
         status: article.status,
         deleted: query.trash,

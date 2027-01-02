@@ -1,4 +1,5 @@
 import { toCsv } from "@/lib/csv";
+import { UNCATEGORIZED_CATEGORY_LABEL } from "@/lib/content-query";
 import { formatPragueDateTime } from "@/lib/prague-time";
 import { hasEditorPermission } from "@/lib/permissions";
 import { listManagedArticles } from "@/features/news/article-service";
@@ -39,7 +40,7 @@ export async function buildArticlesCsv(input: {
       article.title,
       article.slug,
       article.status,
-      article.category.name,
+      article.category?.name ?? UNCATEGORIZED_CATEGORY_LABEL,
       article.tags.map((row) => row.tag.name).join(", "),
       article.isMandatory ? "ano" : "ne",
       article.publishedAt ? formatPragueDateTime(article.publishedAt) : "",
@@ -83,7 +84,7 @@ export async function buildDocumentsCsv(input: {
       document.title,
       document.fileName,
       document.status,
-      document.category.name,
+      document.category?.name ?? UNCATEGORIZED_CATEGORY_LABEL,
       document.tags.map((row) => row.tag.name).join(", "),
       document.mimeType,
       String(document.byteSize),

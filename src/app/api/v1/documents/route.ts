@@ -123,13 +123,14 @@ export async function POST(req: Request) {
       details: [{ field: "file", issue: "file_too_large" }],
     });
   }
-  const categoryId = String(form.get("categoryId") ?? "").trim();
-  if (!categoryId || !isUuid(categoryId)) {
+  const rawCategoryId = String(form.get("categoryId") ?? "").trim();
+  if (rawCategoryId && !isUuid(rawCategoryId)) {
     return apiError("VALIDATION_ERROR", {
-      message: "Vyberte platnou kategorii dokumentu.",
-      details: [{ field: "categoryId", issue: "required" }],
+      message: "Vyberte platnou kategorii dokumentu nebo možnost Bez kategorie.",
+      details: [{ field: "categoryId", issue: "invalid_category" }],
     });
   }
+  const categoryId = rawCategoryId || null;
 
   const publish = String(form.get("publish") ?? "") === "true";
   if (publish && user.role !== "ADMIN" && !hasEditorPermission(user, "documents", "canPublish")) {

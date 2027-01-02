@@ -17,7 +17,7 @@ import {
   type NewsFeedItem,
 } from "@/features/news/NewsArticleCards";
 import { ContentFilterBar } from "@/features/taxonomy/ContentFilterBar";
-import { firstSearchParam } from "@/lib/content-query";
+import { firstSearchParam, UNCATEGORIZED_CATEGORY_VALUE } from "@/lib/content-query";
 import { parseTagSlugs } from "@/lib/tag-query";
 import { prisma } from "@/lib/db";
 
@@ -74,7 +74,11 @@ export default async function NewsPage({
     );
   });
   const filtered = visible.filter((article) => {
-    if (categorySlug && article.category.slug !== categorySlug) {
+    if (categorySlug === UNCATEGORIZED_CATEGORY_VALUE) {
+      if (article.category !== null) {
+        return false;
+      }
+    } else if (categorySlug && article.category?.slug !== categorySlug) {
       return false;
     }
     if (!queryLower) {
@@ -105,8 +109,8 @@ export default async function NewsPage({
     mandatoryState: article.isMandatory ? (pendingIds.has(article.id) ? "unread" : "read") : null,
     publishedAt: article.publishedAt,
     updatedAt: article.updatedAt,
-    categorySlug: article.category.slug,
-    categoryName: article.category.name,
+    categorySlug: article.category?.slug ?? null,
+    categoryName: article.category?.name ?? null,
     tags: article.tags.map((row) => row.tag),
     coverSrc: covers.get(article.id) ?? null,
     videoSrc: article.coverVideoMediaId ? `/api/v1/media/${article.coverVideoMediaId}` : null,

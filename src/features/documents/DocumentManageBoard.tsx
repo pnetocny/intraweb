@@ -7,7 +7,11 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { DocumentEditSheet } from "@/features/documents/DocumentEditSheet";
-import { documentDownloadHref } from "@/lib/content-query";
+import {
+  documentDownloadHref,
+  UNCATEGORIZED_CATEGORY_LABEL,
+  UNCATEGORIZED_CATEGORY_VALUE,
+} from "@/lib/content-query";
 import { ManageLifecycleDates } from "@/features/admin/ManageLifecycleDates";
 
 export type DocumentManageItem = {
@@ -133,7 +137,12 @@ export function DocumentManageBoard({
           ids: effectiveSelected,
           action,
           tag,
-          categoryId: action === "setCategory" ? categoryId : undefined,
+          categoryId:
+            action === "setCategory"
+              ? categoryId === UNCATEGORIZED_CATEGORY_VALUE
+                ? null
+                : categoryId
+              : undefined,
         }),
       });
       let payload: {
@@ -188,7 +197,10 @@ export function DocumentManageBoard({
       }
 
       if (action === "setCategory") {
-        const targetCategoryName = categories.find((cat) => cat.id === categoryId)?.name;
+        const targetCategoryName =
+          categoryId === UNCATEGORIZED_CATEGORY_VALUE
+            ? UNCATEGORIZED_CATEGORY_LABEL
+            : categories.find((cat) => cat.id === categoryId)?.name;
         if (targetCategoryName) {
           const errorIds = new Set(payload.data.errors.map((err) => err.id));
           const byId = new Map(items.map((item) => [item.id, item]));
@@ -308,7 +320,7 @@ export function DocumentManageBoard({
                 Exportovat do CSV
               </a>
             ) : null}
-            {canEdit && categories.length > 0 ? (
+            {canEdit ? (
               <div className="flex flex-wrap items-center gap-2">
                 <select
                   aria-label="Cílová kategorie pro vybrané dokumenty"
@@ -318,6 +330,7 @@ export function DocumentManageBoard({
                   className="h-8 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-2 text-[length:14px] text-[var(--text-primary)]"
                 >
                   <option value="">Zařadit do kategorie…</option>
+                  <option value={UNCATEGORIZED_CATEGORY_VALUE}>Bez kategorie (odebrat)</option>
                   {categories.map((category) => (
                     <option key={category.id} value={category.id}>
                       {category.name}

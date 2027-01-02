@@ -1,3 +1,4 @@
+import { UNCATEGORIZED_CATEGORY_LABEL, UNCATEGORIZED_CATEGORY_VALUE } from "@/lib/content-query";
 import { prisma } from "@/lib/db";
 import { loadAudienceMap, replaceAudience } from "@/lib/audience";
 import { canPreviewContent, canReadPublishedContent, filterReaderContent } from "@/lib/content-access";
@@ -152,6 +153,13 @@ function compareDocumentsBySort(
     }
     return left.id.localeCompare(right.id);
   }
+  if (sortBy === "title_desc") {
+    const titleDiff = right.title.localeCompare(left.title, "cs", { sensitivity: "base" });
+    if (titleDiff !== 0) {
+      return titleDiff;
+    }
+    return left.id.localeCompare(right.id);
+  }
   const titleDiff = left.title.localeCompare(right.title, "cs", { sensitivity: "base" });
   if (titleDiff !== 0) {
     return titleDiff;
@@ -185,9 +193,10 @@ export async function resolveDocumentListBlock(
     };
   }
 
+  const isUncategorizedFilter = props.categoryId === UNCATEGORIZED_CATEGORY_VALUE;
   const tagFilterWhere = buildDocumentTagFilterWhere(tagGroups);
   const [category, documents] = await Promise.all([
-    props.categoryId
+    props.categoryId && !isUncategorizedFilter
       ? prisma.category.findFirst({
           where: { id: props.categoryId },
           select: { id: true, slug: true, name: true },
@@ -197,7 +206,11 @@ export async function resolveDocumentListBlock(
       where: {
         deletedAt: null,
         status: props.showArchived ? { in: ["PUBLISHED", "ARCHIVED"] } : "PUBLISHED",
-        ...(props.categoryId ? { categoryId: props.categoryId } : {}),
+        ...(isUncategorizedFilter
+          ? { categoryId: null }
+          : props.categoryId
+            ? { categoryId: props.categoryId }
+            : {}),
         ...tagFilterWhere,
       },
       include: {
@@ -239,8 +252,8 @@ export async function resolveDocumentListBlock(
   return {
     moduleEnabled: true,
     totalMatches: allowed.length,
-    categorySlug: category?.slug ?? null,
-    categoryName: category?.name ?? null,
+    categorySlug: isUncategorizedFilter ? UNCATEGORIZED_CATEGORY_VALUE : (category?.slug ?? null),
+    categoryName: isUncategorizedFilter ? UNCATEGORIZED_CATEGORY_LABEL : (category?.name ?? null),
     tagSlugs: simpleTagSlugs,
     hasTagFilter,
     items: limited.map((document) => ({
@@ -253,8 +266,8 @@ export async function resolveDocumentListBlock(
       status: document.status === "ARCHIVED" ? "ARCHIVED" : "PUBLISHED",
       updatedAt: document.updatedAt.toISOString(),
       publishedAt: document.publishedAt ? document.publishedAt.toISOString() : null,
-      categoryName: document.category.name,
-      categorySlug: document.category.slug,
+      categoryName: document.category?.name ?? UNCATEGORIZED_CATEGORY_LABEL,
+      categorySlug: document.category?.slug ?? "",
       tags: document.tags.map((row) => ({
         id: row.tag.id,
         slug: row.tag.slug,
@@ -304,7 +317,7 @@ export async function resolveDocumentListsForBody(
 
 async function isArchivedDocumentExposedInDocumentList(input: {
   user: CurrentUser;
-  categoryId: string;
+  categoryId: string | null;
   tagSlugs: Set<string>;
 }): Promise<boolean> {
   const matchesBlock = (body: unknown): boolean => {
@@ -313,7 +326,11 @@ async function isArchivedDocumentExposedInDocumentList(input: {
       if (!entry.props.showArchived) {
         return false;
       }
-      if (entry.props.categoryId && entry.props.categoryId !== input.categoryId) {
+      if (entry.props.categoryId === UNCATEGORIZED_CATEGORY_VALUE) {
+        if (input.categoryId !== null) {
+          return false;
+        }
+      } else if (entry.props.categoryId && entry.props.categoryId !== input.categoryId) {
         return false;
       }
       const tagGroups = resolveEffectiveTagGroups(entry.props);
@@ -464,7 +481,7 @@ export async function createDocumentFromUpload(input: {
   user: CurrentUser;
   title: string;
   description: string;
-  categoryId: string;
+  categoryId?: string | null;
   tags: string[];
   groupIds: string[];
   isQuickLink: boolean;
@@ -482,6 +499,22 @@ export async function createDocumentFromUpload(input: {
     return { ok: false as const, errors: validation.errors };
   }
 
+  let resolvedCategoryId: string | null = null;
+  const rawCategoryId = typeof input.categoryId === "string" ? input.categoryId.trim() : "";
+  if (rawCategoryId) {
+    if (!isUuid(rawCategoryId)) {
+      return { ok: false as const, errors: [{ field: "categoryId", issue: "invalid_category" }] };
+    }
+    const category = await prisma.category.findFirst({
+      where: { id: rawCategoryId, isActive: true },
+      select: { id: true },
+    });
+    if (!category) {
+      return { ok: false as const, errors: [{ field: "categoryId", issue: "invalid_category" }] };
+    }
+    resolvedCategoryId = category.id;
+  }
+
   const storagePath = buildStorageFileName(validation.extension);
   await saveUploadBytes(storagePath, input.bytes);
 
@@ -489,7 +522,7 @@ export async function createDocumentFromUpload(input: {
     data: {
       title: input.title.trim() || input.originalName,
       description: input.description.trim() || null,
-      categoryId: input.categoryId,
+      categoryId: resolvedCategoryId,
       fileName: input.originalName,
       mimeType: validation.mimeType,
       byteSize: input.bytes.byteLength,
@@ -520,7 +553,7 @@ export async function updateDocument(input: {
   id: string;
   title?: string;
   description?: string;
-  categoryId?: string;
+  categoryId?: string | null;
   tags?: string[];
   status?: "DRAFT" | "PUBLISHED" | "ARCHIVED";
   groupIds?: string[];
@@ -547,13 +580,23 @@ export async function updateDocument(input: {
     return { ok: false as const, issue: "not_found" };
   }
 
-  if (input.categoryId) {
-    const category = await prisma.category.findFirst({
-      where: { id: input.categoryId, isActive: true },
-      select: { id: true },
-    });
-    if (!category) {
-      return { ok: false as const, issue: "invalid_category" };
+  let nextCategoryId: string | null | undefined = undefined;
+  if (input.categoryId !== undefined) {
+    const trimmed = typeof input.categoryId === "string" ? input.categoryId.trim() : "";
+    if (!trimmed) {
+      nextCategoryId = null;
+    } else {
+      if (!isUuid(trimmed)) {
+        return { ok: false as const, issue: "invalid_category" };
+      }
+      const category = await prisma.category.findFirst({
+        where: { id: trimmed, isActive: true },
+        select: { id: true },
+      });
+      if (!category) {
+        return { ok: false as const, issue: "invalid_category" };
+      }
+      nextCategoryId = category.id;
     }
   }
 
@@ -576,7 +619,7 @@ export async function updateDocument(input: {
     data: {
       title: input.title?.trim() || existing.title,
       description: input.description !== undefined ? input.description.trim() || null : existing.description,
-      categoryId: input.categoryId ?? existing.categoryId,
+      categoryId: nextCategoryId !== undefined ? nextCategoryId : existing.categoryId,
       status,
       publishedAt: dates.publishedAt,
       archivedAt: dates.archivedAt,

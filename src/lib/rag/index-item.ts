@@ -53,8 +53,8 @@ export async function reindexArticle(articleId: string): Promise<{ indexed: numb
   }
 
   const taxonomy: RagTaxonomy = {
-    categorySlug: article.category.slug,
-    categoryName: article.category.name,
+    categorySlug: article.category?.slug ?? null,
+    categoryName: article.category?.name ?? null,
     tags: article.tags.map((row) => ({ slug: row.tag.slug, name: row.tag.name })),
   };
   const text = extractArticleText({
@@ -86,8 +86,8 @@ export async function reindexDocument(documentId: string): Promise<{ indexed: nu
     throw new Error("Soubor dokumentu v úložišti chybí.");
   }
   const taxonomy: RagTaxonomy = {
-    categorySlug: document.category.slug,
-    categoryName: document.category.name,
+    categorySlug: document.category?.slug ?? null,
+    categoryName: document.category?.name ?? null,
     tags: document.tags.map((row) => ({ slug: row.tag.slug, name: row.tag.name })),
   };
   const extractedText = await extractDocumentText({

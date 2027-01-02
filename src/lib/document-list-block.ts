@@ -1,8 +1,10 @@
 import { z } from "zod";
 import { isUuid } from "@/lib/uuid";
+import { UNCATEGORIZED_CATEGORY_VALUE } from "@/lib/content-query";
 
 export const DOCUMENT_LIST_SORT_VALUES = [
   "title_asc",
+  "title_desc",
   "published_desc",
   "updated_desc",
 ] as const;
@@ -14,6 +16,7 @@ export const DOCUMENT_LIST_SORT_OPTIONS: ReadonlyArray<{
   label: string;
 }> = [
   { value: "title_asc", label: "Podle názvu A–Z" },
+  { value: "title_desc", label: "Podle názvu Z–A" },
   { value: "published_desc", label: "Nejnovější publikované" },
   { value: "updated_desc", label: "Naposledy aktualizované" },
 ];
@@ -358,7 +361,7 @@ export const documentListTitleSchema = z
 
 export const documentListCategoryIdSchema = z
   .string()
-  .refine((value) => value === "" || isUuid(value), {
+  .refine((value) => value === "" || value === UNCATEGORIZED_CATEGORY_VALUE || isUuid(value), {
     message: "invalid_category_id",
   });
 

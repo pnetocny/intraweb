@@ -12,7 +12,7 @@ export type LatestNewsItem = {
   perex: string;
   publishedAt: Date | null;
   updatedAt: Date;
-  categoryName: string;
+  categoryName: string | null;
   tagNames: string[];
   coverSrc: string | null;
   videoSrc?: string | null;
@@ -85,7 +85,7 @@ export function LatestNewsWidget({
                   />
                   <div className="flex flex-1 flex-col gap-2 p-3">
                     <div className="flex flex-wrap items-center gap-2">
-                      <Badge variant="outline">{article.categoryName}</Badge>
+                      {article.categoryName ? <Badge variant="outline">{article.categoryName}</Badge> : null}
                       {article.tagNames.slice(0, 2).map((tag) => (
                         <span
                           key={tag}

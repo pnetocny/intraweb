@@ -1,3 +1,4 @@
+import { UNCATEGORIZED_CATEGORY_VALUE } from "@/lib/content-query";
 import { prisma } from "@/lib/db";
 import { writeAuditLog } from "@/lib/audit";
 import { loadAudienceMap } from "@/lib/audience";
@@ -69,7 +70,7 @@ export async function runBulkContentAction(input: {
   ids: string[];
   action: BulkAction;
   tag?: string;
-  categoryId?: string;
+  categoryId?: string | null;
 }): Promise<BulkResult> {
   const result: BulkResult = { updated: 0, skipped: 0, errors: [] };
   const uniqueIds = [...new Set(input.ids.filter((id) => isUuid(id)))];
@@ -102,25 +103,31 @@ export async function runBulkContentAction(input: {
     };
   }
 
-  const targetCategoryId = input.categoryId?.trim() ?? "";
+  let targetCategoryId: string | null = null;
   if (input.action === "setCategory") {
-    if (!targetCategoryId || !isUuid(targetCategoryId)) {
-      return {
-        updated: 0,
-        skipped: uniqueIds.length,
-        errors: uniqueIds.map((id) => ({ id, issue: "invalid_category" })),
-      };
-    }
-    const activeCategory = await prisma.category.findFirst({
-      where: { id: targetCategoryId, isActive: true },
-      select: { id: true },
-    });
-    if (!activeCategory) {
-      return {
-        updated: 0,
-        skipped: uniqueIds.length,
-        errors: uniqueIds.map((id) => ({ id, issue: "invalid_category" })),
-      };
+    const rawCat = input.categoryId === null ? UNCATEGORIZED_CATEGORY_VALUE : (input.categoryId?.trim() ?? "");
+    if (rawCat === UNCATEGORIZED_CATEGORY_VALUE) {
+      targetCategoryId = null;
+    } else {
+      if (!rawCat || !isUuid(rawCat)) {
+        return {
+          updated: 0,
+          skipped: uniqueIds.length,
+          errors: uniqueIds.map((id) => ({ id, issue: "invalid_category" })),
+        };
+      }
+      const activeCategory = await prisma.category.findFirst({
+        where: { id: rawCat, isActive: true },
+        select: { id: true },
+      });
+      if (!activeCategory) {
+        return {
+          updated: 0,
+          skipped: uniqueIds.length,
+          errors: uniqueIds.map((id) => ({ id, issue: "invalid_category" })),
+        };
+      }
+      targetCategoryId = activeCategory.id;
     }
   }
 
@@ -164,7 +171,7 @@ async function applyBulkItem(input: {
   id: string;
   action: BulkAction;
   tag: string;
-  categoryId: string;
+  categoryId: string | null;
 }): Promise<"updated" | string> {
   if (input.action === "trash") {
     if (input.module === "pages") {

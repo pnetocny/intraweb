@@ -67,7 +67,7 @@ export default async function ArticleDetailPage({ params }: { params: Promise<{ 
       <PageHeader title={article.title} />
       {needsMandatoryConfirm ? <MandatoryConfirmBar articleId={article.id} /> : null}
       <div className="mb-4 flex flex-wrap items-center gap-2">
-        <Badge variant="outline">{article.category.name}</Badge>
+        {article.category ? <Badge variant="outline">{article.category.name}</Badge> : null}
         {article.isMandatory ? (
           <span className="rounded-full bg-[var(--status-warning-bg)] px-2 py-0.5 text-[length:12px] font-medium leading-4 text-[var(--status-warning)]">
             Povinné

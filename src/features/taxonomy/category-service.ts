@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db";
+import { UNCATEGORIZED_CATEGORY_VALUE } from "@/lib/content-query";
 import { writeAuditLog } from "@/lib/audit";
 import { slugifyTitle } from "@/lib/slug";
 import { isUuid } from "@/lib/uuid";
@@ -197,35 +198,41 @@ export async function deleteCategory(input: {
   }
   const linked = existing._count.articles + existing._count.documents;
   let moveToCategoryId: string | null = null;
+  let unassignLinked = false;
   if (linked > 0) {
-    if (typeof input.moveToCategoryId !== "string" || !isUuid(input.moveToCategoryId)) {
-      return { ok: false, issue: "move_required" };
+    if (input.moveToCategoryId === UNCATEGORIZED_CATEGORY_VALUE) {
+      unassignLinked = true;
+    } else {
+      if (typeof input.moveToCategoryId !== "string" || !isUuid(input.moveToCategoryId)) {
+        return { ok: false, issue: "move_required" };
+      }
+      if (input.moveToCategoryId === existing.id) {
+        return { ok: false, issue: "move_same" };
+      }
+      const target = await prisma.category.findUnique({ where: { id: input.moveToCategoryId } });
+      if (!target) {
+        return { ok: false, issue: "move_missing" };
+      }
+      moveToCategoryId = target.id;
     }
-    if (input.moveToCategoryId === existing.id) {
-      return { ok: false, issue: "move_same" };
-    }
-    const target = await prisma.category.findUnique({ where: { id: input.moveToCategoryId } });
-    if (!target) {
-      return { ok: false, issue: "move_missing" };
-    }
-    moveToCategoryId = target.id;
   }
 
-  const [affectedArticles, affectedDocuments] = moveToCategoryId
-    ? await Promise.all([
-        prisma.article.findMany({
-          where: { categoryId: existing.id, status: "PUBLISHED", deletedAt: null },
-          select: { id: true },
-        }),
-        prisma.document.findMany({
-          where: { categoryId: existing.id, status: "PUBLISHED", deletedAt: null },
-          select: { id: true },
-        }),
-      ])
-    : [[], []];
+  const [affectedArticles, affectedDocuments] =
+    moveToCategoryId || unassignLinked
+      ? await Promise.all([
+          prisma.article.findMany({
+            where: { categoryId: existing.id, status: "PUBLISHED", deletedAt: null },
+            select: { id: true },
+          }),
+          prisma.document.findMany({
+            where: { categoryId: existing.id, status: "PUBLISHED", deletedAt: null },
+            select: { id: true },
+          }),
+        ])
+      : [[], []];
 
   await prisma.$transaction(async (tx) => {
-    if (moveToCategoryId) {
+    if (moveToCategoryId || unassignLinked) {
       await tx.article.updateMany({
         where: { categoryId: existing.id },
         data: { categoryId: moveToCategoryId },
@@ -238,7 +245,7 @@ export async function deleteCategory(input: {
     await tx.category.delete({ where: { id: existing.id } });
   });
 
-  if (moveToCategoryId) {
+  if (moveToCategoryId || unassignLinked) {
     for (const article of affectedArticles) {
       await syncArticleIndexSafe(article.id, input.user.id);
     }

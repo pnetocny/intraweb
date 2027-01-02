@@ -60,9 +60,20 @@ export async function POST(req: Request) {
   if (body instanceof Response) {
     return body;
   }
-  if (!isRecord(body) || typeof body.title !== "string" || typeof body.categoryId !== "string") {
+  if (!isRecord(body) || typeof body.title !== "string") {
     return apiError("VALIDATION_ERROR", {
       details: [{ field: "title", issue: "required" }],
+    });
+  }
+  const categoryId =
+    body.categoryId === null || body.categoryId === undefined
+      ? null
+      : typeof body.categoryId === "string"
+        ? body.categoryId.trim() || null
+        : undefined;
+  if (categoryId === undefined) {
+    return apiError("VALIDATION_ERROR", {
+      details: [{ field: "categoryId", issue: "invalid_category" }],
     });
   }
 
@@ -99,7 +110,7 @@ export async function POST(req: Request) {
     title: body.title,
     perex: typeof body.perex === "string" ? body.perex : "",
     body: body.body,
-    categoryId: body.categoryId,
+    categoryId,
     tags: stringArray(body.tags),
     groupIds: stringArray(body.groupIds),
     isMandatory,
@@ -108,6 +119,12 @@ export async function POST(req: Request) {
   });
 
   if (!created.ok) {
+    if (created.issue === "invalid_category") {
+      return apiError("VALIDATION_ERROR", {
+        message: "Vyberte platnou kategorii nebo možnost Bez kategorie.",
+        details: [{ field: "categoryId", issue: "invalid_category" }],
+      });
+    }
     if (created.issue === "max_tags") {
       return apiError("VALIDATION_ERROR", {
         details: [{ field: "tags", issue: "max_tags" }],

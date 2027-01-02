@@ -203,7 +203,7 @@ export async function createArticle(input: {
   slug?: string;
   perex: string;
   body: unknown;
-  categoryId: string;
+  categoryId?: string | null;
   tags: string[];
   groupIds: string[];
   isMandatory: boolean;
@@ -216,6 +216,22 @@ export async function createArticle(input: {
     return { ok: false as const, issue: validation.issue };
   }
 
+  let resolvedCategoryId: string | null = null;
+  const rawCategoryId = typeof input.categoryId === "string" ? input.categoryId.trim() : "";
+  if (rawCategoryId) {
+    if (!isUuid(rawCategoryId)) {
+      return { ok: false as const, issue: "invalid_category" };
+    }
+    const category = await prisma.category.findFirst({
+      where: { id: rawCategoryId, isActive: true },
+      select: { id: true },
+    });
+    if (!category) {
+      return { ok: false as const, issue: "invalid_category" };
+    }
+    resolvedCategoryId = category.id;
+  }
+
   const slug = await uniqueArticleSlug(input.slug?.trim() || input.title);
   const article = await prisma.article.create({
     data: {
@@ -223,7 +239,7 @@ export async function createArticle(input: {
       slug,
       perex: input.perex.trim(),
       body: body as Prisma.InputJsonValue,
-      categoryId: input.categoryId,
+      categoryId: resolvedCategoryId,
       authorId: input.user.id,
       isMandatory: input.isMandatory,
       coverPath: input.coverMediaId ?? null,
@@ -271,7 +287,7 @@ export async function updateArticle(input: {
   title?: string;
   perex?: string;
   body?: unknown;
-  categoryId?: string;
+  categoryId?: string | null;
   tags?: string[];
   groupIds?: string[];
   isMandatory?: boolean;
@@ -283,6 +299,26 @@ export async function updateArticle(input: {
   const existing = await getManagedArticle(input.user, input.id);
   if (!existing) {
     return { ok: false as const, issue: "not_found" };
+  }
+
+  let nextCategoryId: string | null | undefined = undefined;
+  if (input.categoryId !== undefined) {
+    const trimmed = typeof input.categoryId === "string" ? input.categoryId.trim() : "";
+    if (!trimmed) {
+      nextCategoryId = null;
+    } else {
+      if (!isUuid(trimmed)) {
+        return { ok: false as const, issue: "invalid_category" };
+      }
+      const category = await prisma.category.findFirst({
+        where: { id: trimmed, isActive: true },
+        select: { id: true },
+      });
+      if (!category) {
+        return { ok: false as const, issue: "invalid_category" };
+      }
+      nextCategoryId = category.id;
+    }
   }
 
   if (input.coverMediaId) {
@@ -358,7 +394,7 @@ export async function updateArticle(input: {
       slug: title !== existing.title ? await uniqueArticleSlug(title, existing.id) : existing.slug,
       perex: input.perex?.trim() ?? existing.perex,
       body: bodyJson ?? (existing.body as Prisma.InputJsonValue),
-      categoryId: input.categoryId ?? existing.categoryId,
+      categoryId: nextCategoryId !== undefined ? nextCategoryId : existing.categoryId,
       isMandatory: input.isMandatory ?? existing.isMandatory,
       coverPath: input.coverMediaId !== undefined ? input.coverMediaId : existing.coverPath,
       coverVideoMediaId:

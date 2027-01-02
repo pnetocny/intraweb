@@ -4,7 +4,11 @@ import { X } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { buildSearchQuery } from "@/lib/content-query";
+import {
+  buildSearchQuery,
+  UNCATEGORIZED_CATEGORY_LABEL,
+  UNCATEGORIZED_CATEGORY_VALUE,
+} from "@/lib/content-query";
 
 export type FilterOption = {
   value: string;
@@ -153,6 +157,7 @@ export function ContentFilterBar({
               onChange={(event) => push({ kategorie: event.target.value || undefined })}
             >
               <option value="">Všechny kategorie</option>
+              <option value={UNCATEGORIZED_CATEGORY_VALUE}>{UNCATEGORIZED_CATEGORY_LABEL}</option>
               {categories.map((category) => (
                 <option key={category.value} value={category.value}>
                   {category.label}

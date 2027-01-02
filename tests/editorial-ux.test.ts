@@ -50,7 +50,7 @@ async function cleanup(): Promise<void> {
     where: { name: { not: { startsWith: CATEGORY_NAME_PREFIX } } },
     orderBy: { sortOrder: "asc" },
   });
-  if (article && fallback && article.categoryId !== fallback.id) {
+  if (article && fallback && article.categoryId && article.categoryId !== fallback.id) {
     const current = await prisma.category.findUnique({ where: { id: article.categoryId } });
     if (current?.name.startsWith(CATEGORY_NAME_PREFIX)) {
       await prisma.article.update({

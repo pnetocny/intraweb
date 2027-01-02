@@ -48,12 +48,21 @@ export function statusForManageTab(tab: ManageStatusTab): ContentStatus | null {
   return null;
 }
 
-export type ManageSort = "nejnovejsi" | "nejstarsi" | "nazev" | "uprava" | "publikovano" | "vytvoreno" | "poradi";
+export type ManageSort =
+  | "nejnovejsi"
+  | "nejstarsi"
+  | "nazev"
+  | "nazev-desc"
+  | "uprava"
+  | "publikovano"
+  | "vytvoreno"
+  | "poradi";
 
 export function parseManageSort(value: string): ManageSort {
   if (
     value === "nejstarsi" ||
     value === "nazev" ||
+    value === "nazev-desc" ||
     value === "uprava" ||
     value === "publikovano" ||
     value === "vytvoreno" ||
@@ -75,6 +84,9 @@ export function compareManagedItems<
 >(left: T, right: T, sort: ManageSort): number {
   if (sort === "nazev") {
     return left.title.localeCompare(right.title, "cs");
+  }
+  if (sort === "nazev-desc") {
+    return right.title.localeCompare(left.title, "cs");
   }
   if (sort === "uprava") {
     return right.updatedAt.getTime() - left.updatedAt.getTime();

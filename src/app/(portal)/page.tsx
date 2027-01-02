@@ -152,7 +152,7 @@ export default async function DashboardPage({
           perex: article.perex,
           publishedAt: article.publishedAt,
           updatedAt: article.updatedAt,
-          categoryName: article.category.name,
+          categoryName: article.category?.name ?? null,
           tagNames: article.tags.map((row) => row.tag.name),
           coverSrc: covers.get(article.id) ?? null,
           videoSrc: article.coverVideoMediaId ? `/api/v1/media/${article.coverVideoMediaId}` : null,

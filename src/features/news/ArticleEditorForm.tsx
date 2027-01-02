@@ -99,9 +99,7 @@ export function ArticleEditorForm({
     void fetch("/api/v1/categories")
       .then((response) => response.json())
       .then((payload: { data?: CategoryOption[] }) => {
-        const rows = payload.data ?? [];
-        setCategories(rows);
-        setCategoryId((current) => current || rows[0]?.id || "");
+        setCategories(payload.data ?? []);
       });
   }, []);
 
@@ -331,7 +329,7 @@ export function ArticleEditorForm({
       const payload = {
         title,
         perex,
-        categoryId,
+        categoryId: categoryId || null,
         tags,
         groupIds,
         body,
@@ -678,13 +676,13 @@ export function ArticleEditorForm({
         <Textarea value={perex} onChange={(event) => setPerex(event.target.value)} />
       </label>
       <label className="flex flex-col gap-1 text-[length:14px] font-medium">
-        Kategorie *
+        Kategorie (volitelné)
         <select
           className="h-8 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2 text-[length:14px]"
           value={categoryId}
           onChange={(event) => setCategoryId(event.target.value)}
-          required
         >
+          <option value="">Bez kategorie</option>
           {categories.map((category) => (
             <option key={category.id} value={category.id}>
               {category.name}

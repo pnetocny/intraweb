@@ -111,13 +111,27 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
     coverVideoMediaId = parsedVideo.mediaId;
   }
 
+  const categoryId =
+    body.categoryId === undefined
+      ? undefined
+      : body.categoryId === null
+        ? null
+        : typeof body.categoryId === "string"
+          ? body.categoryId
+          : "__invalid__";
+  if (categoryId === "__invalid__") {
+    return apiError("VALIDATION_ERROR", {
+      details: [{ field: "categoryId", issue: "invalid_category" }],
+    });
+  }
+
   const updated = await updateArticle({
     user,
     id,
     title: typeof body.title === "string" ? body.title : undefined,
     perex: typeof body.perex === "string" ? body.perex : undefined,
     body: body.body,
-    categoryId: typeof body.categoryId === "string" ? body.categoryId : undefined,
+    categoryId,
     tags: stringArray(body.tags),
     groupIds: stringArray(body.groupIds),
     isMandatory: typeof body.isMandatory === "boolean" ? body.isMandatory : undefined,
@@ -130,6 +144,12 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
   if (!updated.ok) {
     if (updated.issue === "not_found") {
       return apiError("NOT_FOUND");
+    }
+    if (updated.issue === "invalid_category") {
+      return apiError("VALIDATION_ERROR", {
+        message: "Vyberte platnou kategorii nebo možnost Bez kategorie.",
+        details: [{ field: "categoryId", issue: "invalid_category" }],
+      });
     }
     if (updated.issue === "max_tags") {
       return apiError("VALIDATION_ERROR", { details: [{ field: "tags", issue: "max_tags" }] });

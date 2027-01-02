@@ -90,6 +90,7 @@ export const MANAGE_SORT_OPTIONS = [
   { value: "nejnovejsi", label: "Nejnovější" },
   { value: "nejstarsi", label: "Nejstarší" },
   { value: "nazev", label: "Název A–Z" },
+  { value: "nazev-desc", label: "Název Z–A" },
   { value: "uprava", label: "Poslední úprava" },
   { value: "publikovano", label: "Publikováno" },
   { value: "vytvoreno", label: "Vytvořeno" },

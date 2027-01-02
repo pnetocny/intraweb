@@ -299,7 +299,7 @@ model Article {
   perex       String
   body        Json
   status      ArticleStatus @default(DRAFT)
-  categoryId  String        @db.Uuid
+  categoryId  String?       @db.Uuid
   authorId    String        @db.Uuid
   isMandatory Boolean       @default(false)
   version     Int           @default(1)
@@ -310,7 +310,7 @@ model Article {
   createdAt         DateTime      @default(now())
   updatedAt   DateTime      @updatedAt
   deletedAt   DateTime?
-  category    Category      @relation(fields: [categoryId], references: [id])
+  category    Category?     @relation(fields: [categoryId], references: [id], onDelete: SetNull)
   author      User          @relation("ArticleAuthor", fields: [authorId], references: [id])
   tags        ArticleTag[]
   receipts    ReadReceipt[]
@@ -377,7 +377,7 @@ model Document {
   id             String        @id @default(uuid()) @db.Uuid
   title          String
   description    String?
-  categoryId     String        @db.Uuid
+  categoryId     String?       @db.Uuid
   fileName       String
   mimeType       String
   byteSize       Int
@@ -391,7 +391,7 @@ model Document {
   createdAt      DateTime      @default(now())
   updatedAt      DateTime      @updatedAt
   deletedAt      DateTime?
-  category       Category      @relation(fields: [categoryId], references: [id])
+  category       Category?     @relation(fields: [categoryId], references: [id], onDelete: SetNull)
   uploadedBy     User          @relation("DocumentUploader", fields: [uploadedById], references: [id])
   tags           DocumentTag[]
   chunks         DocumentChunk[]
