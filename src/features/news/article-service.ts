@@ -209,7 +209,6 @@ export async function createArticle(input: {
   isMandatory: boolean;
   coverMediaId?: string | null;
   coverVideoMediaId?: string | null;
-  skipRagSync?: boolean;
 }) {
   const body = parseBlockNoteBody(input.body) ?? EMPTY_BLOCKNOTE_BODY;
   const validation = validateBlockNoteContent(body);
@@ -262,9 +261,7 @@ export async function createArticle(input: {
     return { ok: false as const, issue: tagResult.issue };
   }
   await replaceAudience("ARTICLE", article.id, input.groupIds);
-  if (!input.skipRagSync) {
-    await syncArticleIndexSafe(article.id, input.user.id);
-  }
+  await syncArticleIndexSafe(article.id, input.user.id);
   return { ok: true as const, article };
 }
 

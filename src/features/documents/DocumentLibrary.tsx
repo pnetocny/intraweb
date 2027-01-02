@@ -115,6 +115,8 @@ export function DocumentLibrary({ documents }: { documents: DocumentLibraryItem[
                       href={openHref}
                       target="_blank"
                       rel="noopener noreferrer"
+                      data-analytics-type="DOCUMENT"
+                      data-analytics-label={`Otevřít: ${document.title}`}
                       className={buttonVariants({ variant: "default", size: "sm" })}
                     >
                       <ExternalLink className="size-3.5" aria-hidden />
@@ -122,6 +124,8 @@ export function DocumentLibrary({ documents }: { documents: DocumentLibraryItem[
                     </a>
                     <a
                       href={downloadHref}
+                      data-analytics-type="DOCUMENT"
+                      data-analytics-label={`Stáhnout: ${document.title}`}
                       className={buttonVariants({ variant: "outline", size: "icon-sm" })}
                       aria-label={`Stáhnout ${document.title}`}
                     >
@@ -129,7 +133,12 @@ export function DocumentLibrary({ documents }: { documents: DocumentLibraryItem[
                     </a>
                   </>
                 ) : (
-                  <a href={downloadHref} className={buttonVariants({ variant: "default", size: "sm" })}>
+                  <a
+                    href={downloadHref}
+                    data-analytics-type="DOCUMENT"
+                    data-analytics-label={`Stáhnout: ${document.title}`}
+                    className={buttonVariants({ variant: "default", size: "sm" })}
+                  >
                     <Download className="size-3.5" aria-hidden />
                     Stáhnout
                   </a>

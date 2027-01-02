@@ -440,6 +440,8 @@ export function ChatConversation({
                             {source.kind === "article" || source.kind === "page" || source.kind === "people" ? (
                               <Link
                                 href={source.href}
+                                data-analytics-type="CHAT_CITATION"
+                                data-analytics-label={source.title}
                                 className="inline-flex min-w-0 items-center gap-1 font-semibold text-[var(--brand-primary)] underline-offset-4 hover:underline"
                               >
                                 <span className="truncate">{source.title}</span>
@@ -451,6 +453,8 @@ export function ChatConversation({
                                   href={source.href}
                                   target="_blank"
                                   rel="noopener noreferrer"
+                                  data-analytics-type="CHAT_CITATION"
+                                  data-analytics-label={source.title}
                                   className="inline-flex min-w-0 items-center gap-1 font-semibold text-[var(--brand-primary)] underline-offset-4 hover:underline"
                                 >
                                   <span className="truncate">{source.title}</span>
@@ -459,6 +463,8 @@ export function ChatConversation({
                                 {isDocumentDownload ? (
                                   <a
                                     href={buildDocumentDownloadUrl(source.href)}
+                                    data-analytics-type="CHAT_CITATION"
+                                    data-analytics-label={`Stáhnout: ${source.title}`}
                                     className="inline-flex items-center gap-1 text-[length:12px] text-[var(--text-muted)] underline-offset-4 hover:text-[var(--text-primary)] hover:underline"
                                     aria-label={`Stáhnout ${source.title}`}
                                   >

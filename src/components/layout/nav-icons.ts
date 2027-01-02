@@ -1,5 +1,6 @@
 import type { LucideIcon } from "lucide-react";
 import {
+  BarChart3,
   Bell,
   BookOpen,
   Bot,
@@ -7,7 +8,6 @@ import {
   CircleHelp,
   ClipboardList,
   FileText,
-  FileUp,
   Home,
   Link2,
   Newspaper,
@@ -40,7 +40,7 @@ export const NAV_ICONS: Record<string, LucideIcon> = {
   "manage-pages": BookOpen,
   "manage-documents": FileText,
   "manage-forms": ClipboardList,
-  "manage-import": FileUp,
+  "manage-analytics": BarChart3,
   "manage-quick-links": Link2,
   "manage-mandatory": ClipboardList,
   "manage-categories": FileText,

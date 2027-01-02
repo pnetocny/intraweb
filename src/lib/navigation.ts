@@ -1,5 +1,4 @@
 import {
-  canAccessContentImport,
   canManageCategories,
   canOpenMandatoryReadOverview,
   canViewManagedTags,
@@ -177,10 +176,10 @@ const MANAGEMENT_CHILDREN: ManagementChild[] = [
     visible: (user) => canViewManagedTags(user),
   },
   {
-    id: "manage-import",
-    label: "Import obsahu",
-    href: "/sprava/import",
-    visible: (user, enabled) => canAccessContentImport(user, enabled.has("news")),
+    id: "manage-analytics",
+    label: "Statistiky",
+    href: "/sprava/statistiky",
+    visible: (user) => user.isActive === true && user.role === "ADMIN",
   },
 ];
 

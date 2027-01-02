@@ -50,7 +50,6 @@ export function revalidateManageSurfaces(): void {
   safeRevalidate("/sprava/dokumenty");
   safeRevalidate("/sprava/formulare");
   safeRevalidate("/sprava/formulare/[id]", "page");
-  safeRevalidate("/sprava/import");
   revalidatePageSurfaces();
 }
 

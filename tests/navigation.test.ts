@@ -78,9 +78,17 @@ describe("navigace a moduly", () => {
       "Merch",
       "Kategorie",
       "Štítky",
-      "Import obsahu",
+      "Statistiky",
     ]);
     expect(management.some((item) => item.href === "/sprava/ankety")).toBe(false);
+    expect(management.some((item) => item.href === "/sprava/import")).toBe(false);
+    expect(management.at(-1)?.href).toBe("/sprava/statistiky");
+
+    // Statistiky vidí jen ADMIN (USER ani EDITOR ne)
+    const userNav = flattenNavItems(buildSidebarNav(TEST_USERS.T1, MODULE_KEYS));
+    const editorNav = flattenNavItems(buildSidebarNav(TEST_USERS.T4, MODULE_KEYS));
+    expect(userNav.some((item) => item.href === "/sprava/statistiky")).toBe(false);
+    expect(editorNav.some((item) => item.href === "/sprava/statistiky")).toBe(false);
 
     const settings = nav.find((item) => item.id === "settings")?.children ?? [];
     expect(settings.map((item) => item.label)).toEqual([

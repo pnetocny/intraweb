@@ -9,6 +9,7 @@ import { CommandSearch } from "@/components/layout/CommandSearch";
 import { ChatbotFab } from "@/components/layout/ChatbotFab";
 import { SectionBreadcrumb } from "@/components/layout/SectionBreadcrumb";
 import { ThemeRuntime } from "@/components/layout/ThemeRuntime";
+import { AnalyticsTracker } from "@/features/analytics/AnalyticsTracker";
 import { MandatoryReadExperience, type PendingMandatoryArticle } from "@/features/news/MandatoryReadGate";
 import type { ThemePreference } from "@/lib/theme";
 
@@ -62,6 +63,7 @@ export function PortalChrome({
   return (
     <div className="flex min-h-full flex-1 flex-col bg-[var(--surface)]">
       <ThemeRuntime serverPreference={themePreference} />
+      <AnalyticsTracker />
       <TopBar
         siteName={siteName}
         userName={userName}

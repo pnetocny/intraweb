@@ -27,7 +27,7 @@ const MANAGEMENT_LABELS: Record<string, string> = {
   "/sprava/merch": "Merch",
   "/sprava/kategorie": "Kategorie",
   "/sprava/stitky": "Štítky",
-  "/sprava/import": "Import obsahu",
+  "/sprava/statistiky": "Statistiky",
 };
 
 function sectionFor(pathname: string): { section: string; href: string; page: string } | null {

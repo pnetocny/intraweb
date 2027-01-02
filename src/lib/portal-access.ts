@@ -5,7 +5,6 @@ import { canAccessManagement, canAccessSettings, type ManagementAccessKey } from
 import type { CurrentUser } from "@/lib/current-user";
 import type { ModuleKey } from "@/lib/module-keys";
 import {
-  canAccessContentImport,
   canManageCategories,
   canOpenMandatoryReadOverview,
   canViewManagedTags,
@@ -78,15 +77,6 @@ export async function requireQuickLinksManagement(): Promise<CurrentUser> {
   const user = await requirePortalUser();
   const dashboardEnabled = await isModuleEnabled("dashboard");
   if (!dashboardEnabled || !canManageGlobalQuickLinks(user)) {
-    notFound();
-  }
-  return user;
-}
-
-export async function requireContentImportAccess(): Promise<CurrentUser> {
-  const user = await requirePortalUser();
-  const newsEnabled = await isModuleEnabled("news");
-  if (!canAccessContentImport(user, newsEnabled)) {
     notFound();
   }
   return user;

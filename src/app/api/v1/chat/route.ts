@@ -12,6 +12,7 @@ import { RAG_MAX_HISTORY_MESSAGES } from "@/lib/rag/limits";
 import { formatGeminiErrorCzech, GeminiConfigError, GeminiDimensionError } from "@/lib/adapters/gemini";
 import { sanitizeIntegrationError } from "@/lib/adapters/sanitize";
 import { parseTagSlugs } from "@/lib/tag-query";
+import { recordServerAnalyticsEvent } from "@/features/analytics/analytics-record";
 
 export async function POST(req: Request) {
   const user = await requireUser(req);
@@ -55,15 +56,39 @@ export async function POST(req: Request) {
       history,
       tagSlugs,
     });
+    void recordServerAnalyticsEvent({
+      eventType: "CHAT_QUERY",
+      userId: user.id,
+      path: "/asistent",
+      targetLabel: "ok",
+      targetType: "CHAT",
+      req,
+    });
     return apiSuccess({ data: answer }, { cacheControl: NO_STORE_CACHE });
   } catch (error) {
     if (error instanceof ChatbotDisabledError) {
       return apiError("MODULE_DISABLED");
     }
     if (error instanceof ChatRateLimitedError) {
+      void recordServerAnalyticsEvent({
+        eventType: "CHAT_QUERY",
+        userId: user.id,
+        path: "/asistent",
+        targetLabel: "rate_limited",
+        targetType: "CHAT",
+        req,
+      });
       return apiError("RATE_LIMITED");
     }
     if (error instanceof ChatPiiBlockedError) {
+      void recordServerAnalyticsEvent({
+        eventType: "CHAT_QUERY",
+        userId: user.id,
+        path: "/asistent",
+        targetLabel: "pii_blocked",
+        targetType: "CHAT",
+        req,
+      });
       return apiError("VALIDATION_ERROR", {
         message: error.message,
         details: [{ field: "message", issue: `pii_blocked_${error.reason}` }],
@@ -72,6 +97,14 @@ export async function POST(req: Request) {
     if (error instanceof ChatValidationError) {
       return apiError("VALIDATION_ERROR", { message: error.message });
     }
+    void recordServerAnalyticsEvent({
+      eventType: "CHAT_QUERY",
+      userId: user.id,
+      path: "/asistent",
+      targetLabel: "error",
+      targetType: "CHAT",
+      req,
+    });
     if (error instanceof GeminiConfigError || error instanceof GeminiDimensionError) {
       return apiError("INTEGRATION_UNAVAILABLE", { message: formatGeminiErrorCzech(error) });
     }

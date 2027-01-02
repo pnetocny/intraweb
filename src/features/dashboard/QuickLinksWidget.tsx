@@ -41,6 +41,8 @@ export function QuickLinksWidget({
               <a
                 href={link.url}
                 title={link.title}
+                data-analytics-type="QUICK_LINK"
+                data-analytics-label={link.title}
                 {...(isExternal(link.url) ? { target: "_blank", rel: "noopener noreferrer" } : {})}
                 className="flex items-center gap-3 py-2 hover:bg-[var(--surface-muted)] focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-[var(--focus-ring)]"
               >

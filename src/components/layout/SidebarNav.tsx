@@ -63,6 +63,8 @@ function NestedNavItems({
               <Link
                 href={child.href}
                 title={child.title ?? child.label}
+                data-analytics-type="NAV"
+                data-analytics-label={child.label}
                 onClick={() => onSelectBranch(childNextPath)}
                 className={cn(
                   "min-w-0 flex-1 truncate rounded-[var(--radius)] px-2 py-1.5 text-[length:14px] leading-5 transition-colors",
@@ -190,6 +192,8 @@ export function SidebarNav({
     const link = (
       <Link
         href={item.href}
+        data-analytics-type="NAV"
+        data-analytics-label={item.label}
         onClick={() => selectBranch(hasChildren && !collapsed ? [item.id] : [])}
         className={cn(
           "flex min-w-0 flex-1 items-center gap-3 rounded-[var(--radius)] px-3 py-2 text-[length:14px] font-semibold leading-5 transition-colors",

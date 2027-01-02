@@ -190,12 +190,12 @@ export function buildHelpSectionsForUser(input: {
     },
     {
       id: "editor-articles-pages",
-      title: "Editor, dynamický Seznam dokumentů, ankety a import",
-      summary: "BlockNote bloky, sjednocená správa aktualit s anketami, rozcestníky a import.",
+      title: "Editor, dynamický Seznam dokumentů a ankety",
+      summary: "BlockNote bloky, sjednocená správa aktualit s anketami a rozcestníky.",
       points: [
         "V BlockNote editoru vkládejte nadpisy, callouty, tabulky, zabezpečené obrázky i dynamický blok „+ Seznam dokumentů“ (také přes / v editoru) s filtrem kategorie, závorkovým skládačem štítků („nebo“ uvnitř skupiny, „a současně“ mezi skupinami), řazením, limitem a volbou archivovaných dokumentů.",
         "Ve Správě aktualit spravujete články i ankety (včetně úvodního obrázku anket) na jednom místě — s hromadnou publikací, archivací, změnou kategorie, úpravou štítků a CSV exportem.",
-        "Ve Správě stránek tvoříte rozcestníky s hero bannery, sbalujete větve stromu a řadíte pořadí; Import obsahu (/sprava/import) pomůže rozdělit text nebo dokument na koncepty.",
+        "Ve Správě stránek tvoříte rozcestníky s hero bannery, sbalujete větve stromu a řadíte pořadí podstránek.",
       ],
       href: "/sprava/stranky",
       hrefLabel: "Otevřít správu stránek",
@@ -287,6 +287,18 @@ export function buildHelpSectionsForUser(input: {
       ],
       href: "/nastaveni/integrace",
       hrefLabel: "Otevřít stav integrací",
+    },
+    {
+      id: "admin-analytics",
+      title: "Statistiky používání intranetu",
+      summary: "Agregované přehledy návštěvnosti, vyhledávání, toků a zdraví obsahu.",
+      points: [
+        "Ve Správě obsahu → Statistiky (/sprava/statistiky) vidí Administrátor agregovaná data za zvolené období (7, 30, 90 dní nebo rok) a podle typu zařízení.",
+        "Přehled ukazuje nejnavštěvovanější stránky, nečtený obsah, toky návštěvníků (odkud → kam), hledané výrazy včetně dotazů bez výsledku, využití AI asistenta a adopci podle divizí a lokací (jen skupiny s alespoň 3 aktivními uživateli).",
+        "Data slouží výhradně ke zlepšování intranetu — nikdy se neukládá obsah chatových zpráv ani seznam akcí konkrétních zaměstnanců. Přehled lze exportovat do CSV.",
+      ],
+      href: "/sprava/statistiky",
+      hrefLabel: "Otevřít statistiky",
     },
     {
       id: "admin-audit-retention",

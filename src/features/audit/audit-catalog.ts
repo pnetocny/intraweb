@@ -63,9 +63,9 @@ const ACTION_LABELS: Record<string, string> = {
   MERCH_VARIANT_IMAGE: "Změna obrázku varianty produktu",
   MERCH_VARIANT_MATRIX: "Hromadné vygenerování variant",
 
-  // Import obsahu
-  CONTENT_IMPORT_COMMIT: "Hromadný import obsahu",
-  CONTENT_IMPORT_APPEND: "Doplnění obsahu z importu",
+  // Import obsahu (zrušená funkce — zachováno pro čitelnost historických záznamů)
+  CONTENT_IMPORT_COMMIT: "Hromadný import obsahu (zrušená funkce)",
+  CONTENT_IMPORT_APPEND: "Doplnění obsahu z importu (zrušená funkce)",
 
   // Uživatelé a práva
   USER_UPDATE: "Úprava uživatele a oprávnění",
@@ -151,7 +151,7 @@ const ENTITY_LABELS: Record<string, string> = {
   QuickLink: "Rychlý odkaz",
   QUICK_LINK: "Rychlý odkaz",
   User: "Uživatel",
-  ImportBatch: "Import obsahu",
+  ImportBatch: "Import obsahu (zrušená funkce)",
   SiteSettings: "Nastavení portálu",
   ModuleConfig: "Konfigurace modulů",
   DASHBOARD_WIDGET: "Widget nástěnky",

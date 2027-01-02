@@ -2,7 +2,8 @@ import { apiError } from "@/lib/api-error";
 import { isErrorResponse, requireModule, requireUser } from "@/lib/require-user";
 import { requireEditorAction } from "@/lib/require-editor";
 import { getDocumentForDownload } from "@/features/documents/document-service";
-import { contentDispositionHeader } from "@/lib/content-query";
+import { canInlineDocument, contentDispositionHeader } from "@/lib/content-query";
+import { recordServerAnalyticsEvent } from "@/features/analytics/analytics-record";
 
 export async function GET(req: Request, context: { params: Promise<{ id: string }> }) {
   const user = await requireUser(req);
@@ -30,6 +31,18 @@ export async function GET(req: Request, context: { params: Promise<{ id: string 
   }
 
   const requested = url.searchParams.get("disposition") === "attachment" ? "attachment" : "inline";
+  if (view === "reader") {
+    const isInlineOpen =
+      requested === "inline" && canInlineDocument(result.document.mimeType, result.document.fileName);
+    void recordServerAnalyticsEvent({
+      eventType: isInlineOpen ? "DOC_OPEN" : "DOC_DOWNLOAD",
+      userId: user.id,
+      path: `/dokumenty/${result.document.id}`,
+      targetLabel: result.document.title,
+      targetType: "DOCUMENT",
+      req,
+    });
+  }
   return new Response(Uint8Array.from(result.bytes), {
     status: 200,
     headers: {

@@ -83,6 +83,16 @@ enum MediaKind {
   VIDEO
 }
 
+enum AnalyticsEventType {
+  PAGE_VIEW
+  PAGE_LEAVE
+  CLICK
+  SEARCH
+  CHAT_QUERY
+  DOC_OPEN
+  DOC_DOWNLOAD
+}
+
 model User {
   id            String    @id @default(uuid()) @db.Uuid
   email         String    @unique
@@ -133,6 +143,7 @@ model User {
   quickLinkDismissals QuickLinkDismissal[]
   moduleUpdates      ModuleConfig[]         @relation("ModuleUpdatedBy")
   siteSettingsUpdates SiteSettings[]        @relation("SiteSettingsUpdatedBy")
+  analyticsEvents    AnalyticsEvent[]
 
   @@index([managerId])
 }
@@ -742,4 +753,26 @@ model PollVote {
   @@unique([pollId, optionId, userId])
   @@index([pollId, userId])
   @@index([optionId])
+}
+
+model AnalyticsEvent {
+  id              String             @id @default(uuid()) @db.Uuid
+  eventType       AnalyticsEventType
+  sessionHash     String
+  userId          String?            @db.Uuid
+  path            String
+  referrerPath    String?
+  targetLabel     String?
+  targetType      String?
+  durationSeconds Int?
+  resultCount     Int?
+  deviceType      String?
+  createdAt       DateTime           @default(now())
+  user            User?              @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt, eventType])
+  @@index([path, createdAt])
+  @@index([eventType, createdAt, resultCount])
+  @@index([sessionHash, createdAt])
+  @@index([userId, createdAt])
 }

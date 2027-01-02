@@ -46,7 +46,6 @@ import { isSafeChatCitationUrl } from "@/lib/safe-url";
 import { reindexPage } from "@/lib/rag/index-item";
 import { GET as chatbotSettingsGet, PATCH as chatbotSettingsPatch } from "@/app/api/v1/admin/chatbot-settings/route";
 import { POST as chatPost } from "@/app/api/v1/chat/route";
-import { POST as importAnalyzePost } from "@/app/api/v1/admin/import/analyze/route";
 
 const ORIGINAL_ENV = { ...process.env };
 const ORIGINAL_FETCH = globalThis.fetch;
@@ -673,49 +672,6 @@ describe("Integrační testy /api/v1/chat — paměť kontextu, PII filtr, citac
       await prisma.documentChunk.deleteMany({ where: { pageId: page.id } });
       await prisma.page.deleteMany({ where: { id: page.id } });
     }
-  });
-
-  it("/api/v1/admin/import/analyze blokuje RČ/kartu/klíč, ale pustí e-maily i URL docs.google.com a drive.google.com beze změny", async () => {
-    process.env.GEMINI_MODE = "mock";
-    const admin = await loadIdentity("t5@intraweb.local");
-    const cookie = await authCookieFor(admin.id);
-
-    const blockedRes = await importAnalyzePost(
-      new Request("http://localhost/api/v1/admin/import/analyze", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", cookie },
-        body: JSON.stringify({
-          sourceText: "# Testovací import\n\nSeznam osob s rodným číslem 850512/1240 a dalšími údaji pro zpracování.",
-        }),
-      }),
-    );
-    expect(blockedRes.status).toBe(422);
-    const blockedBody = (await blockedRes.json()) as { error?: { message?: string } };
-    expect(blockedBody.error?.message).toMatch(/rodné číslo/i);
-
-    const allowedRes = await importAnalyzePost(
-      new Request("http://localhost/api/v1/admin/import/analyze", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", cookie },
-        body: JSON.stringify({
-          sourceText: [
-            "# Benefity Monet+",
-            "",
-            "Dotazy piš na hr@monetplus.cz.",
-            "Podklady najdeš v https://docs.google.com/document/d/1AbCdEfGhIjKlMnOpQrStUvWx/edit",
-            "a přílohu na https://drive.google.com/file/d/1ZyXwVuTsRqPoNmLkJiHgFeDc/view.",
-          ].join("\n"),
-        }),
-      }),
-    );
-    expect(allowedRes.status).toBe(200);
-    const allowedBody = (await allowedRes.json()) as {
-      data?: { items: Array<{ contentMarkdown: string }> };
-    };
-    const combinedMarkdown = (allowedBody.data?.items ?? []).map((item) => item.contentMarkdown).join("\n");
-    expect(combinedMarkdown).toContain("hr@monetplus.cz");
-    expect(combinedMarkdown).toContain("https://docs.google.com/document/d/1AbCdEfGhIjKlMnOpQrStUvWx/edit");
-    expect(combinedMarkdown).toContain("https://drive.google.com/file/d/1ZyXwVuTsRqPoNmLkJiHgFeDc/view");
   });
 });
 
